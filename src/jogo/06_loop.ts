@@ -14,6 +14,7 @@ import {
   defFonte,
   dist2,
   elementoDe,
+  gravar,
   FONTE,
   J,
   L,
@@ -41,6 +42,7 @@ import {
   emArea,
   ferir,
   maisProximo,
+  morrer,
   parar,
   particulas,
   raio,
@@ -117,6 +119,7 @@ cv.addEventListener("pointerup", soltar);
 cv.addEventListener("pointercancel", soltar);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && rodando && !pausado) pausar();
+  if (document.hidden) gravar(); // o celular pode fechar o app em segundo plano: Essência e missões ganhas ficam salvas
 });
 $("btnUlt").onclick = () => usarDespertar();
 $("btnComb").onclick = () => usarCombinado();
@@ -448,6 +451,7 @@ function passoInimigos(dt: number, P: Ponto): boolean {
       }
       J.vida -= dano;
       J.danoRec = (J.danoRec || 0) + dano;
+      J.feridoEsp = (J.feridoEsp || 0) + dano;
       R.st.recContato += dano;
     }
     if (e.elite && !e.chefe && !e.mini && DIF.tiroElite > 0 && R.profundidade >= 1 && !J.fim) {
@@ -481,6 +485,13 @@ function passoInimigos(dt: number, P: Ponto): boolean {
       }
     }
   }
+  // vida que virou NaN (valor estragado no save ou numa conta): chefe e mini-chefe morrem de verdade, senão o mapa nunca terminava
+  for (const e of J.inimigos)
+    if (e.hp !== e.hp && (e.chefe || e.mini)) {
+      e.hp = 0;
+      morrer(e);
+      if (!J) return false;
+    }
   J.inimigos = J.inimigos.filter(
     e => e.hp > 0 && ((Math.abs(e.x - P.x) < VW * 1.6 && Math.abs(e.y - P.y) < VH * 1.6) || e.chefe || e.mini)
   );
@@ -932,6 +943,7 @@ function passoVidaZerada(dt: number, P: Ponto): boolean {
       }
     } else if (J.reviver > 0) {
       J.reviver--;
+      R.ankhUsos = (R.ankhUsos || 0) + 1;
       J.vida = J.vidaMax * 0.5;
       toast("Ankh: a equipe se levanta!");
     } else if (R.reviverMeta > 0) {

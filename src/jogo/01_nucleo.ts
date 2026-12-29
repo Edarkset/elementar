@@ -1007,18 +1007,19 @@ export function atualizarReliquias(dt: number) {
     }
   }
   if (temRel("Espelho Mágico")) {
+    // revida quando a equipe foi ferida desde o último clarão (1 vez por segundo). Antes comparava o danoRec, que se
+    // estabiliza com a horda encostada, e o clarão quase nunca saía no caso que o texto promete
     J.tEsp = (J.tEsp || 0) - dt;
-    const dr = J.danoRec || 0;
-    if (J.tEsp <= 0 && dr > (J._drEsp || 0) + 0.5) {
+    if (J.tEsp <= 0 && (J.feridoEsp || 0) > 0.5) {
       J.tEsp = 1;
-      J._drEsp = dr;
+      J.feridoEsp = 0;
       const f = FONTE;
       FONTE = "reliquia";
       const dm = danoMedioEquipe() * 3;
       emArea(P.x, P.y, 32, e => ferir(e, dm, "luz"));
       FONTE = f;
       anel(P.x, P.y, 32, "#e8f4ff", 0.6);
-    } else if (J.tEsp <= 0) J._drEsp = dr;
+    }
   }
 }
 // Afinidade da Lenda: cada monstro da equipe com um dos 2 elementos da Lenda reforça a equipe, com retorno decrescente

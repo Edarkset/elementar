@@ -89,6 +89,8 @@ interface HTMLElement {
   _v?: number;
   _u?: boolean;
   _escolhendo?: boolean;
+  /** quando a tela de cartas abriu (performance.now), para a trava contra toque acidental */
+  _abertaEm?: number;
 }
 
 // ---------------------------------------------------------------- conteúdo (js/dados.js). O esquema completo dos dados é a etapa 3 do plano
@@ -150,6 +152,9 @@ interface Selo {
   cd1?: number;
   cd2?: number;
   cdEsp?: number;
+  /** golpe de entrada em cena: quando foi (J.t) e em qual mapa (para a recarga de 15 s) */
+  entradaT?: number;
+  entradaMapa?: object;
   tmpRamo?: number | null;
   furia?: number;
   furiaMod?: number | null;
@@ -261,6 +266,8 @@ interface Run {
   vidaFrac: number;
   st?: EstatisticasRun;
   reviverMeta?: number;
+  /** vezes que o Ankh já levantou a equipe nesta run (o texto promete uma vez por run) */
+  ankhUsos?: number;
   recordeAntes?: number;
   xp?: number;
   nivel?: number;
@@ -865,6 +872,8 @@ interface Mapa {
   koschei?: boolean;
   curou?: boolean;
   danoRec?: number;
+  /** dano recebido desde o último revide do Espelho Mágico */
+  feridoEsp?: number;
   atingidoNoChefe?: boolean;
   usouEsquiva?: boolean;
   deus?: boolean;

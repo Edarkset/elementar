@@ -13,7 +13,8 @@ import { anunciar, feriJogador, perigo } from "./09b_chefes.js";
 // altar do elemento (ficar em cima carrega o Despertar) e chuva de cristais de experiência
 export const EVENTOS = ["meteoros", "fugitivo", "altar", "cristais"];
 export function atualizarEventos(dt: number) {
-  if (J.fim || J.chefeVivo || J.t > MAPA_SEG - 12 || J.t < 18) return;
+  if (J.fim) return;
+  // o altar que já está no chão continua contando e carregando até o fim (antes congelava nos últimos 12 s e no chefe)
   if (J.altar) {
     const a = J.altar,
       P = J.jogador;
@@ -31,6 +32,7 @@ export function atualizarEventos(dt: number) {
       J.altar = null;
     }
   }
+  if (J.chefeVivo || J.t > MAPA_SEG - 12 || J.t < 18) return; // evento novo só no meio do mapa
   J.tEvento = (J.tEvento ?? rnd(26, 34)) - dt;
   if (J.tEvento > 0) return;
   J.tEvento = rnd(36, 46);

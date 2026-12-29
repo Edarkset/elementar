@@ -67,6 +67,7 @@ export function feriJogador(dano: number, el: Elemento) {
   }
   J.vida -= dano;
   J.danoRec = (J.danoRec || 0) + dano;
+  J.feridoEsp = (J.feridoEsp || 0) + dano;
   R.st.recBala += dano;
   tremor(2.5);
   som("dano");

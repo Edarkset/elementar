@@ -211,7 +211,7 @@ export function iniciarMapa() {
   }
   if (SIN.rm.curaTroca) R.vidaFrac = 1;
   J.vida = J.vidaMax * (R.vidaFrac ?? 1);
-  J.reviver = SIN.rm.reviver;
+  J.reviver = Math.max(0, SIN.rm.reviver - (R.ankhUsos || 0)); // Ankh: uma vez por run, não por mapa
   if (temRel("Taça de Jamshid") && R.profundidade > 0) {
     J.vida = Math.min(J.vidaMax, J.vida + J.vidaMax * 0.25);
     J.escudo += J.vidaMax * 0.15;
@@ -276,7 +276,7 @@ export const PRESSAGIOS = [
     id: "mare_ouro",
     nome: "Maré de Ouro",
     cor: "#ffd34a",
-    texto: "<span class='bom'>Moedas e Essência em dobro.</span> Inimigos 20% mais rápidos.",
+    texto: "<span class='bom'>Moedas em dobro (e a Essência que elas dão).</span> Inimigos 20% mais rápidos.",
     mods: { ouro: 1, inimigoVel: 0.2 }
   },
   {

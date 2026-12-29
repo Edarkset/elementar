@@ -123,6 +123,7 @@ export function pausar() {
       texto: "A run recomeça do início deste mapa.",
       acao: () => {
         defRodando(false);
+        gravar();
         menu();
       }
     }

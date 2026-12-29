@@ -50,6 +50,7 @@ import {
   poolPacto,
   precoLoja,
   R,
+  rodando,
   ramoObj,
   RAR_NOME,
   REAC,
@@ -179,7 +180,8 @@ export function mostrarCartas(titulo: string, sub: string, cartas: Carta[], op: 
   }
   $("cartasTitulo").textContent = titulo;
   $("cartasSub").innerHTML = sub || "";
-  const box = $("cartas");
+  const box = $("cartas")!;
+  box._abertaEm = performance.now();
   box.innerHTML = "";
   box.className = "cartas" + (op.grade ? " grade" : "");
   $("cartasRodape").innerHTML = "";
@@ -223,8 +225,10 @@ export function mostrarCartas(titulo: string, sub: string, cartas: Carta[], op: 
     const t = document.createElement("div");
     t.innerHTML = `<b>${c.titulo}</b>${c.texto ? `<small>${c.texto}</small>` : ""}`;
     b.appendChild(t);
-    b.onclick = () => {
+    b.onclick = ev => {
       if (c.desab || box._escolhendo) return;
+      // trava de 350 ms ao abrir: o espaço (Despertar) ou o toque que já estava a caminho não escolhe a 1ª carta sem querer
+      if (!SIM.ativo && performance.now() - (box._abertaEm || 0) < 350 && (ev as MouseEvent).isTrusted) return;
       if (SIM.ativo || c.manter) {
         if (!c.manter) $("telaCartas").classList.remove("ativa");
         c.acao(b);
@@ -606,8 +610,9 @@ export function abrirNivel() {
   if (cl) cartas.push(cl);
   if (cartas.some(c => c.raridade === "lendario")) som("ding");
   // ritmo: em nível ímpar sem carta especial, a melhor carta entra sozinha (metade das interrupções; a força da equipe é a mesma)
+  // "especial" = veio Talismã, Lenda ou Elo além das sorteadas: aí o jogador escolhe (antes era sempre falso e essas cartas sumiam)
   const RANK: Record<string, number> = { comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4 },
-    especial = false;
+    especial = cartas.length > sorteadas.length;
   if (J.nivel % 2 === 1 && !especial && sorteadas.length && !META.escolhaManual) {
     const c = cartas
       .slice(0, sorteadas.length)
@@ -627,6 +632,7 @@ export function abrirNivel() {
     b.className = "botao sec";
     b.textContent = `Sortear de novo (${R.rerolagens})`;
     b.onclick = () => {
+      if ($("cartas")!._escolhendo) return; // uma carta já foi escolhida
       R.rerolagens--;
       som("tic");
       abrirNivel();
@@ -844,8 +850,11 @@ export function trocar(si: number, ri: number) {
   s.y = J.jogador.y;
   efeitoInvocacao(s);
   s.cdEsp = Math.max(s.cdEsp || 0, 8);
-  // entrada em cena: quem entra chega com um golpe em área do seu elemento (troca vira jogada, não só arrumação)
-  if (J && !J.fim) {
+  // entrada em cena: quem entra chega com um golpe em área do seu elemento (troca vira jogada, não só arrumação).
+  // O golpe tem recarga própria de 15 s por monstro: a troca livre do 1º mapa de cada era não vira golpe infinito
+  if (J && !J.fim && (s.entradaMapa !== J || J.t - (s.entradaT ?? -99) >= 15)) {
+    s.entradaMapa = J;
+    s.entradaT = J.t;
     const el = elementoDe(s),
       dano = atrib(s).dano * 6;
     defFonte("habilidade");
@@ -959,13 +968,15 @@ export function diarias() {
 export function diaria(t: string, n?: number) {
   if (SIM.ativo || !R || R.teste) return;
   const D2 = diarias();
-  let mudou = false;
+  // grava só quando uma missão completa (a Essência ganha não se perde); o progresso parcial vai junto no próximo save.
+  // Antes gravava ao acaso em 10% dos eventos: várias gravações por segundo em combate, e às vezes nenhuma na hora do prêmio
+  let completou = false;
   for (const m of D2.lista) {
     if (m.t !== t || m.feito) continue;
     m.prog = Math.min(m.alvo, m.prog + (n || 1));
-    mudou = true;
     if (m.prog >= m.alvo) {
       m.feito = true;
+      completou = true;
       META.essencia += 40;
       toast(`<b>Missão do dia completa!</b><br><small>${TIPOS_DIARIA[t].txt(m.alvo)} · +40 de Essência</small>`);
       som("ding");
@@ -984,7 +995,7 @@ export function diaria(t: string, n?: number) {
       }
     }
   }
-  if (mudou && Math.random() < 0.1) gravar();
+  if (completou) gravar();
 }
 export function telaDiarias() {
   $("telaMenu").classList.remove("ativa");
@@ -1014,7 +1025,7 @@ export const FORMAS_TOTAL = () => D.linhas.length * 8;
 export function celulaForma(e: number, ramo: number) {
   return e <= 1 ? e : e === 2 ? 2 + (ramo ?? 0) : 5 + (ramo ?? 0);
 }
-export function registrarDex(id: string, e: number, ramo: number, rar: string) {
+export function registrarDex(id: string, e: number, ramo: number | null, rar: string) {
   if (SIM.ativo && !SIM.dex) return;
   META.dex = META.dex || {};
   const d = META.dex[id] || (META.dex[id] = { f: 0, r: [] });
@@ -1243,7 +1254,11 @@ export function cenaDescoberta(mon: Monstro) {
   );
   som("jackpot");
 }
-export const CINE = { ativa: false, fila: [] as { html: string; classe: string; dur: number; aoFim: (() => void) | undefined }[] };
+export const CINE = {
+  ativa: false,
+  geracao: 0,
+  fila: [] as { html: string; classe: string; dur: number; aoFim: (() => void) | undefined }[]
+};
 export function cenaTocar(html: string, classe: string, dur: number, aoFim?: () => void) {
   if (SIM.ativo) return;
   CINE.fila.push({ html, classe, dur, aoFim });
@@ -1253,6 +1268,10 @@ export function cenaTocar(html: string, classe: string, dur: number, aoFim?: () 
 export function limparCenas() {
   CINE.fila.length = 0;
   CINE.ativa = false;
+  CINE.geracao = (CINE.geracao || 0) + 1; // o temporizador da cena que estava tocando não chama a próxima
+  // escolhas de ramo e especial pendentes eram de Selos da run que acabou
+  filaRamo.length = 0;
+  filaEsp.length = 0;
   const el = $("cine");
   if (el) {
     el.className = "cine";
@@ -1278,12 +1297,13 @@ export function cenaProxima() {
   void el.offsetWidth;
   el.classList.add("vis");
   let feito = false;
+  const geracao = CINE.geracao || 0;
   const fim = () => {
-    if (feito) return;
+    if (feito || geracao !== (CINE.geracao || 0)) return;
     feito = true;
     el.classList.remove("vis");
     if (c.aoFim) c.aoFim();
-    setTimeout(cenaProxima, 220);
+    setTimeout(() => geracao === (CINE.geracao || 0) && cenaProxima(), 220);
   };
   el.onclick = fim;
   setTimeout(fim, c.dur);
@@ -1399,7 +1419,16 @@ export function atualizarMoedasBaus(dt: number, ima: number) {
   if (J.baus) {
     for (const b of J.baus) {
       b.t += dt;
-      if (!J.fim && Math.hypot(P.x - b.x, P.y - b.y) < 11) {
+      // chefe vencido: os baús que sobraram (o garantido do mini-chefe, os das elites) voam até o jogador como as moedas
+      // e abrem antes dos portais; antes ficavam no chão e sumiam com o mapa
+      const coletando = J.fim && J.portalEm != null;
+      if (coletando) {
+        const d = Math.hypot(P.x - b.x, P.y - b.y) || 1,
+          v = Math.min(d, 420 * dt);
+        b.x += ((P.x - b.x) / d) * v;
+        b.y += ((P.y - b.y) / d) * v;
+      }
+      if ((!J.fim || coletando) && Math.hypot(P.x - b.x, P.y - b.y) < 11) {
         b.aberto = true;
         abrirBau(b);
         break;
@@ -1797,8 +1826,6 @@ export function vencerChefe(e: Inimigo) {
   J.escuroAlvo = 0;
   J.perigos = [];
   e.puxao = false;
-  R.xp = J.xp;
-  R.nivel = J.nivel;
   R.st.mapas.push({
     mapa: R.profundidade + 1,
     universo: R.universo,
@@ -1837,16 +1864,21 @@ export function vencerChefe(e: Inimigo) {
     if (!META.liberados.includes(id)) META.liberados.push(id);
   });
   const doPacto = doUniverso.filter(id => R.pacto.includes(LINHA[id].elemento));
-  if (J.eraChefe) spawnOvo("lendario", escolha(doUniverso.length ? doUniverso : META.liberados), e.x, e.y);
-  else {
+  // Chifre do Chamado como o texto diz: garantido no Guardião da Era, 10% nos outros chefes (antes 0% e 5%)
+  if (J.eraChefe) {
+    spawnOvo("lendario", escolha(doUniverso.length ? doUniverso : META.liberados), e.x, e.y);
+    R.itens.chamado++;
+  } else {
     spawnOvo("raro", escolha(doPacto.length ? doPacto : doUniverso.length ? doUniverso : poolPacto()), e.x, e.y);
-    if (Math.random() < 0.05) R.itens.chamado++;
+    if (Math.random() < 0.1) R.itens.chamado++;
   }
   R.essenciaRun += 5 + R.profundidade * 2;
-  ativos().forEach(s => {
-    const antes = 2;
-    if (estBase(s) === 3) checarEvolucao(s, antes);
-  });
+  // o primeiro chefe libera a forma Suprema: só nele a cena toca (antes repetia a cada chefe para quem já era Supremo)
+  if (R.chefesVencidos === 1)
+    ativos().forEach(s => {
+      const antes = 2;
+      if (estBase(s) === 3) checarEvolucao(s, antes);
+    });
   if (J.eraChefe) {
     R.eraIdx++;
     R.mapaNaEra = 0;
@@ -1899,8 +1931,11 @@ export function mostrarPortais() {
       return im && !im.pronta && !im.falhou;
     })
   ) {
+    const mapaDaEspera = J;
     Promise.race([preCarregar(opcoes.map(u => `arte/reinos/${u.era}/${u.id}__keyart.png`)), new Promise(ok => setTimeout(ok, 2500))]).then(
       () => {
+        // o jogador pode ter saído para o menu durante a espera: não abre os portais por cima do menu
+        if (!rodando || J !== mapaDaEspera || !J.fim) return;
         PORTAIS.jaEsperou = true;
         PORTAIS.ops = opcoes;
         mostrarPortais();
@@ -1943,6 +1978,10 @@ export function aplicarPortal(u: Universo, rec: string) {
     };
   const seguir = () => {
     if (bussola && rec !== "Item" && rec !== "Ovo Raro") toast(`Bússola: + ${itemExtra()}`);
+    // XP e nível do fim do mapa (com os cristais do chefe e da horda já coletados): antes eram gravados na morte do chefe
+    // e o nível voltava atrás no mapa seguinte, repetindo as mesmas subidas
+    R.xp = J.xp;
+    R.nivel = J.nivel;
     salvarRun();
     iniciarMapa();
   };
@@ -1989,6 +2028,8 @@ export function aplicarPortal(u: Universo, rec: string) {
             vazio.nivel = Math.max(1, Math.round((o.reduce((t, s) => t + s.nivel, 0) / o.length) * 0.6));
             vazio.mon = { id, rar: "raro", ramo: null };
           } else R.reserva.push({ id, rar: "raro", ramo: null });
+          if (!META.liberados.includes(id)) META.liberados.push(id);
+          registrarDex(id, 0, null, "raro");
           seguir();
         }
       };
@@ -2006,6 +2047,7 @@ export function salvarRun() {
           mod: s.mod,
           esp: s.esp ?? null,
           asc: s.asc || null,
+          desp: s.desp || null, // Poderes Despertos (antes ficavam de fora e o "Continuar" perdia todos)
           mon: s.mon,
           trocaCd: 0
         }))
@@ -2098,8 +2140,7 @@ export function derrota() {
   const ess = Math.round(
     (R.essenciaRun + Math.floor((R.abatesPeso ?? R.abates) / 15)) *
       (1 + passiva("essencia")) *
-      (1 + MOD("ouro")) *
-      relMods().ess *
+      relMods().ess * // o bônus de ouro já entrou nas moedas (antes era aplicado de novo aqui: moedas ×4 na Maré de Ouro)
       bonusLoja("ganancia")
   );
   META.essencia += ess;

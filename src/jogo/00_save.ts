@@ -32,6 +32,8 @@ export function catalogoDe(
   };
 }
 
+/** raridades que um monstro pode ter (as chaves de RAR_BONUS em 01_nucleo) */
+const RARIDADES_MONSTRO: ReadonlySet<string> = new Set(["comum", "incomum", "raro", "epico", "lendario"]);
 /** maior save aceito: um de verdade tem poucos KB, e texto gigante estouraria a cota do navegador */
 export const LIMITE_SAVE = 4 * 1024 * 1024;
 /** cópias dos saves originais que precisaram de correção: a primeira de todas e as duas mais recentes (sem repetir).
@@ -181,7 +183,9 @@ function problemaRun(r: unknown, cat: Catalogo): string | null {
   if (typeof r.universo !== "string" || !cat.universos.has(r.universo)) return "mapa desconhecido";
   for (const k of ["profundidade", "eraIdx", "mapaNaEra"]) if (!ehNumNaoNeg(r[k])) return `${k} não é um número válido`;
   if (!Array.isArray(r.selos) || !r.selos.length) return "equipe vazia";
-  const monstroOk = (m: unknown) => ehObj(m) && typeof m.id === "string" && cat.linhas.has(m.id) && typeof m.rar === "string";
+  // raridade fora da lista deixava o dano em NaN (o chefe sumia sem morrer e a run travava)
+  const monstroOk = (m: unknown) =>
+    ehObj(m) && typeof m.id === "string" && cat.linhas.has(m.id) && typeof m.rar === "string" && RARIDADES_MONSTRO.has(m.rar);
   for (const s of r.selos) {
     if (!ehObj(s) || !ehNumNaoNeg(s.nivel) || !ehObj(s.pod)) return "selo da equipe ilegível";
     if (s.mon !== null && s.mon !== undefined && !monstroOk(s.mon)) return "monstro da equipe desconhecido";

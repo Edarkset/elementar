@@ -181,6 +181,7 @@ export function eventoHorda() {
       if (!J || J.fim) return;
       const P = J.jogador;
       for (let i = 0; i < ne + 6; i++) {
+        if (J.inimigos.length >= DIF.max) break; // como o Enxame e a Emboscada: a onda respeita o limite da horda
         spawnInimigo(i < ne ? 2 : Math.floor(Math.random() * 2));
         const e = J.inimigos[J.inimigos.length - 1],
           lat = (i - (ne + 6) / 2) * 10;

@@ -441,7 +441,7 @@ export function dicaVantagem(el) {
 // Curva de dificuldade (calibrada com o bot: testes/bot.js + testes/rodar_bot.js; ver docs/ANALISE_EQUILIBRIO.md)
 export const DIF = {
   vida: 1.29,
-  dano: 1.42,
+  dano: 1.4,
   danoBase: 11,
   hp: 38,
   onda: 22,

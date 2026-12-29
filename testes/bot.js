@@ -13,7 +13,14 @@
     };
   }
   const cartaVisivel = () => document.getElementById("telaCartas").classList.contains("ativa");
-  function escolherCarta(r, log) {
+  // política "sinergia": a carta mais valiosa (dourada, depois a raridade mais alta); "aleatoria": qualquer uma.
+  // Comparar as duas mede se as escolhas importam (quem escolhe bem precisa vencer bem mais)
+  const RANK = { comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4 };
+  const valor = b => {
+    const rar = [...b.classList].find(c => c.startsWith("r-"));
+    return (b.classList.contains("dourada") ? 10 : 0) + (RANK[rar ? rar.slice(2) : "comum"] || 0);
+  };
+  function escolherCarta(r, log, cfg, cartas) {
     const titulo = document.getElementById("cartasTitulo").textContent;
     let bs = [...document.querySelectorAll("#cartas button.carta:not([disabled])")].filter(
       b => !/^(Voltar|Ver equipe)/.test(b.querySelector("b")?.textContent || "")
@@ -33,8 +40,23 @@
       pausado = false;
       return;
     }
-    const b = bs[Math.floor(r() * bs.length)];
-    log.push(titulo + " → " + (b.querySelector("b")?.textContent || ""));
+    let b = bs[Math.floor(r() * bs.length)];
+    if (cfg.politica === "sinergia") {
+      const m = Math.max(...bs.map(valor)),
+        melhores = bs.filter(x => valor(x) === m);
+      b = melhores[Math.floor(r() * melhores.length)];
+    }
+    const nome = x => x.querySelector("b")?.textContent || "";
+    log.push(titulo + " → " + nome(b));
+    // registro de toda tela de cartas: o que foi oferecido, o que foi escolhido e quando (ritmo entre telas)
+    if (J && !/^Pausado/.test(titulo))
+      cartas.push({
+        mapa: R.profundidade + 1,
+        t: +J.t.toFixed(1),
+        tela: titulo.replace(/\d+/g, "#"),
+        oferta: bs.map(nome),
+        escolha: nome(b)
+      });
     b.click();
   }
   function entrada(r) {
@@ -123,7 +145,8 @@
       morreu = true;
     };
     if (cfg.dif) Object.assign(DIF, cfg.dif);
-    const log = [];
+    const log = [],
+      cartas = [];
     document.getElementById("telaMenu").classList.remove("ativa");
     const pac =
       cfg.pacto ||
@@ -180,7 +203,7 @@
     while (!morreu && R.profundidade < cfg.maxMapas && tSim < cfg.maxSeg) {
       for (let k = 0; k < 300; k++) {
         if (cartaVisivel()) {
-          escolherCarta(r, log);
+          escolherCarta(r, log, cfg, cartas);
           continue;
         }
         if (pausado) {
@@ -311,6 +334,8 @@
       recBala: Math.round(st.recBala),
       reacoes: st.reacoes,
       escolhas: log.slice(-400),
+      cartas,
+      politica: cfg.politica || "aleatoria",
       vidaFinal: J ? +(J.vida / J.vidaMax).toFixed(2) : 0,
       mapaMorte: morreu ? R.profundidade + 1 : null,
       tNoMapaMorte: morreu && J ? Math.round(J.t) : null,

@@ -43,6 +43,7 @@ import {
   dificuldade,
   emArea,
   ferir,
+  JORNADA,
   maisProximo,
   morrer,
   parar,
@@ -64,6 +65,7 @@ import {
   derrota,
   efeitoEvolucao,
   mostrarPortais,
+  vitoria,
   pegarOvo,
   pegarOvoAncestral,
   spawnFilhote,
@@ -75,7 +77,7 @@ import {
 import { aplicarElementoNoSolo, atualizarSolo, CEL, efeitoSoloInimigo, soloEm } from "./04_ambiente.js";
 import { atualizarCena, danificarProp, lascas, propNoPonto, rajada } from "./07_cenario.js";
 import { passoAbertura, pularAbertura } from "./07d_estrutura.js";
-import { ameacaDiretor, atualizarAvisos, atualizarDiretor, taxaSurgimento } from "./08_horda.js";
+import { ameacaDiretor, atualizarAvisos, atualizarDiretor, ritmoMapa, taxaSurgimento } from "./08_horda.js";
 import { atualizarVfx, efCirculo, efExplosao, efPilar } from "./08b_efeitos.js";
 import { atualizarEventos, textoUnico } from "./08c_eventos.js";
 import { atualizarArvore, tal } from "./08d_poderes.js";
@@ -99,12 +101,19 @@ addEventListener("keydown", e => {
   if (e.key === " ") usarDespertar();
   if (k === "shift") esquivar();
   if (k === "e") usarCombinado();
+  // Esc ou P pausam no PC (a primeira tecla que todo mundo tenta)
+  if ((k === "escape" || k === "p") && rodando && !pausado && J && !J.intro && !$("telaCartas").classList.contains("ativa")) pausar();
+  // na pausa, Esc ou P voltam ao jogo
+  else if ((k === "escape" || k === "p") && pausado && $("cartasTitulo").textContent === "Pausado")
+    $("cartas").querySelector(".carta")?.click();
+  // o espaço não ativa o botão focado (a carta da tela de nível): ele é o Despertar
+  // (só com a run na tela: nos menus o espaço segue ativando o botão focado, como todo teclado espera)
+  if (e.key === " " && rodando && J && !pausado) e.preventDefault();
 });
 addEventListener("keyup", e => teclas.delete(e.key.toLowerCase()));
 cv.addEventListener("pointerdown", e => {
-  const agora = performance.now();
-  if (agora - ultimoToque < 260) esquivar();
-  ultimoToque = agora;
+  // sem esquiva por toque duplo: reposicionar o polegar gastava a esquiva sem querer (o botão de esquiva continua)
+  ultimoToque = performance.now();
   toque = { ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, id: e.pointerId };
   cv.setPointerCapture(e.pointerId);
 });
@@ -378,6 +387,7 @@ function passoSurgimentos(dt) {
       atualizarDiretor(dt);
       atualizarEventos(dt);
     } // o diretor de horda decide densidade e ondas especiais (diretor.js)
+    ritmoMapa(dt); // Estouro, último trecho e escolta do chefe
     if (!J.miniFeito && J.t >= MINI_SEG) {
       J.miniFeito = true;
       spawnChefe(true);
@@ -400,7 +410,9 @@ function passoSurgimentos(dt) {
     J.portalEm -= dt / (J.lento > 0 ? 0.3 : 1);
     if (J.portalEm <= 0) {
       J.portalEm = null;
-      mostrarPortais();
+      if (R.profundidade >= JORNADA && !R.abismo && !SIM.ativo)
+        vitoria(); // >=: run salva antes da Jornada existir
+      else mostrarPortais();
     }
   }
 }
@@ -459,6 +471,19 @@ function passoInimigos(dt, P) {
       J.danoRec = (J.danoRec || 0) + dano;
       J.feridoEsp = (J.feridoEsp || 0) + dano;
       R.st.recContato += dano;
+      // contato que se sente (até 4 vezes por segundo): o herói pisca, a borda pulsa em vermelho, um som curto e o inimigo
+      // que encostou recua um pouco. O contato é a maior fonte de dano e antes não dava sinal nenhum ("morri sem ver")
+      if (dano > 0 && J.t >= (J.tContato || 0)) {
+        J.tContato = J.t + 0.25;
+        J.piscaHeroi = 0.06;
+        J.pulsoBorda = 0.35;
+        som("contato");
+        tremor(1.5);
+        if (!e.chefe && !e.mini) {
+          e.x -= ((P.x - e.x) / (dP || 1)) * 6;
+          e.y -= ((P.y - e.y) / (dP || 1)) * 6;
+        }
+      }
     }
     if (e.elite && !e.chefe && !e.mini && DIF.tiroElite > 0 && R.profundidade >= 1 && !J.fim) {
       e.tiro = (e.tiro ?? DIF.tiroElite) - dt;
@@ -864,6 +889,28 @@ function passoOvosSelvagens(dt, P) {
   }
   J.selvagens = J.selvagens.filter(f => f.vida > 0);
 }
+/** fusão de cristais: com mais de 250 no chão, os que estão longe (fora da tela) se juntam por vizinhança num cristal maior com o
+ * valor somado. Nenhum XP se perde, o chão não vira um tapete e o laço por quadro não cresce sem fim (1 vez por segundo) */
+function fundirCristais(P) {
+  if (J.gemas.length <= 250 || J.t < (J.tFusao || 0)) return;
+  J.tFusao = J.t + 1;
+  const celula = new Map(),
+    fica = [];
+  for (const g of J.gemas) {
+    if (g.voa || (Math.abs(g.x - P.x) < VW * 0.6 && Math.abs(g.y - P.y) < VH * 0.6)) {
+      fica.push(g);
+      continue;
+    }
+    const k = Math.floor(g.x / 48) + "," + Math.floor(g.y / 48),
+      dono = celula.get(k);
+    if (dono) dono.v += g.v;
+    else {
+      celula.set(k, g);
+      fica.push(g);
+    }
+  }
+  J.gemas = fica;
+}
 /** cristais de experiência e o ímã. */
 function passoCristais(dt, P, rm) {
   const ima = 22 * rm.ima * tal.coleta();
@@ -890,6 +937,7 @@ function passoCristais(dt, P, rm) {
     }
   }
   J.gemas = J.gemas.filter(g => !g.pega);
+  fundirCristais(P);
   atualizarMoedasBaus(dt, ima);
 }
 /** partículas, números de dano e textos. */

@@ -32,7 +32,7 @@ import {
   VW,
   W
 } from "./01_nucleo.js";
-import { itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
+import { efeitosReduzidos, itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
 import { abrirEquipe, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
 import { desenharSolo } from "./04_ambiente.js";
 import { artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo } from "./05_arte.js";
@@ -345,7 +345,13 @@ export function desenhar(dt: number) {
     f: () => {
       sombra(P.x - ox, P.y - oy + 6, 13);
       if (J.invuln > 0) lg.globalAlpha = Math.floor(J.t * 14) % 2 ? 0.6 : 1;
+      const pisca = (J.piscaHeroi || 0) > 0; // contato: o herói pisca em branco por um instante
+      if (pisca) {
+        if ("filter" in lg) lg.filter = "brightness(2.4)";
+        else (lg as CanvasRenderingContext2D).globalAlpha = 0.45; // sem filtro no canvas (Safari antigo): o herói pisca pela transparência
+      }
       if (!(LENDA() && desenharLenda(ox, oy))) desenharInvocador(P.x - ox, P.y - oy);
+      if (pisca) lg.filter = "none";
       lg.globalAlpha = 1;
     }
   });
@@ -452,9 +458,23 @@ export function desenhar(dt: number) {
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
+  // contato: pulso vermelho nas bordas (diz "você está sendo ferido" sem cobrir o centro)
+  if ((J.pulsoBorda || 0) > 0 || (J.piscaHeroi || 0) > 0) {
+    const pb = Math.max(0, J.pulsoBorda || 0);
+    J.pulsoBorda = pb - (dt || 1 / 60);
+    J.piscaHeroi = (J.piscaHeroi || 0) - (dt || 1 / 60);
+    if (pb > 0) {
+      const lw = Math.min(W, H) * 0.05;
+      ctx.globalAlpha = (pb / 0.35) * 0.45;
+      ctx.strokeStyle = "#e0402f";
+      ctx.lineWidth = lw;
+      ctx.strokeRect(lw / 2, lw / 2, W - lw, H - lw);
+      ctx.globalAlpha = 1;
+    }
+  }
   if (J.flash) {
     J.flash.vida -= dt || 1 / 60;
-    ctx.globalAlpha = Math.max(0, J.flash.vida) * 0.4;
+    ctx.globalAlpha = Math.max(0, J.flash.vida) * (efeitosReduzidos() ? 0.1 : 0.4);
     ctx.fillStyle = J.flash.cor;
     /* clarão de tela mais leve: não ofusca */ ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
@@ -1043,6 +1063,7 @@ export function hud() {
   }
   const rest = Math.max(0, MAPA_SEG - J.t);
   $("tempo").textContent = J.chefeFeito ? "Chefe!" : `${Math.floor(rest / 60)}:${String(Math.floor(rest % 60)).padStart(2, "0")}`;
+  $("tempo")!.classList.toggle("urgente", !J.chefeFeito && rest <= 10); // os 10 s antes do chefe: o relógio pulsa em vermelho
   $("barVida").style.width = `${Math.max(0, (J.vida / J.vidaMax) * 100)}%`;
   $("barEscudo").style.width = `${Math.min(100, (J.escudo / J.vidaMax) * 100)}%`;
   $("barXp").style.width = `${(J.xp / J.xpProx) * 100}%`;
@@ -1127,8 +1148,22 @@ export function desenharEquipe() {
         `${nomeForma(s)}<br>nv ${s.nivel}<div class="cd" id="cd${i}" style="height:0; top:auto; bottom:0"></div>`
       );
     } else b.insertAdjacentHTML("beforeend", `<div style="height:38px;line-height:38px">vazio</div>Selo ${i + 1}`);
+    // no toque, a troca abre com toque longo: os retratos ficam onde o polegar começa a andar, e um toque rápido pausava o jogo sem querer
+    // (notebook com tela de toque: o mouse continua abrindo com clique; só o dedo precisa do toque longo)
+    let tm = 0,
+      dedo = false;
+    const soltar = () => clearTimeout(tm);
+    b.onpointerdown = ev => {
+      dedo = ev.pointerType === "touch";
+      soltar();
+      if (dedo)
+        tm = window.setTimeout(() => {
+          if (!pausado && J && !J.fim) abrirEquipe(i);
+        }, 400);
+    };
+    b.onpointerup = b.onpointercancel = b.onpointerleave = soltar;
     b.onclick = () => {
-      if (!pausado && J && !J.fim) abrirEquipe(i);
+      if (!dedo && !pausado && J && !J.fim) abrirEquipe(i);
     };
     box.appendChild(b);
   });

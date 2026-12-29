@@ -1,6 +1,6 @@
 // Elementar · diretor de horda (ritmo, ondas, ameaça) e contorno de leitura dos inimigos
 import "./07d_estrutura.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { agendar, ctx, H, J, MAPA_SEG, R, rnd, VH, VW, W } from "./01_nucleo.js";
+import { agendar, ctx, H, J, MAPA_SEG, R, rnd, som, VH, VW, W } from "./01_nucleo.js";
 import { DIF, MOD, ondaCerco, particulas, spawnInimigo } from "./02_combate.js";
 import { abismoEm, estruturaU, pecasPerto } from "./07d_estrutura.js";
 import { evento } from "./08e_conquistas.js";
@@ -21,9 +21,85 @@ export function iniciarDiretor(): DiretorHorda {
 export function alvoHorda() {
   const p = R.profundidade,
     u = Math.min(1, J.t / (MAPA_SEG * DIF.hordaSobe)),
-    ini = DIF.hordaIni + p * DIF.hordaIniProf,
-    pico = Math.min(DIF.hordaMax, DIF.hordaPico + p * DIF.hordaPicoProf);
+    pico = picoHorda(p),
+    // a horda não zera entre mapas: começa em parte do pico do mapa anterior (o vale entre um mapa e outro ficava longo demais)
+    ini = Math.max(DIF.hordaIni + p * DIF.hordaIniProf, p > 0 ? DIF.hordaHerda * picoHorda(p - 1) : 0);
   return (ini + (pico - ini) * Math.pow(u, DIF.hordaCurva)) * (1 + MOD("horda"));
+}
+/** pico da horda no mapa de profundidade p */
+export function picoHorda(p: number) {
+  return Math.min(DIF.hordaMax, DIF.hordaPico + p * DIF.hordaPicoProf);
+}
+// ---------------------------------------------------------------- trilho do mapa: o mesmo roteiro em todo mapa (aprendível)
+// ~70%: o Estouro, 15 s de enxame de inimigos fracos vindo de dois lados (fantasia de poder); últimos 20 s: aviso de "último trecho";
+// chefe: uma escolta pequena a cada 13 s (a luta não acontece numa arena vazia, e continua dando cristais)
+export function ritmoMapa(dt: number) {
+  if (J.fim || J.intro) return;
+  const P = J.jogador;
+  if (!J.estouroFeito && !J.chefeVivo && J.t >= MAPA_SEG * DIF.estouroEm && J.t < MAPA_SEG - 16) {
+    J.estouroFeito = true;
+    J.estouro = { t: DIF.estouroSeg, a: Math.random() * Math.PI * 2, tick: 0 };
+    // diz de onde vêm (eixo do ângulo sorteado): o jogador se posiciona antes do enxame aparecer
+    const c = Math.abs(Math.cos(J.estouro.a)),
+      lados =
+        c > 0.92
+          ? "leste e oeste"
+          : c < 0.38
+            ? "norte e sul"
+            : Math.cos(J.estouro.a) * Math.sin(J.estouro.a) > 0
+              ? "sudeste e noroeste"
+              : "nordeste e sudoeste";
+    avisar("Estouro!", `Horda de fracos vindo de ${lados}: hora de limpar a tela`, "#ffb040");
+    som("estouro");
+  }
+  const es = J.estouro;
+  if (es) {
+    es.t -= dt;
+    es.tick -= dt;
+    if (es.t <= 0 || J.chefeVivo) J.estouro = null;
+    else if (es.tick <= 0) {
+      es.tick = 0.5;
+      const n = Math.ceil(DIF.estouroOnda * escalaOnda());
+      for (let i = 0; i < n && J.inimigos.length < DIF.max; i++) {
+        spawnInimigo(0);
+        const e = J.inimigos[J.inimigos.length - 1],
+          a = es.a + (i % 2 ? Math.PI : 0) + rnd(-0.35, 0.35),
+          d = Math.max(VW, VH) * 0.58;
+        e.x = P.x + Math.cos(a) * d;
+        e.y = P.y + Math.sin(a) * d;
+        if (e.elite) {
+          // o spawn sorteia elite em 3,5%: no Estouro todos são fracos (desfaz vida, dano e tamanho de elite)
+          e.max /= 7;
+          e.dano /= 2;
+          e.r /= 1.6;
+          e.esc = 1;
+          e.elite = false;
+        }
+        e.hp = e.max = e.max * DIF.estouroVida;
+        e.xpF = (e.xpF || 1) * DIF.estouroXp;
+        e.estouro = true;
+        e.esc = (e.esc || 1) * 0.8; // menores: lê-se na hora que são os fracos do Estouro
+      }
+    }
+  }
+  if (!J.ultimoTrecho && !J.chefeVivo && J.t >= MAPA_SEG - 20 && J.t < MAPA_SEG) {
+    J.ultimoTrecho = true;
+    avisar("Último trecho!", "O chefe chega em 20 segundos", "#ffd34a");
+  }
+  const ch = J.chefeVivo;
+  if (ch && ch.hp > 0) {
+    J.tEscolta = (J.tEscolta ?? 4) - dt;
+    if (J.tEscolta <= 0) {
+      J.tEscolta = DIF.escoltaSeg;
+      const n = Math.round(DIF.escolta * picoHorda(R.profundidade));
+      for (let i = 0; i < n && J.inimigos.length < DIF.max; i++) {
+        spawnInimigo();
+        const e = J.inimigos[J.inimigos.length - 1];
+        e.el = ch.el;
+        e.estouro = true;
+      }
+    }
+  }
 }
 /** tamanho das ondas especiais em relação à horda do momento (onda de 20 numa horda de 40) */
 export function escalaOnda() {
@@ -37,10 +113,10 @@ export function inicioSuave() {
 export function ameacaDiretor() {
   return (J.diretor ? J.diretor.ameaca : 1) * inicioSuave();
 }
-// XP: quando o diretor pede mais inimigos que a curva (equipe dominando), cada um vale proporcionalmente menos
+// XP: o diretor não castiga quem joga bem. Antes, dominando, cada inimigo valia menos XP (o jogo escondia o progresso);
+// agora quem domina ganha mais tela para limpar, e o XP de cada inimigo é o mesmo
 export function fatorXPDiretor() {
-  const d = J.diretor;
-  return d && d.ajuste > 1 ? 1 / Math.sqrt(d.ajuste) : 1;
+  return 1;
 }
 /** inimigos que nascem por segundo agora: completa o que falta na tela para o alvo e repõe os que morrem; nada durante o
  * respiro, nem quando já há muitos chegando (logo além da borda) para não transbordar quando eles entrarem */
@@ -85,12 +161,13 @@ export function atualizarDiretor(dt: number) {
     d.ajuste += (alvoAj - d.ajuste) * 0.05;
     d.alvo = alvoHorda() * d.ajuste;
     d.tCheia = vida > 0.8 ? d.tCheia + 0.5 : Math.max(0, d.tCheia - 1.5);
-    const alvoA = vida < 0.55 ? 1 : 1 + Math.min(0.6, Math.max(0, d.tCheia - 15) / 60 + R.profundidade * 0.04);
+    // ameaça limitada a +25% (era +60%): a dificuldade vem da curva visível do mapa, não de um castigo escondido
+    const alvoA = vida < 0.55 ? 1 : 1 + Math.min(0.15, Math.max(0, d.tCheia - 15) / 60 + Math.max(0, R.profundidade - 3) * 0.02);
     d.ameaca += (alvoA - d.ameaca) * 0.15;
   }
   if (d.respiro > 0) d.respiro -= dt;
   d.tEvento -= dt;
-  if (d.tEvento <= 0 && !J.chefeVivo && J.t >= (R.profundidade === 0 ? 45 : 30)) {
+  if (d.tEvento <= 0 && !J.chefeVivo && !J.estouro && J.t >= (R.profundidade === 0 ? 45 : 30)) {
     if (d.vida > 0.5 && d.n < d.alvo * 1.2) {
       eventoHorda();
       d.eventos++;

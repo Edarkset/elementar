@@ -99,7 +99,7 @@ function sanearMeta(m: unknown, cat: Catalogo, avisos: string[]): SaveLido["meta
     delete out[k];
     avisos.push(`${k}: ${motivo}`);
   };
-  for (const k of ["essencia", "recorde"]) if (k in out && !ehNumNaoNeg(out[k])) tirar(k, "não era um número válido");
+  for (const k of ["essencia", "recorde", "jornadas"]) if (k in out && !ehNumNaoNeg(out[k])) tirar(k, "não era um número válido");
   if ("dexMarco" in out && !ehNumNaoNeg(out.dexMarco)) tirar("dexMarco", "não era um número válido");
   // listas de ids: só ficam os que o conteúdo tem (um id desconhecido quebrava o Pacto e as telas de coleção)
   const listas: [string, ReadonlySet<string>][] = [
@@ -156,7 +156,10 @@ function sanearMeta(m: unknown, cat: Catalogo, avisos: string[]): SaveLido["meta
   }
   // missões do dia: sem a lista, o jogo sorteia as do dia de novo
   if ("diarias" in out && !(ehObj(out.diarias) && Array.isArray(out.diarias.lista))) tirar("diarias", "formato errado (sorteadas de novo)");
-  for (const k of ["moderador", "modUsado", "escolhaManual", "dicaReacao"])
+  // Códice das reações: só nomes (texto); qualquer outra coisa sai da lista
+  if ("codice" in out && !(Array.isArray(out.codice) && out.codice.every(x => typeof x === "string")))
+    tirar("codice", "não era uma lista de nomes");
+  for (const k of ["moderador", "modUsado", "escolhaManual", "escolhaRapida", "dicaReacao", "efReduzidos"])
     if (k in out && typeof out[k] !== "boolean") {
       out[k] = !!out[k];
       avisos.push(`${k}: não era sim/não`);
@@ -195,6 +198,8 @@ function problemaRun(r: unknown, cat: Catalogo): string | null {
   if (Array.isArray(r.ninho) && !r.ninho.every(o => ehObj(o) && typeof o.id === "string" && cat.linhas.has(o.id)))
     return "ovo do ninho desconhecido";
   if ("itens" in r && !ehObj(r.itens)) return "bolsa ilegível";
+  if ("banidos" in r && !(Array.isArray(r.banidos) && r.banidos.every(x => typeof x === "string"))) return "cartas banidas ilegíveis";
+  if ("banir" in r && !ehNumNaoNeg(r.banir)) return "banimentos ilegíveis";
   if ("elementais" in r && r.elementais != null && !ehObj(r.elementais)) return "Poder do Elemento ilegível";
   return null;
 }

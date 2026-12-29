@@ -91,6 +91,8 @@ interface HTMLElement {
   _escolhendo?: boolean;
   /** quando a tela de cartas abriu (performance.now), para a trava contra toque acidental */
   _abertaEm?: number;
+  /** tela de nível em modo Banir */
+  _banir?: boolean;
 }
 
 // ---------------------------------------------------------------- conteúdo (js/dados.js). O esquema completo dos dados é a etapa 3 do plano
@@ -268,10 +270,19 @@ interface Run {
   reviverMeta?: number;
   /** vezes que o Ankh já levantou a equipe nesta run (o texto promete uma vez por run) */
   ankhUsos?: number;
+  /** monstro com que a run começou (para "Jogar de novo") */
+  inicial?: string;
+  /** a Jornada foi vencida e a run segue no Abismo (sem fim) */
+  abismo?: boolean;
+  /** a run terminou pela vitória (encerrar a Jornada), não pela queda */
+  vitoria?: boolean;
   recordeAntes?: number;
   xp?: number;
   nivel?: number;
   rerolagens?: number;
+  /** Banir: cartas tiradas desta run (monstro:poder ou el:elemento) e quantos banimentos ainda restam */
+  banidos?: string[];
+  banir?: number;
   mods?: Record<string, number>;
   pressagio?: string;
   maldicoes?: string[];
@@ -303,7 +314,15 @@ interface Meta {
   modUsado?: boolean;
   loja?: Record<string, number>;
   escolhaManual?: boolean;
+  /** Escolha rápida (opcional, pensada para o celular): em nível ímpar a melhor carta entra sozinha */
+  escolhaRapida?: boolean;
   dicaReacao?: boolean;
+  /** Códice: nomes das reações já descobertas (em qualquer run) */
+  codice?: string[];
+  /** tremor e clarões reduzidos (sem valor: segue prefers-reduced-motion) */
+  efReduzidos?: boolean;
+  /** quantas Jornadas foram vencidas */
+  jornadas?: number;
   diarias?: AindaSemTipo;
 }
 // ---------------------------------------------------------------- save conferido na leitura (00_save.js)
@@ -363,6 +382,12 @@ interface Inimigo extends Ponto {
   /** distingue de PropCena (objeto do cenário), que também pode levar golpes */ ehProp?: false;
   hp: number;
   max: number;
+  /** barra do chefe: vida mostrada no rastro claro (desce atrasada) e o atraso que falta antes de descer */
+  hpVis?: number;
+  tRastro?: number;
+  tBarra?: number;
+  /** nasceu no Estouro ou na escolta do chefe */
+  estouro?: boolean;
   v: number;
   r: number;
   esc?: number;
@@ -872,6 +897,19 @@ interface Mapa {
   koschei?: boolean;
   curou?: boolean;
   danoRec?: number;
+  /** trilho do mapa: Estouro em andamento (tempo que falta, ângulo dos dois lados, próxima meia-onda), se já houve, aviso de último trecho e próxima escolta do chefe */
+  estouro?: { t: number; a: number; tick: number } | null;
+  estouroFeito?: boolean;
+  ultimoTrecho?: boolean;
+  tEscolta?: number;
+  /** próxima fusão dos cristais distantes (J.t) */
+  tFusao?: number;
+  /** última vez (J.t) que o dano somado de cada reação apareceu na tela */
+  tReac?: Record<string, number>;
+  /** contato: próximo instante em que o feedback pode tocar, pisca do herói e pulso da borda (s) */
+  tContato?: number;
+  piscaHeroi?: number;
+  pulsoBorda?: number;
   /** dano recebido desde o último revide do Espelho Mágico */
   feridoEsp?: number;
   atingidoNoChefe?: boolean;
@@ -1010,6 +1048,8 @@ interface Carta {
   suave?: boolean;
   desab?: boolean;
   manter?: boolean;
+  /** no modo Banir, tocar a carta a tira da run (sem isso, a carta não pode ser banida) */
+  banir?: () => void;
   acao: (botao?: HTMLButtonElement) => void;
   [extra: string]: AindaSemTipo;
 }

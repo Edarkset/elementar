@@ -32,7 +32,7 @@ export function atualizarEventos(dt: number) {
       J.altar = null;
     }
   }
-  if (J.chefeVivo || J.t > MAPA_SEG - 12 || J.t < 18) return; // evento novo só no meio do mapa
+  if (J.chefeVivo || J.estouro || J.t > MAPA_SEG - 12 || J.t < 18) return; // evento novo só no meio do mapa (e fora do Estouro)
   J.tEvento = (J.tEvento ?? rnd(26, 34)) - dt;
   if (J.tEvento > 0) return;
   J.tEvento = rnd(36, 46);

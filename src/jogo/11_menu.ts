@@ -44,7 +44,7 @@ import {
   telaSantuario,
   tom
 } from "./01_nucleo.js";
-import { iniciarMapa } from "./02_combate.js";
+import { efeitosReduzidos, iniciarMapa, rotuloMapa } from "./02_combate.js";
 import {
   carregarRun,
   checarEvolucao,
@@ -70,7 +70,7 @@ import { desenharEquipe, toast } from "./10_desenho.js";
 export function pausar() {
   if (!J) return;
   defPausado(true);
-  mostrarCartas("Pausado", `Profundidade ${R.profundidade} · Aliança: ${R.pacto.map(NOME_EL).join(", ")}`, [
+  mostrarCartas("Pausado", `${rotuloMapa()} · Aliança: ${R.pacto.map(NOME_EL).join(", ")}`, [
     {
       titulo: "Continuar",
       texto: "Voltar ao mapa.",
@@ -93,11 +93,11 @@ export function pausar() {
       acao: () => pausar()
     },
     {
-      titulo: `Escolher todo nível: ${META.escolhaManual ? "sim" : "não"}`,
-      texto: "Desligado: em metade dos níveis a melhor carta entra sozinha.",
+      titulo: `Escolha rápida: ${META.escolhaRapida ? "ligada" : "desligada"}`,
+      texto: "Ligada: em metade dos níveis a melhor carta entra sozinha (menos interrupções).",
       manter: true,
       acao: () => {
-        META.escolhaManual = !META.escolhaManual;
+        META.escolhaRapida = !META.escolhaRapida;
         gravar();
         pausar();
       }
@@ -112,6 +112,18 @@ export function pausar() {
         gravar();
         somLigar();
         som("ding");
+        pausar();
+      }
+    },
+    {
+      // acessibilidade: tremor e clarões de tela reduzidos (começa reduzido se o sistema pede menos movimento)
+      titulo: `Tremor e clarões: ${efeitosReduzidos() ? "reduzidos" : "normais"}`,
+      texto: "Reduzidos: a tela treme bem menos e os clarões ficam fracos (ajuda contra enjoo e fotossensibilidade).",
+      manter: true,
+      acao: () => {
+        META.efReduzidos = !efeitosReduzidos();
+        document.body.classList.toggle("efReduzidos", META.efReduzidos);
+        gravar();
         pausar();
       }
     },
@@ -131,6 +143,7 @@ export function pausar() {
 }
 export function menu() {
   defRodando(false);
+  document.body.classList.toggle("efReduzidos", efeitosReduzidos());
   fechar();
   limparCenas();
   $("telaMenu").classList.add("ativa");

@@ -229,7 +229,8 @@ export function iniciarMapa() {
   J.escudoGolpes = passiva("escudo_golpes");
   for (let i = 0; i < (R.profundidade === 0 ? 2 : 4); i++) spawnInimigo();
   if (R.profundidade === 0) J.invuln = Math.max(J.invuln, 2.5);
-  $("lugar").textContent = `${u.nome} · ${D.eras[u.era].nome}${R.ciclo ? ` · ciclo ${R.ciclo + 1}` : ""} · mapa ${R.profundidade + 1}`;
+  // a meta próxima sempre à vista: "Mapa 4/9" na Jornada; no Abismo (depois da vitória), a profundidade
+  $("lugar")!.textContent = `${u.nome} · ${rotuloMapa()}`;
   if (!J.intro) {
     $("hud").style.display = "";
     $("hudBase").style.display = "";
@@ -437,13 +438,13 @@ export function dicaVantagem(el: Elemento) {
 }
 // Curva de dificuldade (calibrada com o bot: testes/bot.js + testes/rodar_bot.js; ver docs/ANALISE_EQUILIBRIO.md)
 export const DIF = {
-  vida: 1.36,
+  vida: 1.34,
   dano: 1.48,
   danoBase: 11,
   hp: 38,
   onda: 22,
   ondaN: 20,
-  max: 280,
+  max: 240,
   rapido: 42,
   rapidoCresc: 5,
   rapidoMax: 70,
@@ -451,12 +452,15 @@ export const DIF = {
   frenteCresc: 0.07,
   tiroElite: 2.8,
   nivelAtrib: 0.03,
-  xpA: 6,
-  xpB: 4,
-  xpC: 0.35,
+  // curva de XP: começo barato (a equipe se forma rápido no mapa 1-2) e fim caro (escassez: escolher é decidir o que fica de fora).
+  // Toda carta é escolhida pelo jogador; meta: uma tela a cada 18-25 s
+  // no começo e 30-45 s no fim (docs/METAS.md)
+  xpA: 12,
+  xpB: 10,
+  xpC: 1.5,
   mini: 80,
-  chefe: 560,
-  guardiao: 760,
+  chefe: 900,
+  guardiao: 1150,
   chefe1: 0.5,
   chefeQueda: 0.12,
   rampa: 2.0,
@@ -470,6 +474,17 @@ export const DIF = {
   // (docs/EQUILIBRIO_SIMULACOES.md, rodada de 12/11/2026): mesma dificuldade de antes, com a tela crescendo aos poucos
   hordaIni: 6,
   hordaIniProf: 1.2,
+  /** o mapa começa com esta fração do pico do mapa anterior */
+  hordaHerda: 0.3,
+  /** Estouro: em que fração do mapa começa, quanto dura (s), inimigos por meia-onda (×escala da horda), vida e XP de cada um */
+  estouroEm: 0.7,
+  estouroSeg: 15,
+  estouroOnda: 3,
+  estouroVida: 0.4,
+  estouroXp: 1.5,
+  /** escolta do chefe: fração do pico do mapa a cada escoltaSeg segundos */
+  escolta: 0.3,
+  escoltaSeg: 13,
   hordaPico: 40,
   hordaPicoProf: 6,
   hordaMax: 110,
@@ -507,6 +522,13 @@ export const chanceFrente = () => Math.min(0.65, DIF.frente + DIF.frenteCresc * 
 export const rampa = () => 1 + DIF.rampa * (1 - Math.exp(-R.profundidade / DIF.rampaK));
 export const dificuldade = () => Math.pow(DIF.vida, R.profundidade) * rampa() * (1 + R.ciclo * 1.5);
 export const danoDif = () => Math.pow(DIF.dano, R.profundidade) * rampa() * (1 + R.ciclo * 1.5);
+/** a Jornada: vencer o chefe do mapa 9 é a vitória da run (depois, o Abismo segue sem fim) */
+export const JORNADA = 9;
+/** o mapa em que o jogador está agora ("Mapa 3/9" ou "Abismo 2"): o mesmo texto no HUD, na pausa e no fim da run */
+export function rotuloMapa() {
+  const m = R.profundidade + 1;
+  return R.abismo || m > JORNADA ? `Abismo ${Math.max(1, m - JORNADA)}` : `Mapa ${m}/${JORNADA}`;
+}
 export const xpPara = (n: number) => Math.round(DIF.xpA + DIF.xpB * n + DIF.xpC * n * n);
 
 export function spawnInimigo(kForcado?: number) {
@@ -572,7 +594,7 @@ export function spawnInimigo(kForcado?: number) {
 }
 // Onda de cerco: um anel de inimigos fecha em volta do jogador (use a esquiva para atravessar)
 export function ondaCerco() {
-  const n = Math.min(Math.round(DIF.ondaN * escalaOnda()), Math.max(8, DIF.max + 20 - J.inimigos.length)),
+  const n = Math.min(Math.round(DIF.ondaN * escalaOnda()), Math.max(0, DIF.max - J.inimigos.length)),
     P = J.jogador,
     r = Math.min(VW, VH) * 0.42;
   for (let i = 0; i < n; i++) {
@@ -727,8 +749,14 @@ export function pontoDenso(o: Ponto | Selo, alc: number): Inimigo | null {
 }
 
 // ================================================================ efeitos de impacto
+/** tremor e clarões reduzidos: escolha do jogador ou, sem escolha, o pedido do sistema por menos movimento */
+const MOV_REDUZIDO = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null; // lido uma vez (tremor() roda muito)
+export function efeitosReduzidos() {
+  return META.efReduzidos ?? !!(MOV_REDUZIDO && MOV_REDUZIDO.matches);
+}
 export function tremor(v: number) {
   v = v >= 10 ? v * 0.7 : Math.min(4, v * 0.45);
+  if (efeitosReduzidos()) v *= 0.25;
   J.shake = Math.max(J.shake, v);
 } // tremor suave: só os grandes momentos (Despertar, combinado, chefe) sacodem forte
 export function parar(t: number) {
@@ -968,8 +996,10 @@ export function reagir(e: Inimigo, a: string, b: string, dano: number) {
 export function reagirEfeito(e: Inimigo, a: string, b: string, dano: number, r: { nome: string; tipo: string }) {
   evento("reacao");
   diaria("reacoes");
+  let tutorial = false;
   if (!SIM.ativo && !META.dicaReacao) {
     META.dicaReacao = true;
+    tutorial = true;
     gravar();
     toast(
       `<b>Reação elemental!</b><br><small>${NOME_EL(a)} + ${NOME_EL(b)} no mesmo inimigo. Misturar elementos na equipe é a maior fonte de dano do jogo.</small>`
@@ -979,7 +1009,36 @@ export function reagirEfeito(e: Inimigo, a: string, b: string, dano: number, r: 
     cor = mistura(COR[a], COR[b], 0.5);
   R.st.reacoes[r.nome] = (R.st.reacoes[r.nome] || 0) + 1;
   textoUnico("r:" + r.nome, e.x, e.y - 10, r.nome, cor, 17);
+  // Códice: a primeira vez que a reação acontece (em qualquer run) ela entra no Códice, com aviso "Nova reação n/total"
+  if (!SIM.ativo && !R.teste) {
+    META.codice = META.codice || [];
+    if (!META.codice.includes(r.nome)) {
+      META.codice.push(r.nome);
+      const total = new Set(Object.values(REAC).map(x => x.nome)).size;
+      const msg = `<b>Nova reação: ${r.nome}</b><br><small>Códice ${META.codice.length}/${total} · ${NOME_EL(a)} + ${NOME_EL(b)}</small>`;
+      if (tutorial)
+        setTimeout(() => toast(msg), 4200); // depois da dica da primeira reação (o aviso tem um lugar só)
+      else toast(msg);
+      som("combo");
+    }
+  }
+  const pf = R.st!.porFonte,
+    danoAntes = pf.reacao || 0;
   vfxReacao(e, a, b);
+  reagirTipo(e, a, b, p, r, cor);
+  // o dano da reação somado aparece na tela (no máximo 1 vez a cada 0,4 s por reação): o maior dano do jogo agora se vê
+  const feito = (pf.reacao || 0) - danoAntes;
+  if (!SIM.ativo && feito >= 1) {
+    J.tReac = J.tReac || {};
+    if (J.t - (J.tReac[r.nome] ?? -9) >= 0.4) {
+      J.tReac[r.nome] = J.t;
+      const v = Math.round(feito),
+        txt = v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(v);
+      texto(e.x, e.y - 16, `${r.nome} ${txt}`, cor, 13);
+    }
+  }
+}
+function reagirTipo(e: Inimigo, a: string, b: string, p: number, r: { nome: string; tipo: string }, cor: string) {
   switch (r.tipo) {
     case "explosao":
     case "dano_area":
@@ -1113,6 +1172,7 @@ export function morrer(e: Inimigo) {
   }
   // abates em sequência: matar muitos em pouco tempo solta um "Massacre" com som subindo e moedas extras
   if (!SIM.ativo) {
+    som("abate", e.elite || e.tipo === 2 ? 2 : 1); // todo abate faz um "pop" (antes a morte do inimigo era muda)
     J.janelaAbates = (J.janelaAbates || []).filter(t => J.t - t < 1.4);
     J.janelaAbates.push(J.t);
     const n = J.janelaAbates.length;

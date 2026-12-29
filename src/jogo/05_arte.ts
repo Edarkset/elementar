@@ -24,9 +24,20 @@ export const ARTE_IMG: Record<string, ArteCarregada> = new Proxy(
     }
   ),
   cacheArte = new Map();
-// o cache de recortes tem limite (o Safari do iPhone limita a memória total dos canvas): passando de 700, os mais antigos saem
+// o cache de recortes tem limite (o Safari do iPhone limita a memória total dos canvas): passando de 700, os menos usados saem.
+// Cada uso põe a entrada no fim da fila (LRU): antes saíam as 200 primeiras inseridas, que costumavam ser a equipe e o chefe em uso
 {
-  const set0 = cacheArte.set.bind(cacheArte);
+  const set0 = cacheArte.set.bind(cacheArte),
+    get0 = cacheArte.get.bind(cacheArte),
+    del0 = cacheArte.delete.bind(cacheArte);
+  cacheArte.get = k => {
+    const v = get0(k);
+    if (v !== undefined) {
+      del0(k);
+      set0(k, v);
+    }
+    return v;
+  };
   cacheArte.set = (k, v) => {
     if (cacheArte.size > 700) {
       let n = 0;
@@ -129,7 +140,10 @@ export function liberarMemoria(u: Universo) {
   const manter = new Set(artesDoMapa(u)),
     eraAtual = `arte/reinos/${u.era}/`;
   for (const k of Object.keys(MANIFESTO || {})) {
-    if (!k.startsWith("arte/reinos/") || manter.has(k)) continue;
+    // folhas de animação de monstros que não estão na equipe também saem (com as folhas 1536×1024 seriam ~6 MB cada);
+    // as imagens fixas (__base, usadas no menu e nas cartas) ficam
+    const folhaMonstro = /^arte\/(monstros|lendarios)\/.*__anim_/.test(k);
+    if ((!k.startsWith("arte/reinos/") && !folhaMonstro) || manter.has(k)) continue;
     if (k.startsWith(eraAtual) && k.includes("guardiao_")) continue;
     if (!(k in ARTE_IMG)) continue; // "in" não dispara o carregamento
     const im = ARTE_IMG[k];

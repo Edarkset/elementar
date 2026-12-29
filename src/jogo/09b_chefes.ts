@@ -171,10 +171,10 @@ export function empurrarProps(x: number, y: number, r: number, forca: number) {
 }
 
 // ---------------------------------------------------------------- inteligência do chefe
-// cansaço: depois de 75 s de luta o chefe recebe cada vez mais dano (2x aos 105 s, 3x aos 135 s); evita lutas intermináveis em encontros desfavoráveis
 export function fadigaChefe(e: Inimigo) {
   if (!e.chefe || J.tChefe == null) return 1;
-  return 1 + Math.max(0, J.t - J.tChefe - 75) / 30;
+  // cansaço: a partir de 40 s de luta o chefe toma cada vez mais dano (+1× a cada 6 s): luta longa vira espetáculo, não esponja (p90 ≤ 100 s)
+  return 1 + Math.max(0, J.t - J.tChefe - 40) / 6;
 }
 export function anunciar(e: { el: Elemento }, txt: string, sub?: string) {
   J.anuncio = { txt, sub: sub || "", vida: sub ? 3.2 : 1.8, cor: COR[e.el] || "#ffd34a" };
@@ -475,6 +475,8 @@ export function faseDois(e: Inimigo, f) {
   anunciar(e, f.nome, f.desc);
   tremor(8);
   parar(0.1);
+  J.lento = Math.max(J.lento || 0, 0.5); // a virada de fase em câmera lenta: o momento se vê
+  som("fase2");
   J.flash = { cor: COR[e.el] || "#ffffff", vida: 0.25 };
   anel(e.x, e.y, 60, COR[e.el], 0.8);
   const cx = (P.x + e.x) / 2,
@@ -1113,6 +1115,17 @@ export function desenharBarraChefe() {
   ctx.fillRect(x - 4, y - 20, w + 8, 32);
   ctx.fillStyle = "#3a2a30";
   ctx.fillRect(x, y, w, 7);
+  // rastro: a parte que acabou de sair fica clara e desce atrasada (cada golpe forte se vê na barra)
+  ch.hpVis = Math.max(frac, Math.min(1, ch.hpVis ?? frac));
+  const agora = performance.now(),
+    dtBarra = Math.min(0.1, (agora - (ch.tBarra ?? agora)) / 1000); // tempo real entre quadros (120 Hz não corre o dobro)
+  ch.tBarra = agora;
+  if (ch.hpVis > frac) {
+    ctx.fillStyle = "#fff6e0";
+    ctx.fillRect(x + w * frac, y, w * (ch.hpVis - frac), 7);
+    ch.hpVis = Math.max(frac, ch.hpVis - ((ch.tRastro ?? 0) > 0 ? 0 : 0.72 * dtBarra));
+    ch.tRastro = (ch.tRastro ?? 0.35) - dtBarra;
+  } else ch.tRastro = 0.35;
   ctx.fillStyle = ch.imortal ? "#c8c8e0" : ch.chefe ? "#d6ab4f" : "#e06a5a";
   ctx.fillRect(x, y, w * frac, 7);
   if (ch.chefe && ch.def && ch.def.fase2) {

@@ -144,7 +144,7 @@ export function somRuido(dur: number, vol: number, atraso: number, corte: number
 export function som(nome: string, x?: number) {
   if (!SOM.ctx || SIM.ativo || (META.som && META.som.mudo)) return;
   const agora = performance.now(),
-    min = { acerto: 45, moeda: 35, tic: 30, gema: 28, critico: 70 }[nome] || 0;
+    min = { acerto: 45, moeda: 35, tic: 30, gema: 28, critico: 70, abate: 40, contato: 200 }[nome] || 0;
   if (agora - (SOM.ult[nome] || 0) < min) return;
   SOM.ult[nome] = agora;
   const v = META.som && META.som.vol != null ? META.som.vol : 1;
@@ -192,7 +192,16 @@ export function som(nome: string, x?: number) {
       somNota(1568, 1, "sine", 0.06 * v, 0.5);
       break;
     case "acerto":
-      somRuido(0.05, 0.05 * v, 0, 1600);
+      somRuido(0.05, 0.05 * v, 0, 1600 * (0.94 + Math.random() * 0.12)); // tom variando ±6%: não cansa o ouvido
+      break;
+    case "abate": {
+      // "pop" do abate, mais grave para inimigo grande (x = tamanho); tom levemente variado
+      const f = (x && x > 1 ? 420 : 640) * (0.95 + Math.random() * 0.1);
+      somNota(f, 0.06, "triangle", 0.035 * v, 0, f * 0.6);
+      break;
+    }
+    case "contato":
+      somNota(150 * (0.94 + Math.random() * 0.12), 0.09, "sawtooth", 0.05 * v, 0, 90);
       break;
     case "critico":
       somNota(880, 0.08, "square", 0.06 * v, 0, 1760);
@@ -203,6 +212,15 @@ export function som(nome: string, x?: number) {
       break;
     case "dano":
       somNota(160, 0.15, "sawtooth", 0.07 * v, 0, 70);
+      break;
+    case "fase2":
+      somNota(98, 0.9, "sawtooth", 0.12 * v, 0, 49);
+      somRuido(0.5, 0.08 * v, 0, 1200);
+      [392, 370, 349].forEach((f, i) => somNota(f, 0.3, "square", 0.05 * v, 0.1 + i * 0.12));
+      break;
+    case "estouro":
+      [220, 277, 330, 440].forEach((f, i) => somNota(f, 0.25, "sawtooth", 0.06 * v, i * 0.08));
+      somRuido(0.7, 0.06 * v, 0.1, 2500);
       break;
     case "chefe":
       somNota(73, 1.2, "sawtooth", 0.12 * v, 0, 55);
@@ -707,6 +725,7 @@ export function novoSelo() {
 export function novaRun(pacto, inicial) {
   R = {
     pacto,
+    inicial,
     selos: [novoSelo(), novoSelo(), novoSelo()],
     reserva: [],
     ninho: [],

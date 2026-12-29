@@ -18,7 +18,9 @@
     "catraca": "node ferramentas/catraca.js",
     "prompts": "node ferramentas/gerar_prompts.js",
     "conferencia": "node testes/conferir_artes.js",
-    "testar": "npm run tipos_dados -- --conferir && npm run dados && npm run tipos && npm run catraca && npm run formato && npm run compilar -- --conferir && npm run save && npm run prompts -- --conferir && npm run conferencia && npm run regressao"
+    "fluxo": "node testes/fluxo.js",
+    "metas": "python3 testes/metas.py",
+    "testar": "npm run tipos_dados -- --conferir && npm run dados && npm run tipos && npm run catraca && npm run formato && npm run compilar -- --conferir && npm run save && npm run prompts -- --conferir && npm run conferencia && npm run fluxo && npm run regressao"
   },
   "devDependencies": {
     "prettier": "3.10.0",

@@ -433,9 +433,11 @@ export function spriteOvo(el, rar) {
   const casca =
     rar === "lendario"
       ? ["#fff4c4", "#f0c860", "#a8741c"]
-      : rar === "raro"
-        ? ["#ffffff", "#d4dce6", "#8a96a8"]
-        : ["#fffaf0", "#ece2cc", "#b8a888"];
+      : rar === "epico"
+        ? ["#f4e8ff", "#c49ae8", "#6e3fa0"]
+        : rar === "raro"
+          ? ["#ffffff", "#d4dce6", "#8a96a8"]
+          : ["#fffaf0", "#ece2cc", "#b8a888"];
   const forma = () => {
     g.beginPath();
     g.moveTo(W / 2, H * 0.04);

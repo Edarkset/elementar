@@ -827,17 +827,22 @@ const D = {
   "raridades": {
    "comum": {
     "xp": 120,
-    "chance": 0.8,
+    "chance": 0.75,
     "bonus": 1.0
    },
    "raro": {
     "xp": 260,
-    "chance": 0.18,
+    "chance": 0.16,
     "bonus": 1.08
+   },
+   "epico": {
+    "xp": 380,
+    "chance": 0.08,
+    "bonus": 1.14
    },
    "lendario": {
     "xp": 520,
-    "chance": 0.02,
+    "chance": 0.01,
     "bonus": 1.22
    }
   },

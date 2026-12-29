@@ -95,6 +95,13 @@ const conferir = (ok, msg) => {
     rodape.some(t => t.startsWith("Banir")),
     "tela de nível tem Banir"
   );
+  // teclado (e controle): as setas movem o foco entre as cartas
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("ArrowRight");
+  conferir(
+    await p.evaluate(() => !!document.activeElement && !!document.activeElement.closest("#telaCartas")),
+    "setas movem o foco nas cartas"
+  );
   // a trava de 350 ms: um clique logo ao abrir não escolhe
   const antes = await cartas();
   await p.waitForTimeout(400);

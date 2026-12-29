@@ -191,6 +191,96 @@ export function mudarQual(q) {
   redimensionar();
   if (typeof chao !== "undefined" && chao && chao.pat) chao.pat = null;
 }
+// ---------------------------------------------------------------- teclado e controle nas telas de cartas (PC, Steam Deck)
+// setas/direcional movem o foco entre as cartas e os botões; Enter/A escolhe; Esc/Start pausa e volta
+function botoesTela() {
+  if (!$("telaCartas").classList.contains("ativa")) return [];
+  return [...document.querySelectorAll("#telaCartas .carta, #cartasRodape button")].filter(b => b.offsetParent !== null);
+}
+function moverFoco(dx, dy) {
+  const bs = botoesTela();
+  if (!bs.length) return false;
+  const at = document.activeElement,
+    i = at ? bs.indexOf(at) : -1;
+  if (i < 0) {
+    bs[0].focus({ focusVisible: true });
+    return true;
+  }
+  // o vizinho mais perto na direção pedida (grade de cartas ou lista: funciona nos dois)
+  const r0 = bs[i].getBoundingClientRect(),
+    c0x = r0.left + r0.width / 2,
+    c0y = r0.top + r0.height / 2;
+  let melhor = -1,
+    md = 1e9;
+  bs.forEach((b, j) => {
+    if (j === i) return;
+    const r = b.getBoundingClientRect(),
+      vx = r.left + r.width / 2 - c0x,
+      vy = r.top + r.height / 2 - c0y,
+      ao = vx * dx + vy * dy;
+    if (ao <= 4) return;
+    const d = ao + Math.abs(vx * dy - vy * dx) * 2;
+    if (d < md) {
+      md = d;
+      melhor = j;
+    }
+  });
+  if (melhor < 0) melhor = (i + (dx + dy > 0 ? 1 : bs.length - 1)) % bs.length;
+  bs[melhor].focus({ focusVisible: true }); // contorno visível também quando o foco vem do controle
+  bs[melhor].scrollIntoView({ block: "nearest" });
+  return true;
+}
+addEventListener("keydown", e => {
+  const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[e.key.toLowerCase()];
+  if (d && moverFoco(d[0], d[1])) e.preventDefault();
+});
+let padAnt = [],
+  padX = 0,
+  padY = 0,
+  padRep = 0;
+function lerControle(dt) {
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null;
+  padX = padY = 0;
+  if (!gp) return;
+  const bt = gp.buttons.map(b => b.pressed),
+    novo = i => bt[i] && !padAnt[i];
+  const ax = gp.axes[0] || 0,
+    ay = gp.axes[1] || 0;
+  const telas = botoesTela().length > 0;
+  if (telas) {
+    // direcional ou analógico movem o foco (com repetição ao segurar)
+    let dx = (bt[15] ? 1 : 0) - (bt[14] ? 1 : 0) || (Math.abs(ax) > 0.6 ? Math.sign(ax) : 0),
+      dy = (bt[13] ? 1 : 0) - (bt[12] ? 1 : 0) || (Math.abs(ay) > 0.6 ? Math.sign(ay) : 0);
+    if (dx || dy) {
+      padRep -= dt;
+      if (padRep <= 0) {
+        moverFoco(dx, dy);
+        padRep = padRep < -1 ? 0.35 : 0.18;
+      }
+    } else padRep = 0;
+    if (novo(0)) {
+      const at = document.activeElement;
+      if (at && botoesTela().includes(at)) at.click();
+      else moverFoco(0, 0);
+    }
+    if (novo(9) && pausado && $("cartasTitulo").textContent === "Pausado") $("cartas").querySelector(".carta")?.click();
+  } else {
+    if (Math.hypot(ax, ay) > 0.18) {
+      padX = ax;
+      padY = ay;
+    }
+    if (bt[14]) padX = -1;
+    if (bt[15]) padX = 1;
+    if (bt[12]) padY = -1;
+    if (bt[13]) padY = 1;
+    if (novo(0)) esquivar();
+    if (novo(1) || novo(3)) usarDespertar();
+    if (novo(2)) usarCombinado();
+    if (novo(9) && rodando && !pausado && J && !J.intro) pausar();
+    if (J && J.intro && bt.some((b, i) => b && !padAnt[i])) pularAbertura();
+  }
+  padAnt = bt;
+}
 export function passo(t) {
   requestAnimationFrame(passo);
   if (document.hidden) return;
@@ -198,6 +288,7 @@ export function passo(t) {
   const intervalo = t - ultimoQuadro;
   ultimoQuadro = t;
   let dt = Math.min(0.05, (t - ultimoT) / 1000 || 0);
+  if (!SIM.ativo) lerControle(dt);
   ultimoT = t;
   if (!rodando || !J) return;
   const parado = pausado || CINE.ativa;
@@ -297,6 +388,10 @@ function passoMovimento(dt, P, rm) {
   if (teclas.has("s") || teclas.has("arrowdown")) my++;
   if (teclas.has("a") || teclas.has("arrowleft")) mx--;
   if (teclas.has("d") || teclas.has("arrowright")) mx++;
+  if (padX || padY) {
+    mx = padX;
+    my = padY;
+  }
   if (toque) {
     const dx = toque.x - toque.ox,
       dy = toque.y - toque.oy,

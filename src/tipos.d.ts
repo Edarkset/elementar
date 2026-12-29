@@ -270,6 +270,8 @@ interface Run {
   reviverMeta?: number;
   /** vezes que o Ankh já levantou a equipe nesta run (o texto promete uma vez por run) */
   ankhUsos?: number;
+  /** Faro (Caça ao Brilho): ovos seguidos sem Épico/Lendário; aumenta a chance do próximo */
+  faro?: number;
   /** monstro com que a run começou (para "Jogar de novo") */
   inicial?: string;
   /** a Jornada foi vencida e a run segue no Abismo (sem fim) */
@@ -553,6 +555,7 @@ interface CartaNivel {
   k?: ChavePoder;
   /** caminho da Ascensão */ asc?: "d" | "c" | "v";
   /** Poder do Elemento (08j_elementais.ts) */ elem?: Elemento;
+  /** carta de fim de jogo (ovo, item): efeito próprio em vez de poder */ extra?: () => void;
   raridade: string;
   titulo: string;
   texto: string;

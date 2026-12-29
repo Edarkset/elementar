@@ -542,6 +542,35 @@ export function cartasNivel() {
     }
   }
   for (const el of elementosAbertos()) if (!(R.banidos && R.banidos.includes("el:" + el))) cand.push(cartaElemental(el));
+  // fim de jogo: com monstros no máximo, a tela também oferece coisas que não são atributo (um ovo para o futuro, um item
+  // para usar na hora certa). Antes 30-45% das telas dos mapas 7-9 só tinham Ascensão: sem escolha de verdade
+  if (cand.some(c => c.asc)) {
+    const s0 = ativos()[0];
+    if (R.ninho.length < D.ovos.ninho_max && !(R.banidos && R.banidos.includes("x:ovo")))
+      cand.push({
+        peso: 0.7,
+        s: s0,
+        raridade: "raro",
+        titulo: "Ovo Raro no ninho",
+        texto: `Um ovo Raro da Aliança: choca em alguns minutos e vira um monstro novo para a equipe ou a reserva.${R.ninho.length ? ` (ninho ${R.ninho.length}/${D.ovos.ninho_max})` : ""}`,
+        extra: () => {
+          R.ninho.push({ id: escolha(poolPacto()), rar: "raro", prog: 0, alvo: D.ovos.raridades.raro.xp });
+          if (!SIM.ativo) desenharNinho();
+        }
+      } as CartaNivel);
+    const k = (["doce", "incenso", "pedra", "chamado"] as const)[J.nivel % 4];
+    if (!(R.banidos && R.banidos.includes("x:item")))
+      cand.push({
+        peso: 0.6,
+        s: s0,
+        raridade: k === "chamado" ? "epico" : "incomum",
+        titulo: `Item: ${D.itens[k].nome}`,
+        texto: `${D.itens[k].efeito} Fica na bolsa até você usar.`,
+        extra: () => {
+          R.itens[k]++;
+        }
+      } as CartaNivel);
+  }
   const sorteio: CartaNivel[] = [],
     pool = cand.slice();
   while (sorteio.length < 3 && pool.length) {
@@ -554,7 +583,7 @@ export function cartasNivel() {
     if (c.asc && pool.some(o => !o.asc)) for (let j = pool.length - 1; j >= 0; j--) if (pool[j].asc) pool.splice(j, 1);
   }
   if (sorteio.length && Math.random() < 0.07 + ((SIN.rm && SIN.rm.talisma) || 0) * 0.1) {
-    const c = escolha(sorteio.filter(c => !c.asc && !c.elem && c.s.pod[c.k] <= 3));
+    const c = escolha(sorteio.filter(c => !c.asc && !c.elem && !c.extra && c.s.pod[c.k!] <= 3));
     if (c) {
       c.dourada = true;
       c.raridade = "lendario";
@@ -580,7 +609,17 @@ export function aplicarCartaNivel(c: CartaNivel) {
     anel(s.x, s.y, 30, cor, 0.5);
     particulas(s.x, s.y, cor, 18, 90, 2);
     luzFlash(s.x, s.y, cor, 60, 0.4);
-    texto(s.x, s.y - 20, c.asc ? "Ascensão!" : c.elem ? PODER_ELEMENTO[c.elem].nome + "!" : "Mais forte!", c.elem ? COR[c.elem] : cor, 14);
+    texto(
+      s.x,
+      s.y - 20,
+      c.extra ? "Guardado!" : c.asc ? "Ascensão!" : c.elem ? PODER_ELEMENTO[c.elem].nome + "!" : "Mais forte!",
+      c.elem ? COR[c.elem] : cor,
+      14
+    );
+  }
+  if (c.extra) {
+    c.extra();
+    return proximaEscolha();
   }
   if (c.elem) {
     aplicarElemental(c.elem);
@@ -612,7 +651,8 @@ export function aplicarCartaNivel(c: CartaNivel) {
 export function abrirNivel(semAuto?: boolean) {
   if (R.rerolagens == null) R.rerolagens = 2 + nivelLoja("oraculo");
   const sorteadas = cartasNivel();
-  const chaveBan = (c: CartaNivel) => (c.elem ? "el:" + c.elem : c.asc ? null : `${c.s.mon!.id}:${c.k}`);
+  const chaveBan = (c: CartaNivel) =>
+    c.extra ? (c.titulo.startsWith("Ovo") ? "x:ovo" : "x:item") : c.elem ? "el:" + c.elem : c.asc ? null : `${c.s.mon!.id}:${c.k}`;
   const cartas: Carta[] = sorteadas.map(c => ({
     titulo: c.titulo,
     sprite: spriteSelo(c.s),
@@ -735,11 +775,24 @@ export function escolherMod(s: Selo, k: ChavePoder) {
 }
 
 // ================================================================ ovos, filhotes, reserva, troca
-export function sortearRaridade() {
+// Caça ao Brilho: ovo Épico (~8%) e Lendário (~1%), com Faro: cada ovo sem brilho aumenta a chance do próximo
+// (recompensa variável com garantia visível, sem frustração de sequência longa). O Faro vale para a run toda
+export function sortearRaridade(): Raridade {
   const r = Math.random(),
     o = D.ovos.raridades;
-  const bonus = Math.min(0.15, R.profundidade * 0.01) + MOD("sorte");
-  return r < o.lendario.chance + bonus * 0.3 ? "lendario" : r < o.lendario.chance + o.raro.chance + bonus ? "raro" : "comum";
+  const bonus = Math.min(0.15, R.profundidade * 0.01) + MOD("sorte"),
+    faro = R.faro || 0;
+  const pL = o.lendario.chance + bonus * 0.3 + faro * 0.004,
+    pE = pL + o.epico.chance + bonus * 0.5 + faro * 0.015,
+    pR = pE + o.raro.chance + bonus;
+  const rar: Raridade = r < pL ? "lendario" : r < pE ? "epico" : r < pR ? "raro" : "comum";
+  if (rar === "lendario" || rar === "epico") R.faro = 0;
+  else {
+    R.faro = faro + 1;
+    if (R.faro === 6 && !SIM.ativo && J)
+      toast("<b>Faro aguçado</b><br><small>Os próximos ovos têm mais chance de vir Épicos ou Lendários.</small>");
+  }
+  return rar;
 }
 export function receberMonstro(mon: Monstro, origem: string) {
   const vazio = R.selos.find(s => !s.mon);
@@ -805,6 +858,9 @@ export function spawnOvo(rar?: Raridade, id?: string, x?: number, y?: number) {
     if (rar === "lendario") {
       anunciar({ el: "luz" }, "Ovo Lendário!", "Siga a luz dourada.");
       som("jackpot");
+    } else if (rar === "epico") {
+      anunciar({ el: "sombra" }, "Ovo Épico!", "Um brilho violeta no mapa.");
+      som("combo");
     } else if (rar === "raro") som("ding");
   }
   const a = Math.random() * Math.PI * 2,
@@ -837,7 +893,7 @@ export function pegarOvo(o) {
   R.st.ovos++;
   particulas(o.x, o.y, "#fff3c4", 12, 70);
   anel(o.x, o.y, 14, "#fff3c4", 0.4);
-  texto(o.x, o.y - 10, `Ovo ${RAR_NOME[o.rar]}!`, o.rar === "lendario" ? "#ffd34a" : "#fff3c4", 15);
+  texto(o.x, o.y - 10, `Ovo ${RAR_NOME[o.rar]}!`, o.rar === "lendario" ? "#ffd34a" : o.rar === "epico" ? "#d6a8ff" : "#fff3c4", 15);
   desenharNinho();
 }
 // ================================================================ Ovo Ancestral (Dragões lendários do Covil)

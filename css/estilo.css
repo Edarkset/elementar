@@ -477,3 +477,10 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 body.efReduzidos .cine-clarao{opacity:.15!important}
 /* modo Banir: as cartas que podem sair ficam marcadas em vermelho */
 .cartas.banindo .carta.banivel{outline:2px dashed #e0604f;outline-offset:-4px}
+
+/* rodapé da tela de nível: Sortear/Pular/Banir numa linha só e baixa (em retrato, três botões de 60 px empurravam as cartas) */
+#cartasRodape{display:flex; flex-wrap:wrap; gap:6px}
+#cartasRodape .botao.sec{flex:1 1 0; min-width:0; margin-top:6px}
+@media (orientation:portrait), (max-height:520px){
+  #cartasRodape .botao.sec{min-height:0!important; padding:6px 8px!important; font-size:13px}
+}

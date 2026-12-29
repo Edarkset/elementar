@@ -162,7 +162,8 @@
     rodando = false; // o laço de desenho fica parado; o bot avança o tempo
     let tSim = 0;
     const vidaMin = [];
-    let vm = 1,
+    let trocas = 0,
+      vm = 1,
       profAnt = 0;
     // medidas da horda por mapa: inimigos na tela (média e pico), abates, tempo com a vida baixa e tempo com a tela quase vazia
     const horda = [];
@@ -219,6 +220,23 @@
           profAnt = R.profundidade;
           fechaAm();
           am = novaAm();
+          // robô com critério usa a reserva: no começo do mapa, o monstro de raridade maior entra no lugar do de menor
+          // (o Selo guarda nível e poderes; trocar é ganho puro). O robô do acaso não mexe na equipe.
+          if (cfg.politica === "sinergia" && R.reserva.length) {
+            const RB = { comum: 1, incomum: 1.04, raro: 1.08, epico: 1.14, lendario: 1.22 };
+            for (let n = 0; n < 3; n++) {
+              const sel = R.selos.map((s, i) => ({ s, i })).filter(x => x.s.mon);
+              if (!sel.length) break;
+              const pior = sel.reduce((m, x) => (RB[x.s.mon.rar] < RB[m.s.mon.rar] ? x : m), sel[0]);
+              let ri = -1;
+              R.reserva.forEach((m, i) => {
+                if (RB[m.rar] > RB[pior.s.mon.rar] && (ri < 0 || RB[m.rar] > RB[R.reserva[ri].rar])) ri = i;
+              });
+              if (ri < 0) break;
+              trocar(pior.i, ri);
+              trocas++;
+            }
+          }
         }
         // lupa (cfg.lupa={mapa,t0,t1}): estado completo a cada passo num trecho curto, para achar o que mudou primeiro entre duas execuções
         if (cfg.lupa && J && R.profundidade === cfg.lupa.mapa && J.t >= cfg.lupa.t0 && J.t <= cfg.lupa.t1) {
@@ -306,6 +324,7 @@
     const st = R.st;
     return {
       semente: cfg.semente,
+      trocas,
       pacto: pac,
       inicial: ini,
       profundidade: R.profundidade,

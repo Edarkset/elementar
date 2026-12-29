@@ -163,8 +163,8 @@ export function empurrarProps(x, y, r, forca) {
 // ---------------------------------------------------------------- inteligência do chefe
 export function fadigaChefe(e) {
   if (!e.chefe || J.tChefe == null) return 1;
-  // cansaço: a partir de 40 s de luta o chefe toma cada vez mais dano (+1× a cada 6 s): luta longa vira espetáculo, não esponja (p90 ≤ 100 s)
-  return 1 + Math.max(0, J.t - J.tChefe - 40) / 6;
+  // cansaço: a partir de 35 s de luta o chefe toma cada vez mais dano (+1× a cada 5 s): luta longa vira espetáculo, não esponja (p90 ≤ 100 s)
+  return 1 + Math.max(0, J.t - J.tChefe - 35) / 5;
 }
 export function anunciar(e, txt, sub) {
   J.anuncio = { txt, sub: sub || "", vida: sub ? 3.2 : 1.8, cor: COR[e.el] || "#ffd34a" };

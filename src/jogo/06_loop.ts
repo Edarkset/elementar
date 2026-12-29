@@ -23,6 +23,7 @@ import {
   pausado,
   R,
   redimensionar,
+  relatar,
   rnd,
   rodando,
   SIM,
@@ -194,7 +195,12 @@ export function passo(t: number) {
   if (parado && desenhouPausado && !J.intro) return;
   if (!pausado && !CINE.ativa) tick(dt);
   if (J) {
-    desenhar(dt);
+    // um erro no desenho (arte estragada, canvas 0×0) não pode congelar a imagem para sempre: avisa e segue no próximo quadro
+    try {
+      desenhar(dt);
+    } catch (e) {
+      relatar("desenho do quadro", e, true);
+    }
     desenhouPausado = parado;
     if (!parado && intervalo < 200) {
       MSQ = MSQ * 0.95 + intervalo * 0.05;

@@ -579,6 +579,8 @@ export function derreter(p: PropCena, q: number) {
   }
 }
 export function afundar(p: PropCena) {
+  // o ovo da morte do Koschei que afunda quebra (liberta a morte): antes só sumia e o chefe ficava imortal, travando a run
+  if (p.carvalho || p.ovoMorte) return quebrar(p);
   p.morto = true;
   for (let i = 0; i < 3; i++) J.cena.ondas.push({ x: p.x, y: p.y, r: 1 + i * 3, vida: 1 });
   particulas(p.x, p.y, "#bfe6ff", 8, 50);

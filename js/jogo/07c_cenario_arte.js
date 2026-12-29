@@ -1,7 +1,7 @@
 // GERADO por "npm run compilar" a partir de src/jogo/07c_cenario_arte.ts. Edite o .ts, não este arquivo.
 // Elementar · arte de cenário importada: chão, superfícies, marcos, objetos, efeitos de chefe e a camada em alta resolução
 import "./07b_cenario_desenho.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { ctx, H, J, lg, Q, R, relatar, S, semente, SIM, UNIV, W } from "./01_nucleo.js";
+import { ctx, H, J, lg, Q, R, relatar, S, semente, SIM, TOQUE, UNIV, W } from "./01_nucleo.js";
 import { ARTE_IMG, correcaoAltura, MANIFESTO } from "./05_arte.js";
 import { CH, novoProp } from "./07_cenario.js";
 import { lugarDeObjeto } from "./08_horda.js";
@@ -187,8 +187,10 @@ export let cvArte = null;
 // versão da célula em K pixels por pixel de mundo, recortada do arquivo original com suavização de alta qualidade
 export function versaoHi(c, K) {
   if (!c || !c._src) return null;
-  K = Math.max(1, Math.min(8, Math.ceil(K || 4)));
-  if (c.hi && c.hiK === K) return c.hi;
+  // teto de K: no celular 4 (cada versão e suas silhuetas custam K² vezes a célula; com 6 o Safari estourava a memória de canvas)
+  K = Math.max(1, Math.min(TOQUE ? 4 : 8, Math.ceil(K || 4)));
+  // a qualidade automática que cai não refaz tudo de uma vez: a versão maior que já existe serve (só refaz para subir)
+  if (c.hi && (c.hiK ?? 0) >= K) return c.hi;
   const h = document.createElement("canvas");
   h.width = Math.max(1, Math.round(c.width * K));
   h.height = Math.max(1, Math.round(c.height * K));

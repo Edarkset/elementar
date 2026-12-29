@@ -6,7 +6,7 @@ import { morrer, texto } from "./02_combate.js";
 import { CEL, frio, hash2, soloEm } from "./04_ambiente.js";
 import { ARTE_IMG } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
-import { bolhaCor, particulaAr, vento } from "./07_cenario.js";
+import { bolhaCor, particulaAr, quebrar, vento } from "./07_cenario.js";
 import { silhueta } from "./07b_cenario_desenho.js";
 import { bboxCelula, celulaArte, folhaU, temArteU } from "./07c_cenario_arte.js";
 import { evento } from "./08e_conquistas.js";
@@ -127,8 +127,10 @@ export function sairDoAbismo(o, r) {
   const dx = o.x - f.x,
     dy = o.y - f.y,
     a = Math.atan2(dy / (f.ry + r), dx / (f.rx + r)),
-    bx = f.x + Math.cos(a) * (f.rx + r + 0.5),
-    by = f.y + Math.sin(a) * (f.ry + r + 0.5);
+    // a borda real é irregular (raioAbismo de 0,8 a 1,2): sem ela, metade dos ângulos devolvia o ponto ainda dentro do buraco
+    k = raioAbismo(f, a),
+    bx = f.x + Math.cos(a) * ((f.rx + r) * k + 0.5),
+    by = f.y + Math.sin(a) * ((f.ry + r) * k + 0.5);
   let tx = bx,
     ty = by;
   if (f.ponte) {
@@ -194,6 +196,11 @@ export function atualizarEstrutura(dt) {
       const e = LI[i];
       if (e.hp <= 0 || voa(e) || Math.abs(e.x - P.x) > VW || Math.abs(e.y - P.y) > VH) continue;
       if (fundoDoAbismo(e.x, e.y) > 0.12) {
+        // fora da tela não cai (seria abate e XP de graça para quem fica perto do abismo): é posto na beirada
+        if (Math.abs(e.x - P.x) > VW / 2 || Math.abs(e.y - P.y) > VH / 2) {
+          sairDoAbismo(e, e.r * 0.6);
+          continue;
+        }
         queda(e.x, e.y, e.spr, e.esc || 1);
         texto(e.x, e.y - 10, "Caiu!", "#e8e0ff", 12);
         evento("queda");
@@ -238,7 +245,9 @@ export function atualizarEstrutura(dt) {
     if (p.caindo > 0) {
       p.caindo -= dt;
       if (p.caindo <= 0) {
-        p.morto = true;
+        // carvalho e ovo do Koschei quebram ao cair (libertam a morte); antes só sumiam e o chefe ficava imortal para sempre
+        if (p.carvalho || p.ovoMorte) quebrar(p);
+        else p.morto = true;
       }
     }
   }
@@ -282,7 +291,7 @@ export function fundoAbismo() {
 // (sem as bordas irregulares) e as 4 viram uma faixa contínua, alinhadas pelo topo da grama
 export function faixaParedao(img) {
   if (!img) return null;
-  if (img._faixa) return img._faixa;
+  if (img._faixa !== undefined) return img._faixa; // null = já falhou uma vez (não tenta de novo a cada quadro)
   const cw = img.width / 4,
     ch = img.height / 2,
     t = document.createElement("canvas");
@@ -294,6 +303,7 @@ export function faixaParedao(img) {
   try {
     d = tg.getImageData(0, 0, t.width, t.height).data;
   } catch (e) {
+    img._faixa = null;
     return null;
   }
   const caixa = (c, r) => {
@@ -1016,6 +1026,7 @@ export function aposAbertura(fn) {
 export function fimAbertura() {
   const I = J.intro;
   J.intro = null;
+  if (CV_INTRO) CV_INTRO.width = CV_INTRO.height = 0; // solta o canvas da abertura (tela cheia: até 33 MB no 4K)
   $("hud").style.display = "";
   $("hudBase").style.display = "";
   for (const f of I.depois) f();

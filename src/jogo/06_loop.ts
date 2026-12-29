@@ -97,14 +97,14 @@ addEventListener("keydown", e => {
   pularAbertura();
   const k = e.key.toLowerCase();
   teclas.add(k);
+  if (e.repeat && (k === "escape" || k === "p")) return; // segurar Esc não liga e desliga a pausa
   if (e.key === " ") usarDespertar();
   if (k === "shift") esquivar();
   if (k === "e") usarCombinado();
   // Esc ou P pausam no PC (a primeira tecla que todo mundo tenta)
   if ((k === "escape" || k === "p") && rodando && !pausado && J && !J.intro && !$("telaCartas")!.classList.contains("ativa")) pausar();
-  // na pausa, Esc ou P voltam ao jogo
-  else if ((k === "escape" || k === "p") && pausado && $("cartasTitulo")!.textContent === "Pausado")
-    ($("cartas")!.querySelector(".carta") as HTMLElement | null)?.click();
+  // na pausa, Esc ou P voltam ao jogo; nas outras telas (Bolsa, Bestiário, Códice...), Esc aciona Voltar/Fechar
+  else if (k === "escape" || (k === "p" && $("cartasTitulo")!.textContent === "Pausado")) cartaSaida()?.click();
   // o espaço não ativa o botão focado (a carta da tela de nível): ele é o Despertar
   // (só com a run na tela: nos menus o espaço segue ativando o botão focado, como todo teclado espera)
   if (e.key === " " && rodando && J && !pausado) e.preventDefault();
@@ -194,8 +194,24 @@ export function mudarQual(q: number) {
 // ---------------------------------------------------------------- teclado e controle nas telas de cartas (PC, Steam Deck)
 // setas/direcional movem o foco entre as cartas e os botões; Enter/A escolhe; Esc/Start pausa e volta
 function botoesTela(): HTMLElement[] {
-  if (!$("telaCartas")!.classList.contains("ativa")) return [];
-  return [...document.querySelectorAll<HTMLElement>("#telaCartas .carta, #cartasRodape button")].filter(b => b.offsetParent !== null);
+  const sel = $("telaCartas")!.classList.contains("ativa")
+    ? "#telaCartas .carta, #cartasRodape button"
+    : $("telaMenu")!.classList.contains("ativa")
+      ? "#telaMenu button, #telaMenu .botao"
+      : null;
+  if (!sel) return [];
+  return [...document.querySelectorAll<HTMLElement>(sel)].filter(b => b.offsetParent !== null && !(b as HTMLButtonElement).disabled);
+}
+/** a carta de saída da tela (Voltar, Fechar, Continuar): Esc e o B do controle a acionam */
+function cartaSaida() {
+  return [...document.querySelectorAll<HTMLElement>("#telaCartas.ativa .carta")].find(b =>
+    /^(Voltar|Fechar|Continuar)$/.test((b.querySelector("b")?.textContent || "").trim())
+  );
+}
+/** escolha pelo controle respeita a mesma trava de 350 ms do toque (quem martela A para esquivar não escolhe sem ler) */
+function cedoDemais() {
+  const box = $("cartas")!;
+  return $("telaCartas")!.classList.contains("ativa") && performance.now() - (box._abertaEm || 0) < 350;
 }
 function moverFoco(dx: number, dy: number) {
   const bs = botoesTela();
@@ -232,7 +248,8 @@ function moverFoco(dx: number, dy: number) {
 }
 addEventListener("keydown", e => {
   const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[e.key.toLowerCase()];
-  if (d && moverFoco(d[0], d[1])) e.preventDefault();
+  // seta segurada desde o jogo (repeat) ou logo ao abrir a tela não mexe no foco: quem andava com as setas não cai numa carta
+  if (d && !e.repeat && !cedoDemais() && moverFoco(d[0], d[1])) e.preventDefault();
 });
 let padAnt: boolean[] = [],
   padX = 0,
@@ -251,20 +268,22 @@ function lerControle(dt: number) {
     // direcional ou analógico movem o foco (com repetição ao segurar)
     let dx = (bt[15] ? 1 : 0) - (bt[14] ? 1 : 0) || (Math.abs(ax) > 0.6 ? Math.sign(ax) : 0),
       dy = (bt[13] ? 1 : 0) - (bt[12] ? 1 : 0) || (Math.abs(ay) > 0.6 ? Math.sign(ay) : 0);
+    // o primeiro passo é imediato; segurando, o segundo vem em 0,35 s e os seguintes a cada 0,18 s
     if (dx || dy) {
-      padRep -= dt;
-      if (padRep <= 0) {
+      if (padRep === 0) {
         moverFoco(dx, dy);
-        padRep = padRep < -1 ? 0.35 : 0.18;
+        padRep = 0.35;
+      } else if ((padRep -= dt) <= 0) {
+        moverFoco(dx, dy);
+        padRep = 0.18;
       }
     } else padRep = 0;
-    if (novo(0)) {
+    if (novo(0) && !cedoDemais()) {
       const at = document.activeElement as HTMLElement | null;
       if (at && botoesTela().includes(at)) at.click();
       else moverFoco(0, 0);
     }
-    if (novo(9) && pausado && $("cartasTitulo")!.textContent === "Pausado")
-      ($("cartas")!.querySelector(".carta") as HTMLElement | null)?.click();
+    if ((novo(1) || novo(9)) && !cedoDemais()) cartaSaida()?.click();
   } else {
     if (Math.hypot(ax, ay) > 0.18) {
       padX = ax;

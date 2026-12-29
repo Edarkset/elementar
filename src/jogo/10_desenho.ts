@@ -76,6 +76,8 @@ import {
 } from "./09b_chefes.js";
 // ================================================================ desenho
 export let chao = null;
+/** o canvas aceita filtro? (Safari antigo não: lá o herói pisca pela transparência). Lido uma vez: atribuir lg.filter cria a propriedade */
+const TEM_FILTRO = typeof CanvasRenderingContext2D !== "undefined" && "filter" in CanvasRenderingContext2D.prototype;
 export function gerarChao(u: Universo) {
   if (chaoArte(u)) return;
   const c = document.createElement("canvas");
@@ -204,8 +206,9 @@ export function desenhar(dt: number) {
     sombra(o.x - ox, o.y - oy + 6, 8);
     if (o.rar !== "comum") {
       const lend = o.rar === "lendario",
-        cor = lend ? "#ffd34a" : "#8ab8ff",
-        alt = lend ? 130 : 75,
+        epi = o.rar === "epico",
+        cor = lend ? "#ffd34a" : epi ? "#c48aff" : "#8ab8ff",
+        alt = lend ? 130 : epi ? 100 : 75,
         pul = 0.5 + 0.5 * Math.sin(J.t * 4 + o.x),
         X = o.x - ox,
         Y = o.y - oy;
@@ -347,11 +350,11 @@ export function desenhar(dt: number) {
       if (J.invuln > 0) lg.globalAlpha = Math.floor(J.t * 14) % 2 ? 0.6 : 1;
       const pisca = (J.piscaHeroi || 0) > 0; // contato: o herói pisca em branco por um instante
       if (pisca) {
-        if ("filter" in lg) lg.filter = "brightness(2.4)";
+        if (TEM_FILTRO) lg.filter = "brightness(2.4)";
         else (lg as CanvasRenderingContext2D).globalAlpha = 0.45; // sem filtro no canvas (Safari antigo): o herói pisca pela transparência
       }
       if (!(LENDA() && desenharLenda(ox, oy))) desenharInvocador(P.x - ox, P.y - oy);
-      if (pisca) lg.filter = "none";
+      if (pisca && TEM_FILTRO) lg.filter = "none";
       lg.globalAlpha = 1;
     }
   });

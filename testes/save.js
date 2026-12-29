@@ -164,6 +164,18 @@ const RAIZ = path.join(__dirname, "..");
   descarta("ovo do ninho desconhecido", r => (r.ninho = [{ id: "sumido", rar: "raro", prog: 0, alvo: 10 }]));
   descarta("relíquias que não são lista", r => (r.reliquias = "x"));
   descarta("Poder do Elemento ilegível", r => (r.elementais = "fogo"));
+  descarta("cartas banidas ilegíveis", r => (r.banidos = [3]));
+  descarta("banimentos ilegíveis", r => (r.banir = -1));
+  descarta("Faro ilegível", r => (r.faro = "muito"));
+  caso("run com Faro, banidos e ovo Épico abre como foi salva", () => {
+    const s = comRun(r => {
+      r.faro = 4;
+      r.banidos = ["el:fogo"];
+      r.banir = 1;
+      r.ninho = [{ id: r.selos[0].mon.id, rar: "epico", prog: 0, alvo: 380 }];
+    });
+    assert.deepEqual(ler(s).run, s.run);
+  });
   caso("run com Poder do Elemento e relatório da partida abre como foi salva", () => {
     const s = comRun(r => {
       r.elementais = { fogo: 3, luz: 1 };

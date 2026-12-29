@@ -251,7 +251,8 @@ export function iniciarMapa() {
     agendar(0.3, () => {
       if (!pausado) proximaEscolha();
     });
-  if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste) aposAbertura(() => telaPressagio());
+  // Presságio a partir da 2ª partida: a primeira já ensina cartas, Aliança e reações (uma escolha a menos antes de jogar)
+  if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste && (META.recorde || 0) > 0) aposAbertura(() => telaPressagio());
 }
 // ================================================================ modificadores da run: Presságio (escolhido no começo) e Cartas Proibidas
 // Cada um soma em R.mods; MOD(k) é lido pelos multiplicadores de dano, vida, crítico, XP, velocidade, área, recarga,
@@ -439,7 +440,7 @@ export function dicaVantagem(el: Elemento) {
 // Curva de dificuldade (calibrada com o bot: testes/bot.js + testes/rodar_bot.js; ver docs/ANALISE_EQUILIBRIO.md)
 export const DIF = {
   vida: 1.29,
-  dano: 1.48,
+  dano: 1.42,
   danoBase: 11,
   hp: 38,
   onda: 22,
@@ -457,12 +458,12 @@ export const DIF = {
   // no começo e 30-45 s no fim (docs/METAS.md)
   xpA: 12,
   xpB: 10,
-  xpC: 1.5,
+  xpC: 1.9,
   mini: 80,
-  chefe: 900,
+  chefe: 760,
   guardiao: 1150,
   chefe1: 0.5,
-  chefeQueda: 0.12,
+  chefeQueda: 0.03,
   rampa: 2.0,
   rampaK: 2.2,
   // horda: quantos inimigos o jogo quer na tela, como no Vampire Survivors: poucos no começo de cada mapa e crescendo aos poucos
@@ -506,9 +507,9 @@ export const DIF = {
   elementais: 1,
   poderAlem: 0.5,
   hordaVida: 0.9,
-  hordaDano: 1.4,
+  hordaDano: 1.25,
   hordaXp: 0.8,
-  hordaRampa: 2
+  hordaRampa: 3
 };
 // intensidade da horda neste mapa: cada fator vai de 1 (primeiro mapa) até o valor de DIF
 export const hordaK = () => (DIF.hordaRampa > 0 ? Math.min(1, R.profundidade / DIF.hordaRampa) : 1);

@@ -272,6 +272,8 @@ interface Run {
   ankhUsos?: number;
   /** Faro (Caça ao Brilho): ovos seguidos sem Épico/Lendário; aumenta a chance do próximo */
   faro?: number;
+  /** mapa em que a tela de nível já deu o Ovo Épico (um por mapa) */
+  ovoEpicoMapa?: number;
   /** monstro com que a run começou (para "Jogar de novo") */
   inicial?: string;
   /** a Jornada foi vencida e a run segue no Abismo (sem fim) */

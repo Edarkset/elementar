@@ -188,6 +188,8 @@ function problemaRun(r, cat) {
   if ("itens" in r && !ehObj(r.itens)) return "bolsa ilegível";
   if ("banidos" in r && !(Array.isArray(r.banidos) && r.banidos.every(x => typeof x === "string"))) return "cartas banidas ilegíveis";
   if ("banir" in r && !ehNumNaoNeg(r.banir)) return "banimentos ilegíveis";
+  if ("faro" in r && !ehNumNaoNeg(r.faro)) return "Faro ilegível";
+  if ("ovoEpicoMapa" in r && !ehNumNaoNeg(r.ovoEpicoMapa)) return "Ovo Épico do mapa ilegível";
   if ("elementais" in r && r.elementais != null && !ehObj(r.elementais)) return "Poder do Elemento ilegível";
   return null;
 }

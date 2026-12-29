@@ -43,7 +43,7 @@ export function conceder(c) {
   if (M.conq[c.id]) return;
   M.conq[c.id] = Date.now();
   M.essencia += c.essencia;
-  if (!M.modUsado) PLAT.conquista(c.id); // save mexido no modo moderador não gera conquista na Steam
+  if (!M.modUsado && !(R && R.teste)) PLAT.conquista(c.id); // save mexido no modo moderador ou run de teste não gera conquista na Steam
   if (c.talisma && !M.talismas.includes(c.talisma)) M.talismas.push(c.talisma);
   const rot = { bronze: "Insígnia de bronze", prata: "Insígnia de prata", ouro: "Insígnia de ouro", secreta: "Insígnia secreta" }[
     c.insignia

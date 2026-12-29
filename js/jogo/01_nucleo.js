@@ -224,8 +224,10 @@ export const PLAT = window.Plataforma || {
   gravarSave: (k, t) => {
     try {
       localStorage.setItem(k, t);
+      return true;
     } catch (e) {
       relatar("save: o navegador recusou gravar (modo privado ou sem espaço)", e, true);
+      return false;
     }
   },
   conquista() {}
@@ -254,11 +256,32 @@ export function lerSave(texto = PLAT.lerSave(CHAVE)) {
   }
   return lido;
 }
+// gravação recusada (disco cheio, arquivo preso pelo antivírus/OneDrive, cota do navegador): avisa o jogador na tela,
+// no máximo a cada 60 s, em vez de deixar ele jogar achando que está salvo
+let avisoSaveT = -1e9;
+export function avisarSaveFalhou(erro) {
+  relatar("save: não foi possível gravar o progresso", erro, true);
+  const agora = performance.now();
+  if (agora - avisoSaveT < 60000 || typeof document === "undefined" || !document.body) return;
+  avisoSaveT = agora;
+  let el = document.getElementById("avisoSave");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "avisoSave";
+    el.setAttribute("role", "alert");
+    el.style.cssText =
+      "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;max-width:min(92vw,520px);padding:10px 14px;border-radius:10px;background:#5a1620;color:#fff;font:600 14px/1.35 system-ui,sans-serif;box-shadow:0 4px 18px #0008;text-align:center";
+    document.body.append(el);
+  }
+  el.textContent = "Não foi possível salvar o progresso. Libere espaço no aparelho ou feche o programa que está usando o arquivo.";
+  el.hidden = false;
+  setTimeout(() => el && (el.hidden = true), 7000);
+}
 export function gravar() {
   try {
-    PLAT.gravarSave(CHAVE, textoSave(META, RUN_SALVA));
+    if (PLAT.gravarSave(CHAVE, textoSave(META, RUN_SALVA)) === false) avisarSaveFalhou();
   } catch (e) {
-    relatar("save: não foi possível gravar o progresso", e, true);
+    avisarSaveFalhou(e);
   }
 }
 export const salvo = lerSave();

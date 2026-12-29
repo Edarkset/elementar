@@ -18,10 +18,19 @@
       // versão nova publicada: o service worker novo assume e a página recarrega uma vez sozinha (senão o jogo antigo continuava aberto)
       const tinha = !!navigator.serviceWorker.controller;
       let recarregou = false;
+      // no meio de uma partida não recarrega (perderia a run): espera o jogador voltar ao menu
+      const noMenu = () => {
+        const m = document.getElementById("telaMenu");
+        return !m || m.classList.contains("ativa");
+      };
+      const recarregarNoMenu = () => {
+        if (noMenu()) location.reload();
+        else setTimeout(recarregarNoMenu, 3000);
+      };
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (tinha && !recarregou) {
           recarregou = true;
-          location.reload();
+          recarregarNoMenu();
         }
       });
     });

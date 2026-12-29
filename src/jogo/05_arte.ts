@@ -220,6 +220,8 @@ if (window.ARTE_MANIFESTO) {
     }, 1800);
   })();
 }
+// raridade do monstro -> folha de arte: o monstro "raro" (ovo raro, Incenso, chefe) usa a arte Épica
+export const rarArte = (rar: string) => (rar === "lendario" ? "lendario" : rar === "epico" || rar === "raro" ? "epico" : "base");
 export function arteMonstro(id: string, e: number, ramo: number, rar: string) {
   const l = LINHA[id];
   if (!l) return null;
@@ -233,7 +235,7 @@ export function arteMonstro(id: string, e: number, ramo: number, rar: string) {
     cacheArte.set(k, c);
     return c;
   }
-  const sufixo = rar === "lendario" ? "lendario" : rar === "epico" ? "epico" : "base";
+  const sufixo = rarArte(rar);
   const img = ARTE_IMG[`arte/monstros/${l.elemento}/${id}__${sufixo}.png`] || ARTE_IMG[`arte/monstros/${l.elemento}/${id}__base.png`];
   if (!img || !img.pronta) return null;
   const celula = e <= 1 ? e : e === 2 ? 2 + (ramo ?? 0) : 5 + (ramo ?? 0),
@@ -656,8 +658,9 @@ export function quadroAnim(img: Imagem, row: number, i: number, alvo: number, co
   return c;
 }
 // folha de animação da forma atual (com as cores da raridade), ou null
-export function folhaAnimMonstro(id: string, e: number, ramo: number, rar: string) {
-  const l = LINHA[id];
+export function folhaAnimMonstro(id: string, e: number, ramo: number, rarMon: string) {
+  const l = LINHA[id],
+    rar = rarArte(rarMon);
   if (!l) return null;
   if (l.ancestral) {
     const img = ARTE_IMG[`arte/lendarios/${id}__anim_${e + 1}.png`];

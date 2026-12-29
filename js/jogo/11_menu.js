@@ -227,8 +227,8 @@ export function menu() {
 }
 // ================================================================ modo moderador (testes)
 // Escondido: toque 5 vezes no título do menu, ou abra o jogo com ?moderador no endereço.
-// Desligue MODERADOR_DISPONIVEL na versão que vai para a Steam.
-export const MODERADOR_DISPONIVEL = true;
+// Na versão empacotada para a Steam fica desligado sozinho (o app de computador diz se está empacotado).
+export const MODERADOR_DISPONIVEL = !PLAT.empacotado;
 export const CHAVE_BACKUP = CHAVE + "_antes_moderador";
 if (MODERADOR_DISPONIVEL) {
   if (/[?&](moderador|mod)\b/.test(location.search)) META.moderador = true;
@@ -461,12 +461,18 @@ export function telaTesteDragao() {
 }
 // ferramentas dentro da partida (menu de pausa)
 export function telaFerramentas() {
+  if (!MODERADOR_DISPONIVEL) return;
   const feito = m => {
     toast(m);
     defPausado(false);
     fechar();
   };
-  mostrarCartas("Ferramentas de teste", "Só no modo moderador.", [
+  // usar qualquer ferramenta marca o save (sem conquista na Steam) e a run (sem recorde)
+  const marcar = () => {
+    backupModerador();
+    R.teste = true;
+  };
+  const opcoes = [
     {
       titulo: "+5 níveis na equipe",
       texto: "",
@@ -531,7 +537,16 @@ export function telaFerramentas() {
         R.mapaNaEra = (R.mapaNaEra + 1) % MAPAS_POR_ERA;
         mostrarPortais();
       }
-    },
+    }
+  ];
+  mostrarCartas("Ferramentas de teste", "Só no modo moderador.", [
+    ...opcoes.map(o => ({
+      ...o,
+      acao: () => {
+        marcar();
+        o.acao();
+      }
+    })),
     { titulo: "Voltar", texto: "", acao: () => pausar() }
   ]);
 }

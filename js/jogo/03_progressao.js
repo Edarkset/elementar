@@ -933,7 +933,11 @@ export function hojeStr() {
 export function diarias() {
   const hoje = hojeStr();
   let D2 = META.diarias;
-  if (!D2 || D2.dia !== hoje) {
+  // lista estragada (tipo que não existe, número que não é número): sorteia as do dia de novo
+  const valida = l =>
+    Array.isArray(l) &&
+    l.every(m => m && typeof m.t === "string" && m.t in TIPOS_DIARIA && Number.isFinite(m.alvo) && m.alvo > 0 && Number.isFinite(m.prog));
+  if (!D2 || D2.dia !== hoje || !valida(D2.lista)) {
     const r = semente("diaria" + hoje),
       tipos = Object.keys(TIPOS_DIARIA),
       lista = [];

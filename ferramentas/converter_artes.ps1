@@ -121,6 +121,12 @@ try {
     $ctx = $ouvinte.GetContext(); $req = $ctx.Request; $resp = $ctx.Response
     try {
       $cam = $req.Url.AbsolutePath
+      # gravar e encerrar só a pedido desta página: outra página aberta no navegador não manda o cabeçalho
+      # X-Elementar (um cabeçalho próprio exige permissão que este servidor nunca dá) nem tem a mesma origem
+      $origem = $req.Headers['Origin']
+      $daPagina = $req.Headers['X-Elementar'] -eq '1' -and (-not $origem -or $origem -eq "http://localhost:$Porta")
+      if (($cam -like '/salvar/*' -or $cam -eq '/fim') -and -not $daPagina) { Responder $resp 403 $utf8.GetBytes('proibido') 'text/plain'; continue }
+      if ($cam -match '^/(origem|salvar)/(\d+)$' -and [int]$matches[2] -ge $tarefas.Count) { Responder $resp 404 $utf8.GetBytes('404') 'text/plain'; continue }
       if ($cam -eq '/') { Responder $resp 200 $pagina 'text/html; charset=utf-8' }
       elseif ($cam -eq '/tarefas') {
         $lista = @($tarefas | ForEach-Object { [pscustomobject]@{ i = $_.i; rel = $_.rel; w = $_.w; h = $_.h; cols = $_.cols; grade = $_.grade; q = $Qualidade } })

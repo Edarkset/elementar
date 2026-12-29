@@ -18,6 +18,8 @@ type Ponto = { x: number; y: number };
 // ---------------------------------------------------------------- navegador e plataforma
 interface PlataformaJogo {
   nome?: string;
+  /** versão de computador empacotada (a que vai para a Steam): sem modo moderador */
+  empacotado?: boolean;
   lerSave(chave: string): string | null;
   gravarSave(chave: string, texto: string): boolean | void;
   conquista(id: string): void;
@@ -28,8 +30,9 @@ interface Window {
   /** exposto pelo preload do Electron (versão de computador/Steam) */
   ElementarNativo?: {
     nome?: string;
+    empacotado?: boolean;
     lerSave(chave: string): string | null;
-    gravarSave(chave: string, texto: string): void;
+    gravarSave(chave: string, texto: string): boolean;
     conquista?(id: string): void;
     sair?(): void;
   };

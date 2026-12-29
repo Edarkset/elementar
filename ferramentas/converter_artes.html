@@ -120,7 +120,7 @@ async function converter(t) {
   else { const bmp = await createImageBitmap(png, { resizeWidth: t.w, resizeHeight: t.h, resizeQuality: "high", premultiplyAlpha: "none" }); g.drawImage(bmp, 0, 0); bmp.close(); }
   const webp = await tela.convertToBlob({ type: "image/webp", quality: t.q });
   if (webp.type !== "image/webp") throw new Error("este navegador não gera WebP");
-  const r = await fetch(`/salvar/${t.i}`, { method: "POST", body: webp });
+  const r = await fetch(`/salvar/${t.i}`, { method: "POST", body: webp, headers: { "X-Elementar": "1" } });
   if (!r.ok) throw new Error(await r.text());
   return webp.size;
 }
@@ -137,7 +137,7 @@ async function converter(t) {
     }
   }
   await Promise.all([trabalhador(), trabalhador(), trabalhador(), trabalhador()]);
-  const fim = await (await fetch("/fim")).text();
+  const fim = await (await fetch("/fim", { headers: { "X-Elementar": "1" } })).text();
   estado.textContent = `Pronto: ${fim}. Total ${(total / 1048576).toFixed(1)} MB${erros ? `, ${erros} com erro` : ""}.`;
   document.title = "PRONTO - " + document.title;
 })().catch(e => { estado.textContent = "Erro: " + e.message; estado.className = "erro"; });

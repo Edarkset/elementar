@@ -26,8 +26,12 @@ export function catalogoDe(d) {
     elementos: new Set(Object.keys(d.elementos))
   };
 }
-/** cópias dos saves originais que precisaram de correção: a primeira de todas e as duas mais recentes (sem repetir) */
+/** maior save aceito: um de verdade tem poucos KB, e texto gigante estouraria a cota do navegador */
+export const LIMITE_SAVE = 4 * 1024 * 1024;
+/** cópias dos saves originais que precisaram de correção: a primeira de todas e as duas mais recentes (sem repetir).
+ * Cópia maior que 512 KB não é guardada: encheria o espaço do save de verdade. */
 export function juntarRecuperacao(guardado, texto, quando) {
+  if (texto.length > 512 * 1024) texto = texto.slice(0, 512 * 1024);
   let lista = [];
   if (guardado)
     try {
@@ -51,9 +55,11 @@ const MIGRACOES = [s => s];
 export function lerTextoSave(texto, cat) {
   const avisos = [];
   if (!texto) return { meta: {}, run: null, avisos, ilegivel: false };
+  if (texto.length > LIMITE_SAVE) return { meta: {}, run: null, avisos: ["o save é grande demais para ser de verdade"], ilegivel: true };
   let bruto;
   try {
-    bruto = JSON.parse(texto);
+    // "__proto__", "constructor" e "prototype" vindos de um save editado trocariam o protótipo dos objetos do jogo
+    bruto = JSON.parse(texto, (k, v) => (k === "__proto__" || k === "constructor" || k === "prototype" ? undefined : v));
   } catch (e) {
     return { meta: {}, run: null, avisos: ["o texto do save está corrompido"], ilegivel: true };
   }

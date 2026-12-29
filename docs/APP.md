@@ -41,7 +41,7 @@ e abra http://localhost:8000. Não precisa de Python nem Node.
 - Aparece o botão **Modo moderador** no menu: liberar todos os monstros, Lendas, Panteão, Talismãs, +10.000 de Essência, ou tudo de uma vez.
 - O save de antes da primeira mudança fica guardado: **Restaurar save de antes** volta ao progresso normal.
 - Um save que passou pelo modo moderador não envia conquistas para a Steam.
-- **Antes de lançar na Steam:** em `js/jogo/11_menu.js`, troque `MODERADOR_DISPONIVEL=true` para `false`.
+- **Na Steam o modo moderador some sozinho:** `MODERADOR_DISPONIVEL` é falso quando o app de computador está empacotado (`app.isPackaged`). Usar qualquer ferramenta de teste marca o save e a run: nada disso destrava conquista na Steam nem conta recorde.
 
 ## 3. Versão de computador e Steam (`desktop/`)
 1. Instale o Node.js LTS (nodejs.org).
@@ -100,5 +100,5 @@ Feito:
 Artes no manifesto que o código não usa (ficam no repositório; com o carregamento sob demanda não pesam): `arte/itens/*` (34), `arte/lendarios/*__eclosao` (8) e 20 da pasta `arte/ui/` (`ui__barra_chefe`, `ui__barras`, `ui__botao_perigo`, `ui__camada_*`, `ui__cartas`, `ui__classes`, `ui__derrota`, `ui__elementos`, `ui__emblema`, `ui__faixa`, `ui__itens`, `ui__linhagens`, `ui__livro`, `ui__paineis`, `ui__portais`, `ui__refugio`, `ui__selos`, `ui__vitoria`).
 
 Pendente (por prioridade):
-1. **Fonte local.** A fonte Pixelify Sans vem do Google Fonts; sem internet (ou na Steam offline) cai na fonte reserva. Baixar o arquivo `.woff2` para `css/` resolve (licença livre, OFL).
-2. Desligar o modo moderador na versão Steam (`MODERADOR_DISPONIVEL=false`).
+1. **Fonte local:** feito. As fontes (Cinzel e Nunito) vêm com o jogo, em `fontes/`.
+2. Modo moderador fora da versão Steam: feito (automático no app empacotado). Falta trocar `desktop/steam_appid.txt` (480 é o app de teste da Valve) pelo App ID do Elementar.

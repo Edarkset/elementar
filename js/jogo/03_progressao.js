@@ -683,7 +683,10 @@ export function abrirNivel(semAuto) {
       : c.elem
         ? "el:" + c.elem
         : c.asc
-          ? `asc:${c.s.mon.id}:${c.asc}`
+          ? // o último caminho livre do monstro não pode ser banido (senão os 3 voltam e os banimentos se perdem)
+            Object.keys(ASCENSAO).filter(k => !(R.banidos || []).includes(`asc:${c.s.mon.id}:${k}`)).length > 1
+            ? `asc:${c.s.mon.id}:${c.asc}`
+            : null
           : `${c.s.mon.id}:${c.k}`;
   const cartas = sorteadas.map(c => ({
     titulo: c.titulo,
@@ -2223,9 +2226,8 @@ export function aplicarPortal(u, rec) {
         sprite: spriteLinha(id, "raro"),
         raridade: "raro",
         texto: `${NOME_EL(l.elemento)} · ${D.classes[l.classe].nome} · ${D.linhagens[l.linhagem].nome}${dicaElo(id)}${(() => {
-          const v = R.selos.findIndex(s => !s.mon),
-            p = previaEquipe({ id, rar: "raro", ramo: null }, v >= 0 ? v : -1);
-          return p && v < 0 ? p.replace("prev'>", "prev'>Na equipe: ") : p;
+          const v = R.selos.findIndex(s => !s.mon); // com a equipe cheia ele vai para a reserva: a prévia aparece na troca
+          return v >= 0 ? previaEquipe({ id, rar: "raro", ramo: null }, v) : "";
         })()}`,
         acao: () => {
           const vazio = R.selos.find(s => !s.mon);
@@ -2257,7 +2259,7 @@ export function parceiroElo(id) {
 // ---------------------------------------------------------------- prévia da build nas cartas
 /** reações que uma equipe consegue fazer (pares de elementos diferentes que têm reação) */
 function reacoesEquipe(eq) {
-  const els = [...new Set(eq.map(elementoDe))],
+  const els = [...new Set([...eq.map(elementoDe), ...relMods().nucleo])], // o Núcleo conta como elemento, como em calcularSinergia
     out = new Set();
   for (let i = 0; i < els.length; i++)
     for (let j = i + 1; j < els.length; j++) {
@@ -2275,10 +2277,10 @@ function contarClasses(eq) {
   });
   return cc;
 }
-/** o que muda na build se `mon` entrar no Selo i (i = -1: entra num Selo novo). Ex.: "+ Eletrocutar · Mago 3: Eco · − Magma" */
+/** o que muda na build se `mon` entrar no Selo i. Ex.: "+ Eletrocutar · Mago 3: Eco · − Magma" */
 export function previaEquipe(mon, i) {
   const antes = ativos(),
-    depois = (i >= 0 ? R.selos.map((s, k) => (k === i ? { ...s, mon } : s)) : [...R.selos, { ...R.selos[0], mon }]).filter(s => s.mon);
+    depois = R.selos.map((s, k) => (k === i ? { ...s, mon, tmpRamo: undefined } : s)).filter(s => s.mon);
   const ra = reacoesEquipe(antes),
     rd = reacoesEquipe(depois),
     ca = contarClasses(antes),
@@ -2287,9 +2289,11 @@ export function previaEquipe(mon, i) {
     ruim = [];
   rd.forEach(n => !ra.has(n) && bom.push("+ " + n));
   for (const [c, n] of Object.entries(cd))
-    if (n >= 2 && n > (ca[c] || 0)) bom.push(`${D.classes[c].nome} ${Math.min(3, n)}${n >= 3 && REGRA_3[c] ? ": " + REGRA_3[c].nome : ""}`);
+    if (n >= 2 && Math.min(3, n) > Math.min(3, ca[c] || 0))
+      bom.push(`${D.classes[c].nome} ${Math.min(3, n)}${n >= 3 && REGRA_3[c] ? ": " + REGRA_3[c].nome : ""}`);
   ra.forEach(n => !rd.has(n) && ruim.push("− " + n));
-  for (const [c, n] of Object.entries(ca)) if (n >= 2 && (cd[c] || 0) < n) ruim.push(`− ${D.classes[c].nome} ${Math.min(3, n)}`);
+  for (const [c, n] of Object.entries(ca))
+    if (n >= 2 && Math.min(3, cd[c] || 0) < Math.min(3, n)) ruim.push(`− ${D.classes[c].nome} ${Math.min(3, n)}`);
   if (!bom.length && !ruim.length) return "";
   return `<br><small class='prev'>${bom.map(t => `<span class='bom'>${t}</span>`).join(" · ")}${bom.length && ruim.length ? " · " : ""}${ruim
     .map(t => `<span class='ruim'>${t}</span>`)
@@ -2400,7 +2404,7 @@ export function vitoria() {
   som("jackpot");
   if (!R.teste && !R.jornadaContada) META.jornadas = (META.jornadas || 0) + 1;
   R.jornadaContada = true;
-  gravar();
+  salvarRun(); // a run salva leva a marca: fechar o jogo aqui e Continuar não conta a Jornada de novo
   mostrarCartas(
     "Jornada completa!",
     `Os 9 mapas vencidos com ${ativos()
@@ -2414,7 +2418,7 @@ export function vitoria() {
         acao: () => {
           R.vitoria = true;
           // ovos que ainda chocavam no ninho não se perdem: a espécie entra no Bestiário
-          const novos = R.ninho.map(o => o.id).filter((id, i, a) => a.indexOf(id) === i && !META.liberados.includes(id));
+          const novos = R.teste ? [] : R.ninho.map(o => o.id).filter((id, i, a) => a.indexOf(id) === i && !META.liberados.includes(id));
           META.liberados.push(...novos);
           derrota();
           if (novos.length) toast(`Os ovos do ninho chocaram: ${novos.map(id => LINHA[id].filhote).join(", ")} no Bestiário.`);

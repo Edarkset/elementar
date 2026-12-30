@@ -594,7 +594,13 @@ function passoInimigos(dt: number, P: Ponto): boolean {
         J.pulsoBorda = 0.35;
         som("contato");
         tremor(1.5);
-        if (SIN.espinhos) ferir(e, SIN.espinhos * 1.5, "terra"); // Guardião 3: Espinhos
+        if (SIN.espinhos) {
+          // Guardião 3: Espinhos. Dano dos Guardiões na hora (sem elemento: não marca nem dispara reação), na conta de "habilidade"
+          const f = FONTE;
+          defFonte("habilidade");
+          danoSimples(e, ativos().reduce((t, s) => t + (L(s).classe === "guardiao" ? atrib(s).dano : 0), 0) * 1.5);
+          defFonte(f);
+        }
         if (!e.chefe && !e.mini) {
           e.x -= ((P.x - e.x) / (dP || 1)) * 6;
           e.y -= ((P.y - e.y) / (dP || 1)) * 6;
@@ -1111,9 +1117,9 @@ function passoVidaZerada(dt: number, P: Ponto): boolean {
         efExplosao(P.x, P.y, 70, "fogo", true);
         particulas(P.x, P.y, "#ff8a3d", 24, 150, 2);
       }
-    } else if (SIN.folego && !J.folegoUsado) {
-      J.folegoUsado = true; // Místico 3: Segundo Fôlego, uma vez por mapa
-      J.vida = J.vidaMax * 0.4;
+    } else if (SIN.folego && R.folegoCap !== Math.floor(R.profundidade / 3)) {
+      R.folegoCap = Math.floor(R.profundidade / 3); // Místico 3: Segundo Fôlego, uma vez a cada 3 mapas
+      J.vida = J.vidaMax * 0.3;
       J.invuln = Math.max(J.invuln, 1.5);
       anel(P.x, P.y, 60, "#9fe8c8", 0.8);
       tremor(6);

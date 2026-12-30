@@ -1097,16 +1097,16 @@ export function hud() {
   $("esqFill").style.height = `${J.dashCd > 0 ? (1 - J.dashCd / D.esquiva.recarga_seg) * 100 : 100}%`;
   const cb = $("combo"),
     cad = J.cadeiaReac ? cadeiaReacao() : 1,
-    txtCad = cad > 1 ? `Cadeia ×${cad.toFixed(1).replace(".", ",")}` : "";
+    txtCad = cad > 1 ? `<span class="cadeia">Reações ×${cad.toFixed(2).replace(/0$/, "").replace(".", ",")}</span>` : "";
   if (J.combo >= 5 || cad > 1) {
     cb.classList.add("vis");
     if (J.combo !== comboAnt || txtCad !== cadAnt) {
       cadAnt = txtCad;
       cb.innerHTML =
-        J.combo >= 5
-          ? `Combo ${J.combo}<small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP${txtCad ? " · " + txtCad : ""}</small>`
-          : `${txtCad}<small>reações diferentes</small>`;
-      if (J.combo % 10 === 0) {
+        (J.combo >= 5
+          ? `Combo ${J.combo}<small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP</small>`
+          : "") + txtCad;
+      if (J.combo !== comboAnt && J.combo >= 10 && J.combo % 10 === 0) {
         cb.classList.remove("pop");
         void cb.offsetWidth;
         cb.classList.add("pop");
@@ -1223,21 +1223,28 @@ const filaToast = [];
 let toastAte = 0;
 export function toast(h) {
   if (SIM.ativo) return;
-  if (performance.now() < toastAte) {
-    if (filaToast.length < 4 && !filaToast.includes(h) && $("toast").innerHTML !== h) filaToast.push(h);
+  if (performance.now() < toastAte || filaToast.length) {
+    if (filaToast.length < 4 && !filaToast.some(x => x.h === h) && toastAtual !== h) filaToast.push({ h, t: performance.now() });
     return;
   }
   mostrarToast(h);
 }
+/** a fila começa vazia em cada mapa (aviso velho de outro mapa não aparece depois) */
+export function limparToasts() {
+  filaToast.length = 0;
+}
+let toastAtual = "";
 function mostrarToast(h) {
+  toastAtual = h;
   const t = $("toast");
   t.innerHTML = h;
   t.classList.add("vis");
   toastAte = performance.now() + 1800;
   clearTimeout(toastT);
   toastT = setTimeout(() => {
+    while (filaToast.length && performance.now() - filaToast[0].t > 7000) filaToast.shift(); // aviso que esperou demais perde a vez
     const prox = filaToast.shift();
-    if (prox) mostrarToast(prox);
+    if (prox) mostrarToast(prox.h);
     else t.classList.remove("vis");
   }, 2400);
 }

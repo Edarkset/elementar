@@ -1067,8 +1067,8 @@ export function afinidadeLenda(eq) {
 export const REGRA_3 = {
   assassino: { nome: "Execução", desc: "Inimigo comum abaixo de 15% de vida morre no golpe." },
   guardiao: { nome: "Espinhos", desc: "Quem encosta na equipe leva o dano dos Guardiões de volta." },
-  mistico: { nome: "Segundo Fôlego", desc: "Uma vez por mapa, a equipe volta com 40% de vida." },
-  guerreiro: { nome: "Fúria", desc: "Até +40% de dano conforme a vida da equipe cai." },
+  mistico: { nome: "Segundo Fôlego", desc: "Uma vez a cada 3 mapas, a equipe volta com 30% de vida." },
+  guerreiro: { nome: "Fúria", desc: "Até +40% de dano conforme a vida da equipe cai (máximo com 43% de vida)." },
   cacador: { nome: "Perfurar", desc: "As flechas atravessam ao menos 3 inimigos." },
   invocador: { nome: "Legião", desc: "Cada Invocador chama um servo a mais." }
 };
@@ -1104,7 +1104,7 @@ export function calcularSinergia() {
       const s = rg.sinergia_classe[c][Math.min(n, 3)];
       dano *= s.dps;
       vida *= s.ehp;
-      chips.push(`${D.classes[c].nome} ${Math.min(n, 3)}`);
+      chips.push(`${D.classes[c].nome} ${Math.min(n, 3)}${n >= 3 && REGRA_3[c] ? " · " + REGRA_3[c].nome : ""}`);
     }
   for (const [li, n] of Object.entries(lc))
     if (n >= 2) {
@@ -1160,7 +1160,7 @@ export function calcularSinergia() {
       }
   SIN = {
     execucao: regra("assassino"),
-    espinhos: regra("guardiao") ? eq.filter(s => L(s).classe === "guardiao").reduce((t, s) => t + atrib(s).dano, 0) : 0,
+    espinhos: regra("guardiao"),
     folego: regra("mistico"),
     furia: regra("guerreiro"),
     dano: dano * rm.dano,

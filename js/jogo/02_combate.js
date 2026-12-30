@@ -105,7 +105,7 @@ import { custo, multDanoLenda, passiva } from "./08f_lendas.js";
 import { luzFlash } from "./08g_luz.js";
 import { aoMorrerCriatura, defInimigo, prepararCriatura } from "./09_criaturas.js";
 import { anunciar, fadigaChefe, faseDois } from "./09b_chefes.js";
-import { desenharEquipe, desenharNinho, gerarChao, toast } from "./10_desenho.js";
+import { desenharEquipe, desenharNinho, gerarChao, limparToasts, toast } from "./10_desenho.js";
 // ================================================================ mapa
 export function iniciarMapa() {
   defMapaSeg(R.profundidade < 3 ? 110 : 150);
@@ -114,6 +114,7 @@ export function iniciarMapa() {
   if (!SIM.ativo) {
     liberarMemoria(u);
     preCarregar(artesDoMapa(u));
+    limparToasts();
   }
   defJ({
     t: 0,
@@ -916,9 +917,15 @@ export function ferir(e, dano, el, o = {}) {
     crit = o.crit || Math.random() < 0.08 + tal.critico() + (ativos().some(s => s.berserk > 0) ? 0.2 : 0);
   let d =
     dano * ef * (crit ? 1.8 : 1) * (e.vulner > 0 ? 1.2 : 1) * (e.bebado > 0 ? 1.5 : 1) * fadigaChefe(e) * multDanoLenda(e) * relDano(e);
-  if (SIN.furia) d *= 1 + 0.4 * (1 - Math.max(0, J.vida) / Math.max(1, J.vidaMax)); // Guerreiro 3: Fúria
+  if (SIN.furia) d *= 1 + Math.min(0.4, 0.7 * (1 - Math.max(0, J.vida) / Math.max(1, J.vidaMax))); // Guerreiro 3: Fúria
   // Assassino 3: Execução (inimigo comum que fica abaixo de 15% morre no golpe)
-  if (SIN.execucao && !e.chefe && !e.mini && e.hp - d > 0 && e.hp - d < e.max * 0.15) d = e.hp;
+  if (SIN.execucao && !e.chefe && !e.mini && !e.elite && !e.estatua && e.hp - d > 0 && e.hp - d < e.max * 0.15) {
+    d = e.hp;
+    if (!SIM.ativo && J.t - (J.tExec || -9) > 0.6) {
+      J.tExec = J.t;
+      texto(e.x, e.y - 12, "Execução!", "#ff6a8a", 12);
+    }
+  }
   for (const z of J.zonas) if (z.tipo === "circulo" && dist2(z, e) < z.r * z.r) d *= z.amp;
   R.st.porFonte[FONTE] = (R.st.porFonte[FONTE] || 0) + Math.min(d, Math.max(0, e.hp));
   contarAutor(Math.min(d, Math.max(0, e.hp)));
@@ -996,14 +1003,14 @@ export function reagir(e, a, b, dano) {
   reagirEfeito(e, a, b, dano, r);
   defFonte(fonteAnt);
 }
-/** Cadeia de reações: cada reação DIFERENTE nos últimos 4 s soma +10% no dano das reações, até ×1,5.
- * Premia a equipe de elementos variados (mais pares, mais tipos de reação) sem virar um bônus fixo para quem só repete uma. */
+/** Cadeia de reações: cada reação DIFERENTE nos últimos 2,5 s soma +25% no dano das reações, até ×1,5.
+ * Com 3 elementos (3 reações) chega ao teto se os 3 Selos baterem no mesmo bando: junte a horda para a Cadeia fechar. */
 export function cadeiaReacao(nome) {
   const c = (J.cadeiaReac = J.cadeiaReac || {});
   if (nome) c[nome] = J.t;
   let n = 0;
-  for (const k in c) if (J.t - c[k] < 4) n++;
-  return 1 + Math.min(0.5, 0.1 * Math.max(0, n - 1));
+  for (const k in c) if (J.t - c[k] < 2.5) n++;
+  return 1 + Math.min(0.5, 0.25 * Math.max(0, n - 1));
 }
 export function reagirEfeito(e, a, b, dano, r) {
   evento("reacao");
@@ -1041,17 +1048,19 @@ export function reagirEfeito(e, a, b, dano, r) {
   const feito = (pf.reacao || 0) - danoAntes;
   if (!SIM.ativo && feito >= 1) {
     const fmt = v => (v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(Math.round(v)));
-    const vivo = J.textos.find(x => x.reac === r.nome && x.vida > 0.4);
+    // soma só por 1,5 s e perto do alvo: depois nasce um número novo (antes ficava preso no 1º alvo e subia até sair da tela)
+    const vivo = J.textos.find(x => x.reac === r.nome && J.t - (x.t0 ?? 0) < 1.5 && Math.abs(x.x - e.x) < 60 && Math.abs(x.y - e.y) < 70);
     if (vivo) {
       vivo.soma = (vivo.soma || 0) + feito;
       vivo.t = `${r.nome} ${fmt(vivo.soma)}`;
-      vivo.vida = Math.max(vivo.vida, 0.8);
+      vivo.vida = 1.1;
       vivo.tam = Math.min(19, 13 + Math.log10(1 + vivo.soma / 100) * 2);
     } else {
       texto(e.x, e.y - 16, `${r.nome} ${fmt(feito)}`, cor, 13);
       const t = J.textos[J.textos.length - 1];
       t.reac = r.nome;
       t.soma = feito;
+      t.t0 = J.t;
     }
   }
 }

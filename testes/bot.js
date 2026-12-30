@@ -19,8 +19,8 @@
   const valor = b => {
     const rar = [...b.classList].find(c => c.startsWith("r-"));
     // prévia da build (verde = abre reação ou sinergia, vermelho = perde): desempata cartas da mesma raridade
-    const prev = b.querySelectorAll(".prev .bom").length * 0.3 - b.querySelectorAll(".prev .ruim").length * 0.3;
-    return (b.classList.contains("dourada") ? 10 : 0) + (RANK[rar ? rar.slice(2) : "comum"] || 0) + Math.max(-0.9, Math.min(0.9, prev));
+    const prev = b.querySelectorAll(".prev .bom").length * 0.6 - b.querySelectorAll(".prev .ruim").length * 0.6;
+    return (b.classList.contains("dourada") ? 10 : 0) + (RANK[rar ? rar.slice(2) : "comum"] || 0) + Math.max(-1.5, Math.min(1.5, prev));
   };
   function escolherCarta(r, log, cfg, cartas) {
     const titulo = document.getElementById("cartasTitulo").textContent;

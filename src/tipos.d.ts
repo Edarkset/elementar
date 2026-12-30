@@ -278,6 +278,8 @@ interface Run {
   inicial?: string;
   /** a Jornada foi vencida e a run segue no Abismo (sem fim) */
   abismo?: boolean;
+  /** Místico 3: trecho de 3 mapas em que o Segundo Fôlego já foi usado */
+  folegoCap?: number;
   /** regras de sinergia de 3 já anunciadas nesta run */
   regrasVistas?: string[];
   /** a Jornada desta run já foi contada em META.jornadas (fechar o jogo na tela de Vitória não conta de novo) */
@@ -381,7 +383,7 @@ interface Sinergia {
   lendaPoder?: number;
   /** regras das sinergias de 3 (o prêmio de montar a equipe de uma classe só) */
   execucao?: boolean;
-  espinhos?: number;
+  espinhos?: boolean;
   folego?: boolean;
   furia?: boolean;
 }
@@ -612,6 +614,7 @@ interface TextoFlutuante extends Ponto {
   /** número de reação que soma: nome da reação e total da janela */
   reac?: string;
   soma?: number;
+  t0?: number;
 }
 /** ovo no chão do mapa */
 interface OvoMapa extends Ponto {
@@ -848,8 +851,10 @@ interface Mapa {
   camY?: number;
   /** Cadeia de reações: última vez que cada reação aconteceu (reações diferentes em 4 s multiplicam o dano das reações) */
   cadeiaReac?: Record<string, number>;
-  /** Místico 3: o Segundo Fôlego deste mapa já foi usado */
-  folegoUsado?: boolean;
+  /** último texto "Execução!" (no máximo 1 a cada 0,6 s) */
+  tExec?: number;
+  /** o chip "Horda furiosa" está à mostra */
+  furiosa?: boolean;
   // listas
   inimigos: Inimigo[];
   proj: Projetil[];

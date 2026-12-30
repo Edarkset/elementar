@@ -1,7 +1,7 @@
 // GERADO por "npm run compilar" a partir de src/jogo/08_horda.ts. Edite o .ts, não este arquivo.
 // Elementar · diretor de horda (ritmo, ondas, ameaça) e contorno de leitura dos inimigos
 import "./07d_estrutura.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { agendar, ctx, H, J, MAPA_SEG, R, rnd, som, VH, VW, W } from "./01_nucleo.js";
+import { agendar, ctx, H, J, MAPA_SEG, R, rnd, SIM, som, VH, VW, W } from "./01_nucleo.js";
 import { DIF, MOD, ondaCerco, particulas, spawnInimigo } from "./02_combate.js";
 import { abismoEm, estruturaU, pecasPerto } from "./07d_estrutura.js";
 import { evento } from "./08e_conquistas.js";
@@ -41,17 +41,12 @@ export function ritmoMapa(dt) {
     J.estouroFeito = true;
     // o enxame chega 1,5 s depois do aviso: dá tempo de ler e se posicionar (antes nascia no mesmo quadro)
     J.estouro = { t: DIF.estouroSeg + 1.5, a: Math.random() * Math.PI * 2, tick: 1.5 };
-    // diz de onde vêm (eixo do ângulo sorteado): o jogador se posiciona antes do enxame aparecer
-    const c = Math.abs(Math.cos(J.estouro.a)),
-      lados =
-        c > 0.92
-          ? "da esquerda e da direita"
-          : c < 0.38
-            ? "de cima e de baixo"
-            : Math.cos(J.estouro.a) * Math.sin(J.estouro.a) > 0
-              ? "de baixo à direita e de cima à esquerda"
-              : "de cima à direita e de baixo à esquerda";
-    avisar("Estouro!", `Horda de fracos vindo ${lados}: hora de limpar a tela`, "#ffb040");
+    // diz de onde vêm com setas (curto: cabe em retrato) e marca as 2 bordas por 1,5 s
+    const SETA = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"],
+      seta = a => SETA[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+    avisar("Estouro!", `Fracos vindo de ${seta(J.estouro.a)} e ${seta(J.estouro.a + Math.PI)}`, "#ffb040");
+    J.setas = J.setas || [];
+    J.setas.push({ ang: J.estouro.a, vida: 1.5 }, { ang: J.estouro.a + Math.PI, vida: 1.5 });
     som("estouro");
   }
   const es = J.estouro;
@@ -162,8 +157,22 @@ export function atualizarDiretor(dt) {
     d.alvo = alvoHorda() * d.ajuste;
     d.tCheia = vida > 0.8 ? d.tCheia + 0.5 : Math.max(0, d.tCheia - 1.5);
     // ameaça limitada a +25% (era +60%): a dificuldade vem da curva visível do mapa, não de um castigo escondido
-    const alvoA = vida < 0.55 ? 1 : 1 + Math.min(0.15, Math.max(0, d.tCheia - 15) / 60 + Math.max(0, R.profundidade - 3) * 0.02);
+    // no fim da Jornada (mapas 7-9) o teto sobe para +35%, só para quem domina: quem está mal não sente nada.
+    // O jogador vê: o chip "Horda furiosa" aparece enquanto a ameaça está acima de +10%
+    const alvoA =
+      vida < 0.55
+        ? 1
+        : 1 + Math.min(R.profundidade >= 6 ? 0.35 : 0.15, Math.max(0, d.tCheia - 15) / 40 + Math.max(0, R.profundidade - 3) * 0.03);
     d.ameaca += (alvoA - d.ameaca) * 0.15;
+    const furiosa = d.ameaca > 1.1;
+    if (furiosa !== !!J.furiosa && !SIM.ativo) {
+      J.furiosa = furiosa;
+      const ch = document.getElementById("chips");
+      if (ch) {
+        ch.querySelector(".furiosa")?.remove();
+        if (furiosa) ch.insertAdjacentHTML("beforeend", `<span class="chip furiosa">Horda furiosa</span>`);
+      }
+    }
   }
   if (d.respiro > 0) d.respiro -= dt;
   d.tEvento -= dt;

@@ -1,6 +1,6 @@
 // Elementar · diretor de horda (ritmo, ondas, ameaça) e contorno de leitura dos inimigos
 import "./07d_estrutura.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { agendar, ctx, H, J, MAPA_SEG, R, rnd, SIM, som, VH, VW, W } from "./01_nucleo.js";
+import { agendar, calcularSinergia, ctx, H, J, MAPA_SEG, R, rnd, SIM, som, VH, VW, W } from "./01_nucleo.js";
 import { DIF, MOD, ondaCerco, particulas, spawnInimigo } from "./02_combate.js";
 import { abismoEm, estruturaU, pecasPerto } from "./07d_estrutura.js";
 import { evento } from "./08e_conquistas.js";
@@ -162,17 +162,15 @@ export function atualizarDiretor(dt: number) {
       vida < 0.55
         ? 1
         : R.profundidade >= 6
-          ? 1 + Math.min(0.35, Math.max(0, d.tCheia - 15) / 40 + (R.profundidade - 3) * 0.03)
+          ? d.tCheia > 15 // só para quem domina (vida cheia há mais de 15 s): quem está apertado não sente
+            ? 1 + Math.min(0.35, (d.tCheia - 15) / 40 + (R.profundidade - 3) * 0.03)
+            : 1
           : 1 + Math.min(0.15, Math.max(0, d.tCheia - 15) / 60 + Math.max(0, R.profundidade - 3) * 0.02); // mapas 1-6 como antes
     d.ameaca += (alvoA - d.ameaca) * 0.15;
     const furiosa = d.ameaca > 1.1;
     if (furiosa !== !!J.furiosa && !SIM.ativo) {
       J.furiosa = furiosa;
-      const ch = document.getElementById("chips");
-      if (ch) {
-        ch.querySelector(".furiosa")?.remove();
-        if (furiosa) ch.insertAdjacentHTML("beforeend", `<span class="chip furiosa">Horda furiosa</span>`);
-      }
+      calcularSinergia(); // o chip "Horda furiosa" sai de calcularSinergia (que reescreve os chips a cada nível)
     }
   }
   if (d.respiro > 0) d.respiro -= dt;

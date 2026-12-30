@@ -1150,6 +1150,7 @@ export function calcularSinergia() {
     chips.push("Aliança Dupla");
   }
   R.elos.forEach(e => chips.push(e));
+  if (J && J.furiosa) chips.push("Horda furiosa");
   const af = afinidadeLenda(eq);
   dano *= af.dano;
   vida *= af.vida;
@@ -1160,7 +1161,7 @@ export function calcularSinergia() {
     for (const [c, txt] of Object.entries(REGRA_3))
       if (regra(c) && !(R.regrasVistas || []).includes(c)) {
         R.regrasVistas = [...(R.regrasVistas || []), c];
-        toast(`<b>${D.classes[c].nome} 3: ${txt.nome}</b><br><small>${txt.desc}</small>`);
+        toast(`<b>${D.classes[c].nome} 3: ${txt.nome}</b><br><small>${txt.desc}</small>`, true);
       }
   SIN = {
     execucao: regra("assassino"),

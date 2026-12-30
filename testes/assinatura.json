@@ -5,21 +5,21 @@
  "partidas": [
   {
    "semente": 2,
-   "mapas": "32.8/13 60.7/18 62.6/24 50/27",
+   "mapas": "32.8/13 60.7/18 62.6/24 50.1/28",
    "fim": "vivo",
-   "abates": 6862,
-   "sorteios": 1629156,
-   "segundos": 730,
-   "estado": "ff01e4f3"
+   "abates": 7384,
+   "sorteios": 1686488,
+   "segundos": 732,
+   "estado": "5796c2a2"
   },
   {
    "semente": 3,
-   "mapas": "46.9/10 30.3/20 47.9/27 29.5/30",
+   "mapas": "46.9/10 30.3/20 47.9/27 17.2/30",
    "fim": "vivo",
-   "abates": 8211,
-   "sorteios": 2025540,
-   "segundos": 675,
-   "estado": "48fcac8d"
+   "abates": 8191,
+   "sorteios": 1995261,
+   "segundos": 662,
+   "estado": "b5b82315"
   },
   {
    "semente": 9,
@@ -28,7 +28,7 @@
    "abates": 7600,
    "sorteios": 1856851,
    "segundos": 655,
-   "estado": "8d999e37"
+   "estado": "86b3e113"
   },
   {
    "semente": 13,

@@ -10,6 +10,7 @@ import {
   AUTOR,
   bonusLoja,
   calcularSinergia,
+  RUN_SALVA,
   classeExtraDe,
   REGRA_3,
   COR,
@@ -2405,7 +2406,10 @@ export function vitoria() {
   som("jackpot");
   if (!R.teste && !R.jornadaContada) META.jornadas = (META.jornadas || 0) + 1;
   R.jornadaContada = true;
-  salvarRun(); // a run salva leva a marca: fechar o jogo aqui e Continuar não conta a Jornada de novo
+  // a cópia salva (início do mapa 9) leva a marca: fechar aqui e Continuar refaz o mapa 9 e volta a esta escolha, sem contar de novo.
+  // Gravar a run inteira agora pulava a escolha (Continuar caía no Abismo) e voltava o nível
+  if (RUN_SALVA) RUN_SALVA.jornadaContada = true;
+  gravar();
   mostrarCartas(
     "Jornada completa!",
     `Os 9 mapas vencidos com ${ativos()
@@ -2720,7 +2724,7 @@ export function usarCombinado() {
   defFonte("combinado");
   // Detonação: o Combinado consome a Cadeia de reações (+50% por reação diferente ativa, até ×2,5) e a zera.
   // Cria a escolha de quando disparar: na hora em que fica pronto ou quando os 3 Selos estão reagindo no mesmo bando
-  const nCad = reacoesNaCadeia(),
+  const nCad = Math.min(3, reacoesNaCadeia()), // teto ×2,5 (com Núcleo ou 4 elementos passaria disso)
     det = 1 + 0.5 * nCad;
   J.cadeiaReac = {};
   const total = eq.reduce((t, s) => t + atrib(s).dano, 0) * 7 * c.forca * det;

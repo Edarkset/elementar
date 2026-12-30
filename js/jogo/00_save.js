@@ -189,6 +189,7 @@ function problemaRun(r, cat) {
   if ("banidos" in r && !(Array.isArray(r.banidos) && r.banidos.every(x => typeof x === "string"))) return "cartas banidas ilegíveis";
   if ("banir" in r && !ehNumNaoNeg(r.banir)) return "banimentos ilegíveis";
   if ("faro" in r && !ehNumNaoNeg(r.faro)) return "Faro ilegível";
+  if ("folegoCap" in r && !ehNumNaoNeg(r.folegoCap)) return "Segundo Fôlego ilegível";
   if ("regrasVistas" in r && !(Array.isArray(r.regrasVistas) && r.regrasVistas.every(x => typeof x === "string")))
     return "regras vistas ilegíveis";
   if ("ovoEpicoMapa" in r && !ehNumNaoNeg(r.ovoEpicoMapa)) return "Ovo Épico do mapa ilegível";

@@ -113,7 +113,7 @@ export function iniciarMapa() {
   if (!SIM.ativo) {
     liberarMemoria(u);
     preCarregar(artesDoMapa(u));
-    limparToasts();
+    if (R.profundidade === 0) limparToasts(); // só na run nova: avisos do fim do mapa anterior (portal, Bússola) seguem na fila
   }
   defJ({
     t: 0,
@@ -441,7 +441,7 @@ export function dicaVantagem(el: Elemento) {
 // Curva de dificuldade (calibrada com o bot: testes/bot.js + testes/rodar_bot.js; ver docs/ANALISE_EQUILIBRIO.md)
 export const DIF = {
   vida: 1.29,
-  dano: 1.4,
+  dano: 1.38,
   danoBase: 11,
   hp: 38,
   onda: 22,
@@ -1041,7 +1041,7 @@ export function reagirEfeito(e: Inimigo, a: string, b: string, dano: number, r: 
       META.codice.push(r.nome);
       const total = new Set(Object.values(REAC).map(x => x.nome)).size;
       const msg = `<b>Nova reação: ${r.nome}</b><br><small>Códice ${META.codice.length}/${total} · ${NOME_EL(a)} + ${NOME_EL(b)}</small>`;
-      toast(msg); // os avisos fazem fila: o da primeira reação não apaga a dica
+      toast(msg, true); // os avisos fazem fila (o Códice entra na frente): o da primeira reação não apaga a dica
       som("codice");
       gravar();
     }

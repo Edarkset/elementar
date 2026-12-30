@@ -1220,10 +1220,13 @@ export let toastT: number | null = null;
 // avisos fazem fila: cada um fica pelo menos 1,8 s (antes o segundo apagava o primeiro no mesmo quadro)
 const filaToast: { h: string; t: number }[] = [];
 let toastAte = 0;
-export function toast(h: string) {
+/** @param prio aviso que não pode se perder (Códice, regra de sinergia): entra na frente da fila */
+export function toast(h: string, prio?: boolean) {
   if (SIM.ativo) return;
   if (performance.now() < toastAte || filaToast.length) {
-    if (filaToast.length < 4 && !filaToast.some(x => x.h === h) && toastAtual !== h) filaToast.push({ h, t: performance.now() });
+    if (filaToast.some(x => x.h === h) || toastAtual === h) return;
+    if (prio) filaToast.unshift({ h, t: performance.now() });
+    else if (filaToast.length < 4) filaToast.push({ h, t: performance.now() });
     return;
   }
   mostrarToast(h);

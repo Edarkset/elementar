@@ -15,6 +15,7 @@ import {
   dist2,
   elementoDe,
   gravar,
+  RUN_SALVA,
   FONTE,
   J,
   L,
@@ -1119,6 +1120,8 @@ function passoVidaZerada(dt: number, P: Ponto): boolean {
       }
     } else if (SIN.folego && R.folegoCap !== Math.floor(R.profundidade / 3)) {
       R.folegoCap = Math.floor(R.profundidade / 3); // Místico 3: Segundo Fôlego, uma vez a cada 3 mapas
+      if (RUN_SALVA) RUN_SALVA.folegoCap = R.folegoCap; // fechar e Continuar não devolve o Fôlego
+      gravar();
       J.vida = J.vidaMax * 0.3;
       J.invuln = Math.max(J.invuln, 1.5);
       anel(P.x, P.y, 60, "#9fe8c8", 0.8);

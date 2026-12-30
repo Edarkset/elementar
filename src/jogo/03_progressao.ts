@@ -75,6 +75,7 @@ import {
   novaRun
 } from "./01_nucleo.js";
 import {
+  reacoesNaCadeia,
   anel,
   cartaProibida,
   curar,
@@ -2724,12 +2725,18 @@ export function usarCombinado() {
   J.comb = D.combinado_regras.recarga_seg;
   R.st.combinados++;
   defFonte("combinado");
-  const total = eq.reduce((t, s) => t + atrib(s).dano, 0) * 7 * c.forca;
+  // Detonação: o Combinado consome a Cadeia de reações (+50% por reação diferente ativa, até ×2,5) e a zera.
+  // Cria a escolha de quando disparar: na hora em que fica pronto ou quando os 3 Selos estão reagindo no mesmo bando
+  const nCad = reacoesNaCadeia(),
+    det = 1 + 0.5 * nCad;
+  J.cadeiaReac = {};
+  const total = eq.reduce((t, s) => t + atrib(s).dano, 0) * 7 * c.forca * det;
   const naTela = f =>
     J.inimigos.forEach(e => {
       if (e.hp > 0 && Math.abs(e.x - P.x) < VW / 2 + 10 && Math.abs(e.y - P.y) < VH / 2 + 10) f(e);
     });
   texto(P.x, P.y - 28, c.nome, "#e0b0ff", 26);
+  if (nCad) texto(P.x, P.y - 48, `Detonação ×${det.toFixed(1).replace(".", ",")}`, "#ffd08a", 18);
   J.flash = { vida: 0.45, cor: COR[els[0]] };
   tremor(14);
   parar(0.18);

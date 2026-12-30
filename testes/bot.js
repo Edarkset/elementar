@@ -121,9 +121,15 @@
       fy += Math.sin(a) * 0.3;
     }
     const m = Math.hypot(fx, fy) || 1;
-    return { x: fx / m, y: fy / m, esquivar: perto < 8, despertar: J.ult >= 100, combinado: J.comb <= 0 };
+    // critério segura o Combinado até a Cadeia ter 2 reações (Detonação), ou no máximo 8 s depois de pronto
+    if (J.comb > 0) J.tCombPronto = null;
+    else if (J.tCombPronto == null) J.tCombPronto = J.t;
+    const segurar = cfgAtual.politica === "sinergia" && reacoesNaCadeia() < 2 && J.t - J.tCombPronto < 8;
+    return { x: fx / m, y: fy / m, esquivar: perto < 8, despertar: J.ult >= 100, combinado: J.comb <= 0 && !segurar };
   }
+  let cfgAtual = {};
   async function rodar(cfg) {
+    cfgAtual = cfg;
     cfg = Object.assign({ semente: 1, maxMapas: 12, maxSeg: 3600, dif: null, passo: 1 / 30 }, cfg || {});
     const r = rng(cfg.semente);
     const rOrig = Math.random,

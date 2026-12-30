@@ -19,7 +19,8 @@ const N = +arg("n", 12),
   PODERES = arg("poderes", null), // --poderes '{"chance_carta_sem_poder":0.8}': muda D.poderes só nesta bateria
   UNIVERSO = arg("universo", null), // --universo andes: o primeiro mapa é este reino
   POLITICA = arg("politica", null); // --politica sinergia: escolhe a carta mais valiosa em vez de uma ao acaso
-// impressão digital do jogo compilado: uma bateria que atravessa uma recompilação mistura duas versões e não serve de medida
+// impressão digital do jogo compilado e do robô (testes/bot.js, carregado de novo a cada partida): uma bateria que atravessa
+// uma recompilação ou uma edição do robô mistura duas versões e não serve de medida
 const versaoJogo = () => {
   const fs = require("fs"),
     path = require("path"),
@@ -33,6 +34,7 @@ const versaoJogo = () => {
         f.isDirectory() ? ler(path.join(d, f.name)) : f.name.endsWith(".js") && h.update(fs.readFileSync(path.join(d, f.name)))
       );
   ler(dir);
+  h.update(fs.readFileSync(path.join(__dirname, "bot.js")));
   return h.digest("hex").slice(0, 10);
 };
 const VERSAO = versaoJogo();
@@ -76,6 +78,10 @@ const VERSAO = versaoJogo();
         [sem, MAPAS, DIF, LOJA, CLASSE, PODERES, UNIVERSO, POLITICA]
       );
       r.versao = VERSAO;
+      if (versaoJogo() !== VERSAO) {
+        console.error("BATERIA MISTA: js/ ou testes/bot.js mudou no meio da bateria. Rode de novo com o código parado.");
+        process.exit(2);
+      }
       res.push(r);
       require("fs").writeFileSync(SAIDA, JSON.stringify(res, null, 1)); // grava a cada partida: uma bateria interrompida não se perde
       console.log(

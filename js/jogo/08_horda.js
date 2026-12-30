@@ -162,7 +162,9 @@ export function atualizarDiretor(dt) {
     const alvoA =
       vida < 0.55
         ? 1
-        : 1 + Math.min(R.profundidade >= 6 ? 0.35 : 0.15, Math.max(0, d.tCheia - 15) / 40 + Math.max(0, R.profundidade - 3) * 0.03);
+        : R.profundidade >= 6
+          ? 1 + Math.min(0.35, Math.max(0, d.tCheia - 15) / 40 + (R.profundidade - 3) * 0.03)
+          : 1 + Math.min(0.15, Math.max(0, d.tCheia - 15) / 60 + Math.max(0, R.profundidade - 3) * 0.02); // mapas 1-6 como antes
     d.ameaca += (alvoA - d.ameaca) * 0.15;
     const furiosa = d.ameaca > 1.1;
     if (furiosa !== !!J.furiosa && !SIM.ativo) {

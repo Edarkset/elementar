@@ -851,6 +851,8 @@ interface Mapa {
   camY?: number;
   /** Cadeia de reações: última vez que cada reação aconteceu (reações diferentes em 4 s multiplicam o dano das reações) */
   cadeiaReac?: Record<string, number>;
+  /** robô: quando o Combinado ficou pronto */
+  tCombPronto?: number | null;
   /** último texto "Execução!" (no máximo 1 a cada 0,6 s) */
   tExec?: number;
   /** o chip "Horda furiosa" está à mostra */

@@ -1005,12 +1005,17 @@ export function reagir(e, a, b, dano) {
 }
 /** Cadeia de reações: cada reação DIFERENTE nos últimos 2,5 s soma +25% no dano das reações, até ×1,5.
  * Com 3 elementos (3 reações) chega ao teto se os 3 Selos baterem no mesmo bando: junte a horda para a Cadeia fechar. */
+/** quantas reações diferentes estão ativas na Cadeia agora (janela de 2,5 s) */
+export function reacoesNaCadeia() {
+  const c = J.cadeiaReac || {};
+  let n = 0;
+  for (const k in c) if (J.t - c[k] < 2.5) n++;
+  return n;
+}
 export function cadeiaReacao(nome) {
   const c = (J.cadeiaReac = J.cadeiaReac || {});
   if (nome) c[nome] = J.t;
-  let n = 0;
-  for (const k in c) if (J.t - c[k] < 2.5) n++;
-  return 1 + Math.min(0.5, 0.25 * Math.max(0, n - 1));
+  return 1 + Math.min(0.5, 0.25 * Math.max(0, reacoesNaCadeia() - 1));
 }
 export function reagirEfeito(e, a, b, dano, r) {
   evento("reacao");

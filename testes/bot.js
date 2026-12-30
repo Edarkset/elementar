@@ -51,7 +51,7 @@
     // registro de toda tela de cartas: o que foi oferecido, o que foi escolhido e quando (ritmo entre telas)
     if (J && !/^Pausado/.test(titulo))
       cartas.push({
-        mapa: R.profundidade + 1,
+        mapa: R.profundidade + (J.fim ? 0 : 1), // depois do chefe o mapa já contou (as telas pós-chefe são do mapa que acabou)
         t: +J.t.toFixed(1),
         tela: titulo.replace(/\d+/g, "#"),
         oferta: bs.map(nome),

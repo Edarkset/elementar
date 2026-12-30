@@ -532,7 +532,7 @@ export function rotuloMapa() {
 }
 export const xpPara = (n: number) => Math.round(DIF.xpA + DIF.xpB * n + DIF.xpC * n * n);
 
-export function spawnInimigo(kForcado?: number) {
+export function spawnInimigo(kForcado?: number, elForcado?: string) {
   const u = UNIV[R.universo],
     k = kForcado ?? (Math.random() < 0.45 ? 0 : Math.random() < 0.6 ? 1 : 2);
   // nasce à frente da direção de movimento com chance DIF.frente (impede fugir para sempre)
@@ -546,7 +546,8 @@ export function spawnInimigo(kForcado?: number) {
       { hp: 2.4, v: 16, r: 6, n: 11 }
     ][k],
     elite = Math.random() < 0.035;
-  const el = Math.random() < 0.85 ? u.elemento : escolha(ELS),
+  const sorteado = Math.random() < 0.85 ? u.elemento : escolha(ELS),
+    el = elForcado ?? sorteado, // o sorteio acontece sempre: a escolta não muda a sequência dos números aleatórios
     hp = DIF.hp * hordaF("hordaVida") * base.hp * dificuldade() * (1 + J.t / 90) * (elite ? 7 : 1);
   const hx = VW / 2 + 10,
     hy = VH / 2 + 10,
@@ -997,10 +998,8 @@ export function reagir(e: Inimigo, a: string, b: string, dano: number) {
 export function reagirEfeito(e: Inimigo, a: string, b: string, dano: number, r: { nome: string; tipo: string }) {
   evento("reacao");
   diaria("reacoes");
-  let tutorial = false;
   if (!SIM.ativo && !META.dicaReacao) {
     META.dicaReacao = true;
-    tutorial = true;
     gravar();
     toast(
       `<b>Reação elemental!</b><br><small>${NOME_EL(a)} + ${NOME_EL(b)} no mesmo inimigo. Misturar elementos na equipe é a maior fonte de dano do jogo.</small>`
@@ -1017,25 +1016,31 @@ export function reagirEfeito(e: Inimigo, a: string, b: string, dano: number, r: 
       META.codice.push(r.nome);
       const total = new Set(Object.values(REAC).map(x => x.nome)).size;
       const msg = `<b>Nova reação: ${r.nome}</b><br><small>Códice ${META.codice.length}/${total} · ${NOME_EL(a)} + ${NOME_EL(b)}</small>`;
-      if (tutorial)
-        setTimeout(() => toast(msg), 4200); // depois da dica da primeira reação (o aviso tem um lugar só)
-      else toast(msg);
-      som("combo");
+      toast(msg); // os avisos fazem fila: o da primeira reação não apaga a dica
+      som("codice");
+      gravar();
     }
   }
   const pf = R.st!.porFonte,
     danoAntes = pf.reacao || 0;
   vfxReacao(e, a, b);
   reagirTipo(e, a, b, p, r, cor);
-  // o dano da reação somado aparece na tela (no máximo 1 vez a cada 0,4 s por reação): o maior dano do jogo agora se vê
+  // o dano da reação aparece somado na tela: enquanto o número de uma reação ainda está visível, as novas somam nele
+  // (um número que cresce, em vez de dezenas de números disputando o espaço dos textos)
   const feito = (pf.reacao || 0) - danoAntes;
   if (!SIM.ativo && feito >= 1) {
-    J.tReac = J.tReac || {};
-    if (J.t - (J.tReac[r.nome] ?? -9) >= 0.4) {
-      J.tReac[r.nome] = J.t;
-      const v = Math.round(feito),
-        txt = v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(v);
-      texto(e.x, e.y - 16, `${r.nome} ${txt}`, cor, 13);
+    const fmt = (v: number) => (v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(Math.round(v)));
+    const vivo = J.textos.find(x => x.reac === r.nome && x.vida > 0.4);
+    if (vivo) {
+      vivo.soma = (vivo.soma || 0) + feito;
+      vivo.t = `${r.nome} ${fmt(vivo.soma)}`;
+      vivo.vida = Math.max(vivo.vida, 0.8);
+      vivo.tam = Math.min(19, 13 + Math.log10(1 + vivo.soma / 100) * 2);
+    } else {
+      texto(e.x, e.y - 16, `${r.nome} ${fmt(feito)}`, cor, 13);
+      const t = J.textos[J.textos.length - 1];
+      t.reac = r.nome;
+      t.soma = feito;
     }
   }
 }

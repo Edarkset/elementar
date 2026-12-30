@@ -39,18 +39,19 @@ export function ritmoMapa(dt) {
   const P = J.jogador;
   if (!J.estouroFeito && !J.chefeVivo && J.t >= MAPA_SEG * DIF.estouroEm && J.t < MAPA_SEG - 16) {
     J.estouroFeito = true;
-    J.estouro = { t: DIF.estouroSeg, a: Math.random() * Math.PI * 2, tick: 0 };
+    // o enxame chega 1,5 s depois do aviso: dá tempo de ler e se posicionar (antes nascia no mesmo quadro)
+    J.estouro = { t: DIF.estouroSeg + 1.5, a: Math.random() * Math.PI * 2, tick: 1.5 };
     // diz de onde vêm (eixo do ângulo sorteado): o jogador se posiciona antes do enxame aparecer
     const c = Math.abs(Math.cos(J.estouro.a)),
       lados =
         c > 0.92
-          ? "leste e oeste"
+          ? "da esquerda e da direita"
           : c < 0.38
-            ? "norte e sul"
+            ? "de cima e de baixo"
             : Math.cos(J.estouro.a) * Math.sin(J.estouro.a) > 0
-              ? "sudeste e noroeste"
-              : "nordeste e sudoeste";
-    avisar("Estouro!", `Horda de fracos vindo de ${lados}: hora de limpar a tela`, "#ffb040");
+              ? "de baixo à direita e de cima à esquerda"
+              : "de cima à direita e de baixo à esquerda";
+    avisar("Estouro!", `Horda de fracos vindo ${lados}: hora de limpar a tela`, "#ffb040");
     som("estouro");
   }
   const es = J.estouro;
@@ -94,10 +95,8 @@ export function ritmoMapa(dt) {
       J.tEscolta = DIF.escoltaSeg;
       const n = Math.round(DIF.escolta * picoHorda(R.profundidade));
       for (let i = 0; i < n && J.inimigos.length < DIF.max; i++) {
-        spawnInimigo();
-        const e = J.inimigos[J.inimigos.length - 1];
-        e.el = ch.el;
-        e.estouro = true;
+        spawnInimigo(undefined, ch.el); // nasce já com o elemento do chefe (sprite e cor certos)
+        J.inimigos[J.inimigos.length - 1].estouro = true;
       }
     }
   }

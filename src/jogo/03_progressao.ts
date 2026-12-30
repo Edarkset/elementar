@@ -527,7 +527,11 @@ export function cartasNivel() {
       });
     }
     if (!algum) {
-      const k = caminhos[cand.filter(c => c.asc).length % caminhos.length],
+      // caminhos de Ascensão também podem ser banidos (por monstro); com os 3 banidos, voltam todos
+      const livres = caminhos.filter(c => !(R.banidos && R.banidos.includes(`asc:${s.mon!.id}:${c}`))),
+        cam = livres.length ? livres : caminhos,
+        todosMax = lib.every(([k]) => s.pod[k] >= DIF.poderMax);
+      const k = cam[cand.filter(c => c.asc).length % cam.length],
         A = ASCENSAO[k],
         tem = (s.asc && s.asc[k]) || 0; // monstros diferentes oferecem caminhos diferentes
       // raridade diz o valor da carta: a Ascensão (+1 nível e +2-4%) é a opção de base, não lendária.
@@ -538,7 +542,7 @@ export function cartasNivel() {
         asc: k,
         raridade: "incomum",
         titulo: `Ascensão de ${nomeForma(s)}: ${A.nome}`,
-        texto: `Todos os poderes no máximo: +1 nível (+${Math.round(DIF.nivelAtrib * 100)}% em todos os atributos) e <span class='bom'>+${Math.round(A.v * 100)}% ${A.txt}</span> para sempre nesta run${tem ? ` (já tem +${Math.round(tem * A.v * 100)}%)` : ""}.`
+        texto: `${todosMax ? "Todos os poderes no máximo" : "Os poderes que faltam foram banidos"}: +1 nível (+${Math.round(DIF.nivelAtrib * 100)}% em todos os atributos) e <span class='bom'>+${Math.round(A.v * 100)}% ${A.txt}</span> para sempre nesta run${tem ? ` (já tem +${Math.round(tem * A.v * 100)}%)` : ""}.`
       });
     }
   }
@@ -671,7 +675,15 @@ export function abrirNivel(semAuto?: boolean) {
   if (R.rerolagens == null) R.rerolagens = 2 + nivelLoja("oraculo");
   const sorteadas = cartasNivel();
   const chaveBan = (c: CartaNivel) =>
-    c.extra ? (c.titulo.startsWith("Ovo") ? "x:ovo" : "x:item") : c.elem ? "el:" + c.elem : c.asc ? null : `${c.s.mon!.id}:${c.k}`;
+    c.extra
+      ? c.titulo.startsWith("Ovo")
+        ? "x:ovo"
+        : "x:item"
+      : c.elem
+        ? "el:" + c.elem
+        : c.asc
+          ? `asc:${c.s.mon!.id}:${c.asc}`
+          : `${c.s.mon!.id}:${c.k}`;
   const cartas: Carta[] = sorteadas.map(c => ({
     titulo: c.titulo,
     sprite: c.extra ? (c.titulo.startsWith("Ovo") ? spriteOvo(R.pacto[0], "raro") : undefined) : spriteSelo(c.s),
@@ -2346,7 +2358,8 @@ export function quemCarregou(st: Partial<EstatisticasRun>) {
 export function vitoria() {
   defPausado(true);
   som("jackpot");
-  if (!R.teste) META.jornadas = (META.jornadas || 0) + 1;
+  if (!R.teste && !R.jornadaContada) META.jornadas = (META.jornadas || 0) + 1;
+  R.jornadaContada = true;
   gravar();
   mostrarCartas(
     "Jornada completa!",
@@ -2360,7 +2373,11 @@ export function vitoria() {
         texto: "Recebe a Essência da run com +50%.",
         acao: () => {
           R.vitoria = true;
+          // ovos que ainda chocavam no ninho não se perdem: a espécie entra no Bestiário
+          const novos = R.ninho.map(o => o.id).filter((id, i, a) => a.indexOf(id) === i && !META.liberados.includes(id));
+          META.liberados.push(...novos);
           derrota();
+          if (novos.length) toast(`Os ovos do ninho chocaram: ${novos.map(id => LINHA[id].filhote).join(", ")} no Bestiário.`);
         }
       },
       {

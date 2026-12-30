@@ -278,6 +278,8 @@ interface Run {
   inicial?: string;
   /** a Jornada foi vencida e a run segue no Abismo (sem fim) */
   abismo?: boolean;
+  /** a Jornada desta run já foi contada em META.jornadas (fechar o jogo na tela de Vitória não conta de novo) */
+  jornadaContada?: boolean;
   /** a run terminou pela vitória (encerrar a Jornada), não pela queda */
   vitoria?: boolean;
   recordeAntes?: number;
@@ -600,6 +602,9 @@ interface TextoFlutuante extends Ponto {
   cor: string;
   tam: number;
   vida: number;
+  /** número de reação que soma: nome da reação e total da janela */
+  reac?: string;
+  soma?: number;
 }
 /** ovo no chão do mapa */
 interface OvoMapa extends Ponto {

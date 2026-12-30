@@ -1211,13 +1211,28 @@ export function desenharNinho() {
   });
 }
 export let toastT = null;
+// avisos fazem fila: cada um fica pelo menos 1,8 s (antes o segundo apagava o primeiro no mesmo quadro)
+const filaToast = [];
+let toastAte = 0;
 export function toast(h) {
   if (SIM.ativo) return;
+  if (performance.now() < toastAte) {
+    if (filaToast.length < 4 && !filaToast.includes(h) && $("toast").innerHTML !== h) filaToast.push(h);
+    return;
+  }
+  mostrarToast(h);
+}
+function mostrarToast(h) {
   const t = $("toast");
   t.innerHTML = h;
   t.classList.add("vis");
+  toastAte = performance.now() + 1800;
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove("vis"), 2400);
+  toastT = setTimeout(() => {
+    const prox = filaToast.shift();
+    if (prox) mostrarToast(prox);
+    else t.classList.remove("vis");
+  }, 2400);
 }
 /** troca o chão do mapa (quem monta o piso é o cenário) */
 export function defChao(v) {

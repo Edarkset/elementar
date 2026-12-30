@@ -218,6 +218,10 @@ export function som(nome, x) {
       somRuido(0.5, 0.08 * v, 0, 1200);
       [392, 370, 349].forEach((f, i) => somNota(f, 0.3, "square", 0.05 * v, 0.1 + i * 0.12));
       break;
+    case "codice":
+      somRuido(0.12, 0.05 * v, 0, 5000);
+      [784, 1047, 1568].forEach((f, i) => somNota(f, 0.4, "sine", 0.07 * v, 0.06 + i * 0.09));
+      break;
     case "estouro":
       [220, 277, 330, 440].forEach((f, i) => somNota(f, 0.25, "sawtooth", 0.06 * v, i * 0.08));
       somRuido(0.7, 0.06 * v, 0.1, 2500);

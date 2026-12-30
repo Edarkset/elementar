@@ -594,6 +594,7 @@ function passoInimigos(dt, P) {
         J.pulsoBorda = 0.35;
         som("contato");
         tremor(1.5);
+        if (SIN.espinhos) ferir(e, SIN.espinhos * 1.5, "terra"); // Guardião 3: Espinhos
         if (!e.chefe && !e.mini) {
           e.x -= ((P.x - e.x) / (dP || 1)) * 6;
           e.y -= ((P.y - e.y) / (dP || 1)) * 6;
@@ -1110,6 +1111,13 @@ function passoVidaZerada(dt, P) {
         efExplosao(P.x, P.y, 70, "fogo", true);
         particulas(P.x, P.y, "#ff8a3d", 24, 150, 2);
       }
+    } else if (SIN.folego && !J.folegoUsado) {
+      J.folegoUsado = true; // Místico 3: Segundo Fôlego, uma vez por mapa
+      J.vida = J.vidaMax * 0.4;
+      J.invuln = Math.max(J.invuln, 1.5);
+      anel(P.x, P.y, 60, "#9fe8c8", 0.8);
+      tremor(6);
+      toast("Segundo Fôlego: os Místicos levantam a equipe!");
     } else if (J.reviver > 0) {
       J.reviver--;
       R.ankhUsos = (R.ankhUsos || 0) + 1;

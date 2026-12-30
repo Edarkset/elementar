@@ -1067,6 +1067,15 @@ export function afinidadeLenda(eq: Selo[]) {
     chip: n || natal ? `${l.nome.split(",")[0].split(" ")[0]} ${"★".repeat(n)}${natal ? " · Terra Natal" : ""}` : null
   };
 }
+/** regras das sinergias de 3 (Caçador 3 e Invocador 3 já tinham as suas: perfurar e servo extra) */
+export const REGRA_3: Record<string, { nome: string; desc: string }> = {
+  assassino: { nome: "Execução", desc: "Inimigo comum abaixo de 15% de vida morre no golpe." },
+  guardiao: { nome: "Espinhos", desc: "Quem encosta na equipe leva o dano dos Guardiões de volta." },
+  mistico: { nome: "Segundo Fôlego", desc: "Uma vez por mapa, a equipe volta com 40% de vida." },
+  guerreiro: { nome: "Fúria", desc: "Até +40% de dano conforme a vida da equipe cai." },
+  cacador: { nome: "Perfurar", desc: "As flechas atravessam ao menos 3 inimigos." },
+  invocador: { nome: "Legião", desc: "Cada Invocador chama um servo a mais." }
+};
 export function calcularSinergia() {
   const rg = D.regras,
     eq = ativos(),
@@ -1145,7 +1154,19 @@ export function calcularSinergia() {
   dano *= af.dano;
   vida *= af.vida;
   if (af.chip) chips.push(af.chip);
+  // sinergias de 3 com regra: juntar 3 da mesma classe muda como o time joga, não só o número
+  const regra = (c: string) => (cc[c] || 0) >= 3;
+  if (!SIM.ativo && J)
+    for (const [c, txt] of Object.entries(REGRA_3))
+      if (regra(c) && !(R.regrasVistas || []).includes(c)) {
+        R.regrasVistas = [...(R.regrasVistas || []), c];
+        toast(`<b>${D.classes[c].nome} 3: ${txt.nome}</b><br><small>${txt.desc}</small>`);
+      }
   SIN = {
+    execucao: regra("assassino"),
+    espinhos: regra("guardiao") ? eq.filter(s => L(s).classe === "guardiao").reduce((t, s) => t + atrib(s).dano, 0) : 0,
+    folego: regra("mistico"),
+    furia: regra("guerreiro"),
     dano: dano * rm.dano,
     vida: vida * rm.vida,
     cad: rm.cad,

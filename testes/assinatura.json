@@ -10,34 +10,34 @@
    "abates": 8662,
    "sorteios": 1882417,
    "segundos": 721,
-   "estado": "dd6b1e15"
+   "estado": "e88d46e5"
   },
   {
    "semente": 3,
-   "mapas": "21.6/17 27.2/21 80.4/27 25.2/30",
+   "mapas": "21.6/17 13.2/23 11.4/26 9.6/34",
    "fim": "vivo",
-   "abates": 9281,
-   "sorteios": 2029601,
-   "segundos": 676,
-   "estado": "f718b004"
+   "abates": 11803,
+   "sorteios": 2183423,
+   "segundos": 583,
+   "estado": "c6d87c38"
   },
   {
    "semente": 9,
    "mapas": "44.9/5 38.1/15 76.2/21",
-   "fim": "morreu no mapa 4 aos 86s",
-   "abates": 4355,
-   "sorteios": 1475208,
-   "segundos": 607,
-   "estado": "777a459b"
+   "fim": "morreu no mapa 4 aos 154s",
+   "abates": 6084,
+   "sorteios": 1802051,
+   "segundos": 679,
+   "estado": "8088be7d"
   },
   {
    "semente": 13,
-   "mapas": "30.3/13 22.1/21 38.4/25 17.1/30",
+   "mapas": "30.3/13 26.2/19 22.3/25 9.4/38",
    "fim": "vivo",
-   "abates": 10963,
-   "sorteios": 2130284,
-   "segundos": 635,
-   "estado": "cd9cb50c"
+   "abates": 13369,
+   "sorteios": 2225321,
+   "segundos": 621,
+   "estado": "c68ed1c9"
   }
  ]
 }

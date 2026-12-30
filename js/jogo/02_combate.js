@@ -916,6 +916,9 @@ export function ferir(e, dano, el, o = {}) {
     crit = o.crit || Math.random() < 0.08 + tal.critico() + (ativos().some(s => s.berserk > 0) ? 0.2 : 0);
   let d =
     dano * ef * (crit ? 1.8 : 1) * (e.vulner > 0 ? 1.2 : 1) * (e.bebado > 0 ? 1.5 : 1) * fadigaChefe(e) * multDanoLenda(e) * relDano(e);
+  if (SIN.furia) d *= 1 + 0.4 * (1 - Math.max(0, J.vida) / Math.max(1, J.vidaMax)); // Guerreiro 3: Fúria
+  // Assassino 3: Execução (inimigo comum que fica abaixo de 15% morre no golpe)
+  if (SIN.execucao && !e.chefe && !e.mini && e.hp - d > 0 && e.hp - d < e.max * 0.15) d = e.hp;
   for (const z of J.zonas) if (z.tipo === "circulo" && dist2(z, e) < z.r * z.r) d *= z.amp;
   R.st.porFonte[FONTE] = (R.st.porFonte[FONTE] || 0) + Math.min(d, Math.max(0, e.hp));
   contarAutor(Math.min(d, Math.max(0, e.hp)));
@@ -993,6 +996,15 @@ export function reagir(e, a, b, dano) {
   reagirEfeito(e, a, b, dano, r);
   defFonte(fonteAnt);
 }
+/** Cadeia de reações: cada reação DIFERENTE nos últimos 4 s soma +10% no dano das reações, até ×1,5.
+ * Premia a equipe de elementos variados (mais pares, mais tipos de reação) sem virar um bônus fixo para quem só repete uma. */
+export function cadeiaReacao(nome) {
+  const c = (J.cadeiaReac = J.cadeiaReac || {});
+  if (nome) c[nome] = J.t;
+  let n = 0;
+  for (const k in c) if (J.t - c[k] < 4) n++;
+  return 1 + Math.min(0.5, 0.1 * Math.max(0, n - 1));
+}
 export function reagirEfeito(e, a, b, dano, r) {
   evento("reacao");
   diaria("reacoes");
@@ -1003,7 +1015,8 @@ export function reagirEfeito(e, a, b, dano, r) {
       `<b>Reação elemental!</b><br><small>${NOME_EL(a)} + ${NOME_EL(b)} no mesmo inimigo. Misturar elementos na equipe é a maior fonte de dano do jogo.</small>`
     );
   }
-  const p = Math.max(dano, 6) * 2.2 * SIN.reac * (1 + MOD("reacao")),
+  const cad = cadeiaReacao(r.nome),
+    p = Math.max(dano, 6) * 2.2 * SIN.reac * (1 + MOD("reacao")) * cad,
     cor = mistura(COR[a], COR[b], 0.5);
   R.st.reacoes[r.nome] = (R.st.reacoes[r.nome] || 0) + 1;
   textoUnico("r:" + r.nome, e.x, e.y - 10, r.nome, cor, 17);

@@ -278,6 +278,8 @@ interface Run {
   inicial?: string;
   /** a Jornada foi vencida e a run segue no Abismo (sem fim) */
   abismo?: boolean;
+  /** regras de sinergia de 3 já anunciadas nesta run */
+  regrasVistas?: string[];
   /** a Jornada desta run já foi contada em META.jornadas (fechar o jogo na tela de Vitória não conta de novo) */
   jornadaContada?: boolean;
   /** a run terminou pela vitória (encerrar a Jornada), não pela queda */
@@ -377,6 +379,11 @@ interface Sinergia {
   cacadores?: number;
   invocadores?: number;
   lendaPoder?: number;
+  /** regras das sinergias de 3 (o prêmio de montar a equipe de uma classe só) */
+  execucao?: boolean;
+  espinhos?: number;
+  folego?: boolean;
+  furia?: boolean;
 }
 
 // ---------------------------------------------------------------- o que existe no mapa
@@ -839,6 +846,10 @@ interface Mapa {
   costas?: Ponto;
   camX?: number;
   camY?: number;
+  /** Cadeia de reações: última vez que cada reação aconteceu (reações diferentes em 4 s multiplicam o dano das reações) */
+  cadeiaReac?: Record<string, number>;
+  /** Místico 3: o Segundo Fôlego deste mapa já foi usado */
+  folegoUsado?: boolean;
   // listas
   inimigos: Inimigo[];
   proj: Projetil[];

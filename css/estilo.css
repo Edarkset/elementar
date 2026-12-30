@@ -409,7 +409,7 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .carta.maldita b{color:#ff8a9a} .carta.maldita small{color:#ffb0b8} .carta.maldita i{color:#ff9a8a; font-style:normal}
 @keyframes maldita{from{box-shadow:0 0 8px #e0304a, inset 0 0 14px rgba(0,0,0,.5)} to{box-shadow:0 0 22px #ff4a6a, inset 0 0 14px rgba(0,0,0,.5)}}
 @media (prefers-reduced-motion: reduce){ .carta.maldita{animation:none} .cine-descoberta img{animation:none; filter:none} }
-.carta small .bom{color:#9ff0b8; font-weight:800} .carta small .custo{color:#ff9a8a; font-weight:800}
+.carta small .bom{color:#9ff0b8; font-weight:800} .carta small .custo{color:#ff9a8a; font-weight:800} .carta small .ruim{color:#ff9a8a; font-weight:800}
 .cine-descoberta img{image-rendering:auto}
 
 /* subida de nível: "Nível X!" grande que entra com pulo e some subindo */

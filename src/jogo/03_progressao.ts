@@ -10,6 +10,7 @@ import {
   bonusLoja,
   calcularSinergia,
   classeExtraDe,
+  REGRA_3,
   COR,
   defFonte,
   defPausado,
@@ -985,7 +986,7 @@ export function abrirEquipe(seloIdx: number) {
     titulo: `${LINHA[m.id].filhote} (${RAR_NOME[m.rar]})`,
     sprite: spriteLinha(m.id, m.rar),
     raridade: m.rar,
-    texto: `${NOME_EL(LINHA[m.id].elemento)} · ${D.classes[LINHA[m.id].classe].nome} · ${D.linhagens[LINHA[m.id].linhagem].nome}<br>No Selo ${seloIdx + 1} entra no nível ${s.mon ? s.nivel : "novo"}${m.ramo != null ? `, forma ${LINHA[m.id].ramos[m.ramo].nome}` : ""}.`,
+    texto: `${NOME_EL(LINHA[m.id].elemento)} · ${D.classes[LINHA[m.id].classe].nome} · ${D.linhagens[LINHA[m.id].linhagem].nome}<br>No Selo ${seloIdx + 1} entra no nível ${s.mon ? s.nivel : "novo"}${m.ramo != null ? `, forma ${LINHA[m.id].ramos[m.ramo].nome}` : ""}.${previaEquipe(m, seloIdx)}`,
     desab: s.trocaCd > 0,
     acao: () => {
       trocar(seloIdx, i);
@@ -2227,7 +2228,11 @@ export function aplicarPortal(u: Universo, rec: string) {
         titulo: l.filhote,
         sprite: spriteLinha(id, "raro"),
         raridade: "raro",
-        texto: `${NOME_EL(l.elemento)} · ${D.classes[l.classe].nome} · ${D.linhagens[l.linhagem].nome}${dicaElo(id)}`,
+        texto: `${NOME_EL(l.elemento)} · ${D.classes[l.classe].nome} · ${D.linhagens[l.linhagem].nome}${dicaElo(id)}${(() => {
+          const v = R.selos.findIndex(s => !s.mon),
+            p = previaEquipe({ id, rar: "raro", ramo: null }, v >= 0 ? v : -1);
+          return p && v < 0 ? p.replace("prev'>", "prev'>Na equipe: ") : p;
+        })()}`,
         acao: () => {
           const vazio = R.selos.find(s => !s.mon);
           if (vazio) {
@@ -2255,6 +2260,49 @@ export function parceiroElo(id: string) {
   return null;
 }
 /** texto curto para cartas de monstro: "Elo com X: nome" (o Elo abre quando um dos dois chega a Adulto) */
+// ---------------------------------------------------------------- prévia da build nas cartas
+/** reações que uma equipe consegue fazer (pares de elementos diferentes que têm reação) */
+function reacoesEquipe(eq: Selo[]) {
+  const els = [...new Set(eq.map(elementoDe))],
+    out = new Set<string>();
+  for (let i = 0; i < els.length; i++)
+    for (let j = i + 1; j < els.length; j++) {
+      const r = REAC[[els[i], els[j]].sort().join("|")];
+      if (r) out.add(r.nome);
+    }
+  return out;
+}
+function contarClasses(eq: Selo[]) {
+  const cc: Record<string, number> = {};
+  eq.forEach(s => {
+    cc[L(s).classe] = (cc[L(s).classe] || 0) + 1;
+    const ex = classeExtraDe(s);
+    if (ex) cc[ex] = (cc[ex] || 0) + 1;
+  });
+  return cc;
+}
+/** o que muda na build se `mon` entrar no Selo i (i = -1: entra num Selo novo). Ex.: "+ Eletrocutar · Mago 3: Eco · − Magma" */
+export function previaEquipe(mon: Monstro, i: number) {
+  const antes = ativos(),
+    depois = (
+      i >= 0 ? R.selos.map((s, k) => (k === i ? ({ ...s, mon } as Selo) : s)) : [...R.selos, { ...R.selos[0], mon } as Selo]
+    ).filter(s => s.mon);
+  const ra = reacoesEquipe(antes),
+    rd = reacoesEquipe(depois),
+    ca = contarClasses(antes),
+    cd = contarClasses(depois),
+    bom: string[] = [],
+    ruim: string[] = [];
+  rd.forEach(n => !ra.has(n) && bom.push("+ " + n));
+  for (const [c, n] of Object.entries(cd))
+    if (n >= 2 && n > (ca[c] || 0)) bom.push(`${D.classes[c].nome} ${Math.min(3, n)}${n >= 3 && REGRA_3[c] ? ": " + REGRA_3[c].nome : ""}`);
+  ra.forEach(n => !rd.has(n) && ruim.push("− " + n));
+  for (const [c, n] of Object.entries(ca)) if (n >= 2 && (cd[c] || 0) < n) ruim.push(`− ${D.classes[c].nome} ${Math.min(3, n)}`);
+  if (!bom.length && !ruim.length) return "";
+  return `<br><small class='prev'>${bom.map(t => `<span class='bom'>${t}</span>`).join(" · ")}${bom.length && ruim.length ? " · " : ""}${ruim
+    .map(t => `<span class='ruim'>${t}</span>`)
+    .join(" · ")}</small>`;
+}
 export function dicaElo(id: string) {
   const p = parceiroElo(id);
   return p ? `<br><b style="color:#ffd34a">Elo com ${LINHA[p.com].filhote}: ${p.elo.nome}</b>` : "";

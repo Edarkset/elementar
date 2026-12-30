@@ -32,7 +32,7 @@ import {
   VW,
   W
 } from "./01_nucleo.js";
-import { efeitosReduzidos, itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
+import { cadeiaReacao, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
 import { abrirEquipe, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
 import { desenharSolo } from "./04_ambiente.js";
 import { artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo } from "./05_arte.js";
@@ -1049,6 +1049,7 @@ export function aplicarBloom() {
   ctx.restore();
 }
 export let comboAnt = 0;
+let cadAnt = "";
 export let hudQuadro = 0;
 export function hud() {
   if (SIM.ativo) return;
@@ -1093,11 +1094,17 @@ export function hud() {
   cb2.classList.toggle("pronto", J.comb <= 0);
   $("combFill").style.height = `${J.comb > 0 ? (1 - J.comb / D.combinado_regras.recarga_seg) * 100 : 100}%`;
   $("esqFill").style.height = `${J.dashCd > 0 ? (1 - J.dashCd / D.esquiva.recarga_seg) * 100 : 100}%`;
-  const cb = $("combo");
-  if (J.combo >= 5) {
+  const cb = $("combo"),
+    cad = J.cadeiaReac ? cadeiaReacao() : 1,
+    txtCad = cad > 1 ? `Cadeia ×${cad.toFixed(1).replace(".", ",")}` : "";
+  if (J.combo >= 5 || cad > 1) {
     cb.classList.add("vis");
-    if (J.combo !== comboAnt) {
-      cb.innerHTML = `Combo ${J.combo}<small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP</small>`;
+    if (J.combo !== comboAnt || txtCad !== cadAnt) {
+      cadAnt = txtCad;
+      cb.innerHTML =
+        J.combo >= 5
+          ? `Combo ${J.combo}<small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP${txtCad ? " · " + txtCad : ""}</small>`
+          : `${txtCad}<small>reações diferentes</small>`;
       if (J.combo % 10 === 0) {
         cb.classList.remove("pop");
         void cb.offsetWidth;

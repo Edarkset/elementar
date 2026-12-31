@@ -57,8 +57,7 @@ export const MULT = D.estagios.map(e => e.mult),
 export let MAPA_SEG = 150,
   MINI_SEG = 75;
 export const MAPAS_POR_ERA = 3;
-// o Lendário vale menos em número (com 3 Lendários, dano×vida ia a ×1,49 e o fim da Jornada ficava folgado)
-export const RAR_BONUS = { comum: 1, incomum: 1.03, raro: 1.06, epico: 1.1, lendario: 1.15 },
+export const RAR_BONUS = { comum: 1, incomum: 1.04, raro: 1.08, epico: 1.14, lendario: 1.22 },
   RAR_NOME = { comum: "Comum", incomum: "Incomum", raro: "Raro", epico: "Épico", lendario: "Lendário" };
 export const eficacia = (atk, def) =>
   D.vantagem[atk] === def ? D.mult_vantagem.super_efetivo : D.vantagem[def] === atk ? D.mult_vantagem.pouco_efetivo : 1;

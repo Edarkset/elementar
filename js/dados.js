@@ -763,8 +763,8 @@ const D = {
     "ehp": 1.0
    },
    "3": {
-    "dps": 1.32,
-    "ehp": 1.05
+    "dps": 1.5,
+    "ehp": 1.15
    }
   },
   "reacao_por_par": 0.08,
@@ -833,17 +833,17 @@ const D = {
    "raro": {
     "xp": 260,
     "chance": 0.16,
-    "bonus": 1.08
+    "bonus": 1.06
    },
    "epico": {
     "xp": 380,
     "chance": 0.08,
-    "bonus": 1.14
+    "bonus": 1.1
    },
    "lendario": {
     "xp": 520,
     "chance": 0.01,
-    "bonus": 1.22
+    "bonus": 1.15
    }
   },
   "ninho_max": 3,

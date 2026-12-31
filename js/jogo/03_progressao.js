@@ -522,17 +522,13 @@ export function cartasNivel() {
         // nova era sempre Épica e quem seguia a cor morria no mapa 1-2 com metade do dano de quem subia o básico)
         raridade:
           lv === 0 && k !== "b"
-            ? s.pod.b >= 3
-              ? "epico"
-              : "incomum"
+            ? "epico"
             : prox === DIF.poderMax
               ? "lendario"
               : (prox === 3 && k !== "b") || prox === 5
                 ? "raro"
                 : k === "b"
-                  ? prox <= 3 && R.profundidade < 2
-                    ? "raro"
-                    : "comum"
+                  ? "comum"
                   : "incomum",
         titulo: `${nome} ${lv ? `${lv} → ${prox}` : "(novo)"}`,
         texto: `${pipsPoder(lv, prox)}<b style="color:${COR[elementoDe(s)]}">${nomeForma(s)}</b> · nível ${s.nivel}. ${desc}${numerosPoder(s, k, lv, prox)}${k !== "b" && prox === 3 ? " Libera um modificador." : ""}${prox === DIF.poderMax ? " · <b>Nível máximo!</b>" : prox === 5 ? " · Abre o Desperto (com o Talismã da classe)." : ""}`

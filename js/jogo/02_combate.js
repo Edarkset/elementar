@@ -511,7 +511,7 @@ export const DIF = {
   hordaChegando: 1.4,
   // classes de alvo único contra a multidão: quantos inimigos o tiro do Caçador atravessa e o raio da explosão do tiro do totem
   // do Xamã (0 = sem área). Escolhidos por simulação (docs/EQUILIBRIO_SIMULACOES.md)
-  cacadorPerfura: 1,
+  cacadorPerfura: 2, // a flecha atravessa 2 (com 1, o Caçador inicial vencia 1 em 17 contra a horda)
   totemArea: 0,
   // Místico: multiplicador do Raio Vital e quantos inimigos próximos o raio alcança depois do primeiro (com 60% do dano)
   misticoMult: 1.4,

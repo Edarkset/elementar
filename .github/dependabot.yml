@@ -1,0 +1,12 @@
+# Avisa (com PR) quando sai versão nova das dependências: o jogo web, o app de computador (Electron) e as ações da CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule: { interval: weekly } # o Electron recebe correções de segurança toda semana
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

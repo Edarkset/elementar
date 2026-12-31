@@ -136,7 +136,7 @@ const RAIZ = path.join(__dirname, "..");
     const r = ler(comMeta({ som: { mudo: true, vol: 7 }, diarias: { dia: "2026-11-12" }, moderador: "sim", escolhaManual: false }));
     assert.deepEqual(r.meta.som, { mudo: true });
     assert.equal("diarias" in r.meta, false);
-    assert.equal(r.meta.moderador, true);
+    assert.equal("moderador" in r.meta, false); // modo moderador só vale na sessão: o save nunca o liga
     assert.equal(r.meta.escolhaManual, false);
     assert.deepEqual(ler(comMeta({ diarias: exemplo.meta.diarias })).avisos, []);
   });
@@ -167,6 +167,12 @@ const RAIZ = path.join(__dirname, "..");
   descarta("cartas banidas ilegíveis", r => (r.banidos = [3]));
   descarta("banimentos ilegíveis", r => (r.banir = -1));
   descarta("Faro ilegível", r => (r.faro = "muito"));
+  descarta("ramo fora da lista do monstro", r => (r.selos[0].mon.ramo = 9));
+  descarta("relíquia que não é nome", r => (r.reliquias = [42]));
+  descarta("elo com texto gigante", r => (r.elos = ["x".repeat(500)]));
+  descarta("bolsa com texto no lugar de quantidade", r => (r.itens = { incenso: "<img>" }));
+  descarta("Segundo Fôlego ilegível", r => (r.folegoCap = "x"));
+  descarta("regras vistas ilegíveis", r => (r.regrasVistas = "abc"));
   caso("run com Faro, banidos e ovo Épico abre como foi salva", () => {
     const s = comRun(r => {
       r.faro = 4;

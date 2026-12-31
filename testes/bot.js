@@ -230,6 +230,15 @@
           am = novaAm();
           // robô com critério usa a reserva: no começo do mapa, o monstro de raridade maior entra no lugar do de menor
           // (o Selo guarda nível e poderes; trocar é ganho puro). O robô do acaso não mexe na equipe.
+          // o robô do acaso também usa a reserva, ao acaso (metade das vezes, um Selo sorteado): senão o placar
+          // media "usar a reserva" e não "escolher bem as cartas"
+          if (cfg.politica !== "sinergia" && R.reserva.length && r() < 0.5) {
+            const sel = R.selos.map((s, i) => ({ s, i })).filter(x => x.s.mon);
+            if (sel.length) {
+              trocar(sel[Math.floor(r() * sel.length)].i, Math.floor(r() * R.reserva.length));
+              trocas++;
+            }
+          }
           if (cfg.politica === "sinergia" && R.reserva.length) {
             const RB = { comum: 1, incomum: 1.04, raro: 1.08, epico: 1.14, lendario: 1.22 };
             for (let n = 0; n < 3; n++) {

@@ -1064,6 +1064,13 @@ export function desenharEscuridao(ox: number, oy: number) {
       furo(a * CEL + 4, b * CEL + 4, 14);
     }
   }
+  // os clarões (reação, crítico, Combinado) também abrem a escuridão: antes o golpe grande acontecia no escuro
+  let nf = 0;
+  for (const f of J.flashes || []) {
+    if (++nf > 16) break;
+    const k = 1 - f.t / f.max;
+    if (k > 0.05) furo(f.x, f.y, f.r * 0.6 * k);
+  }
   lg.drawImage(ESCURO, -1, -1, VW + 2, VH + 2);
 }
 // barra do chefe e anúncio do golpe

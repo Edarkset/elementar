@@ -299,7 +299,21 @@ export function avisarSaveFalhou(erro) {
   el.hidden = false;
   setTimeout(() => el && (el.hidden = true), 7000);
 }
+// gravar no meio do combate trava o quadro no desktop (arquivo + antivírus/OneDrive): o que não é urgente marca o save
+// como pendente e ele sai na próxima gravação normal (fim de mapa, telas, pausa) ou quando o jogo some da tela
+let gravarPendente = false;
+export function gravarDepois() {
+  gravarPendente = true;
+}
+export function gravarSePendente() {
+  if (gravarPendente) gravar();
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => document.hidden && gravarSePendente());
+  addEventListener("pagehide", gravarSePendente);
+}
 export function gravar() {
+  gravarPendente = false;
   try {
     if (PLAT.gravarSave(CHAVE, textoSave(META, RUN_SALVA)) === false) avisarSaveFalhou();
   } catch (e) {
@@ -839,7 +853,14 @@ export const LOJA = [
   { id: "oraculo", nome: "Visão do Oráculo", max: 1, base: 260, val: 1, txt: "+1 portal para escolher ao fim de cada mapa" },
   { id: "chance", nome: "Segunda Chance", max: 1, base: 420, val: 1, txt: "uma vez por run, a equipe se levanta com metade da vida" }
 ];
-export const nivelLoja = id => (META.loja && META.loja[id]) || 0;
+// nível sempre dentro de [0, máximo]: um save com 1e12 travava a aba num laço ao começar a run
+/** texto que pode ter vindo do save (ou de fora) vira texto puro antes de entrar num innerHTML */
+export const escHtml = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+export const nivelLoja = id => {
+  const it = LOJA.find(x => x.id === id),
+    n = Math.floor(+((META.loja && META.loja[id]) || 0)) || 0;
+  return Math.max(0, Math.min(it ? it.max : 0, n));
+};
 export function bonusLoja(id) {
   const it = LOJA.find(x => x.id === id);
   return 1 + (it ? it.val * nivelLoja(id) : 0);
@@ -1145,7 +1166,7 @@ export function calcularSinergia() {
     dano *= pb.dano;
     chips.push("Aliança Dupla");
   }
-  R.elos.forEach(e => chips.push(e));
+  R.elos.forEach(e => chips.push(escHtml(e))); // vem do save: entra como texto, nunca como HTML
   if (J && J.furiosa) chips.push("Horda furiosa");
   const af = afinidadeLenda(eq);
   dano *= af.dano;

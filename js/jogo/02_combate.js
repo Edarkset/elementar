@@ -29,6 +29,7 @@ import {
   fRecarga,
   gerarSprite,
   gravar,
+  gravarDepois,
   J,
   L,
   lg,
@@ -46,6 +47,7 @@ import {
   rnd,
   SIM,
   SIN,
+  TOQUE,
   som,
   spriteSelo,
   temRel,
@@ -116,6 +118,8 @@ export function iniciarMapa() {
     preCarregar(artesDoMapa(u));
     if (R.profundidade === 0) limparToasts(); // só na run nova: avisos do fim do mapa anterior (portal, Bússola) seguem na fila
   }
+  // níveis que ficaram na fila (espera de 12 s entre telas nos mapas 1-3) passam para o próximo mapa: nenhuma escolha se perde
+  const pendAntes = J && R.profundidade > 0 && J.niveisPend > 0 ? J.niveisPend : 0;
   defJ({
     t: 0,
     inimigos: [],
@@ -143,7 +147,7 @@ export function iniciarMapa() {
     xpProx: xpPara(R.nivel || 1),
     ult: 0,
     spawn: 0,
-    niveisPend: 0,
+    niveisPend: pendAntes,
     miniFeito: false,
     chefeFeito: false,
     chefeVivo: null,
@@ -254,7 +258,16 @@ export function iniciarMapa() {
       if (!pausado) proximaEscolha();
     });
   // Presságio a partir da 2ª partida: a primeira já ensina cartas, Aliança e reações (uma escolha a menos antes de jogar)
-  if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste && (META.recorde || 0) > 0) aposAbertura(() => telaPressagio());
+  if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste && R.pressagioRepetir) {
+    // "Jogar de novo": o mesmo Presságio, sem tela (o jogador vai direto para a ação)
+    const p = PRESSAGIOS.find(x => x.id === R.pressagioRepetir);
+    R.pressagioRepetir = undefined;
+    if (p) {
+      R.pressagio = p.id;
+      somarMods(p.mods);
+      aposAbertura(() => anunciar({ el: "luz" }, p.nome, "Presságio repetido"));
+    }
+  } else if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste && (META.recorde || 0) > 0) aposAbertura(() => telaPressagio());
 }
 // ================================================================ modificadores da run: Presságio (escolhido no começo) e Cartas Proibidas
 // Cada um soma em R.mods; MOD(k) é lido pelos multiplicadores de dano, vida, crítico, XP, velocidade, área, recarga,
@@ -761,6 +774,21 @@ export function tremor(v) {
   if (efeitosReduzidos()) v *= 0.25;
   J.shake = Math.max(J.shake, v);
 } // tremor suave: só os grandes momentos (Despertar, combinado, chefe) sacodem forte
+// vibração curta no celular (Android; no iPhone e no computador não faz nada). Só nos momentos de sequência e prêmio,
+// nunca em cada acerto. Respeita a opção do menu, os efeitos reduzidos e a simulação
+let tVib = -1e9;
+export function vibrar(p) {
+  if (SIM.ativo || !TOQUE || META.vibrar === false || efeitosReduzidos()) return;
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+  const agora = performance.now();
+  if (agora - tVib < 90) return;
+  tVib = agora;
+  try {
+    navigator.vibrate(p);
+  } catch {
+    /* sem vibração */
+  }
+}
 export function parar(t) {
   J.hitstop = Math.max(J.hitstop, t);
 }
@@ -914,7 +942,7 @@ export function ferir(e, dano, el, o = {}) {
   }
   if (e.hp <= 0 || e.oculto) return;
   const ef = eficacia(el, e.el),
-    crit = o.crit || Math.random() < 0.08 + tal.critico() + (ativos().some(s => s.berserk > 0) ? 0.2 : 0);
+    crit = o.crit || Math.random() < 0.08 + tal.critico() + (R.selos.some(s => s.mon && s.berserk > 0) ? 0.2 : 0); // sem lista nova a cada golpe
   let d =
     dano * ef * (crit ? 1.8 : 1) * (e.vulner > 0 ? 1.2 : 1) * (e.bebado > 0 ? 1.5 : 1) * fadigaChefe(e) * multDanoLenda(e) * relDano(e);
   if (SIN.furia) d *= 1 + Math.min(0.4, 0.7 * (1 - Math.max(0, J.vida) / Math.max(1, J.vidaMax))); // Guerreiro 3: Fúria
@@ -924,6 +952,8 @@ export function ferir(e, dano, el, o = {}) {
     if (!SIM.ativo && J.t - (J.tExec || -9) > 0.6) {
       J.tExec = J.t;
       texto(e.x, e.y - 12, "Execução!", "#ff6a8a", 12);
+      efCortes(e.x, e.y - 4, 12, el, 1); // o corte final, não só o texto
+      tremor(1.2);
     }
   }
   for (const z of J.zonas) if (z.tipo === "circulo" && dist2(z, e) < z.r * z.r) d *= z.amp;
@@ -1041,7 +1071,7 @@ export function reagirEfeito(e, a, b, dano, r) {
       const msg = `<b>Nova reação: ${r.nome}</b><br><small>Códice ${META.codice.length}/${total} · ${NOME_EL(a)} + ${NOME_EL(b)}</small>`;
       toast(msg, true); // os avisos fazem fila (o Códice entra na frente): o da primeira reação não apaga a dica
       som("codice");
-      gravar();
+      gravarDepois();
     }
   }
   const pf = R.st.porFonte,
@@ -1058,7 +1088,7 @@ export function reagirEfeito(e, a, b, dano, r) {
     if (vivo) {
       vivo.soma = (vivo.soma || 0) + feito;
       vivo.t = `${r.nome} ${fmt(vivo.soma)}`;
-      vivo.vida = 1.1;
+      vivo.vida = 1.0; // pulso de ×1,2 a cada soma (1,1 ampliava ×1,6 e o número tremia)
       vivo.tam = Math.min(19, 13 + Math.log10(1 + vivo.soma / 100) * 2);
     } else {
       texto(e.x, e.y - 16, `${r.nome} ${fmt(feito)}`, cor, 13);
@@ -1208,11 +1238,17 @@ export function morrer(e) {
     J.janelaAbates.push(J.t);
     const n = J.janelaAbates.length;
     if (n === 8 || n === 15 || n === 25 || n === 40) {
-      const nome = n >= 40 ? "Aniquilação" : n >= 25 ? "Carnificina" : n >= 15 ? "Massacre" : "Sequência";
-      texto(J.jogador.x, J.jogador.y - 34, `${nome} x${n}!`, n >= 25 ? "#ff6a8a" : n >= 15 ? "#ffb040" : "#ffe680", n >= 25 ? 20 : 16);
+      // a sequência cresce a cada degrau: texto, tremor, anel e faíscas de luz sobem juntos (a sensação de "está pegando fogo")
+      const nome = n >= 40 ? "Aniquilação" : n >= 25 ? "Carnificina" : n >= 15 ? "Massacre" : "Sequência",
+        nv = n >= 40 ? 4 : n >= 25 ? 3 : n >= 15 ? 2 : 1;
+      texto(J.jogador.x, J.jogador.y - 34, `${nome} x${n}!`, n >= 25 ? "#ff6a8a" : n >= 15 ? "#ffb040" : "#ffe680", 15 + nv * 2);
       som(n >= 25 ? "jackpot" : "combo");
       soltarMoedas(e.x, e.y, Math.floor(n / 8));
-      luzFlash(J.jogador.x, J.jogador.y, "#ffd34a", 60, 0.4);
+      luzFlash(J.jogador.x, J.jogador.y, "#ffd34a", 50 + nv * 10, 0.4);
+      tremor(1.5 + nv);
+      anel(J.jogador.x, J.jogador.y, 26 + nv * 12, nv >= 3 ? "#ff6a8a" : "#ffd34a", 0.35 + nv * 0.08);
+      if (nv >= 2) particulasEl(J.jogador.x, J.jogador.y - 6, "luz", 3 + nv * 3, 60 + nv * 20);
+      vibrar([15, [15, 40, 15], [20, 40, 20, 40, 30], [30, 40, 30, 40, 80]][nv - 1]);
     }
   }
   R.abates++;
@@ -1234,6 +1270,8 @@ export function morrer(e) {
     tremor(e.chefe ? 10 : 4);
     parar(e.chefe ? 0.2 : 0.05);
     rajada(e.x, e.y, e.chefe ? 80 : 35, e.chefe ? 2 : 1);
+    if (!SIM.ativo && !e.chefe) anel(e.x, e.y, 18, COR[e.el], 0.3);
+    if (!e.chefe) vibrar(20);
   }
   const val = (e.chefe ? 40 : e.mini ? 15 : e.elite ? 8 : 1.6 * (1 + (e.tipo === 2 ? 1 : 0))) * (1 + 0.12 * R.profundidade) * (e.xpF || 1); // inimigo comum vale mais: a horda é menor   // xpF: inimigos extras do diretor valem menos
   const nG = Math.min(6, Math.ceil(val / 3));
@@ -1266,6 +1304,7 @@ export function morrer(e) {
       soltarMoedas(J.jogador.x, J.jogador.y - 6, 2 + Math.floor(m / 25));
       luzFlash(J.jogador.x, J.jogador.y, "#ffd34a", 70, 0.5);
       texto(J.jogador.x, J.jogador.y - 22, `Frenesi ${m}!`, "#ffd34a", 16);
+      vibrar([20, 30, 20]);
       anel(J.jogador.x, J.jogador.y, 60, "#ffd34a", 0.6);
       emArea(J.jogador.x, J.jogador.y, 60, o => {
         const dx = o.x - J.jogador.x,

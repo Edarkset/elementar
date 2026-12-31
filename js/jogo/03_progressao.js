@@ -5,6 +5,7 @@ import {
   $,
   agendar,
   ANCESTRAIS,
+  MAPA_SEG,
   ativos,
   atrib,
   AUTOR,
@@ -101,6 +102,7 @@ import {
   tremor,
   JORNADA,
   rotuloMapa,
+  vibrar,
   xpPara
 } from "./02_combate.js";
 import { mudarSolo } from "./04_ambiente.js";
@@ -120,7 +122,7 @@ import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } fr
 import { arteCriatura } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, toast } from "./10_desenho.js";
-import { escolherInicial, menu, telaPacto } from "./11_menu.js";
+import { escolherInicial, menu, MODERADOR_DISPONIVEL, telaPacto } from "./11_menu.js";
 // ================================================================ progressão: níveis, poderes, evolução
 export function aplicarNivel(s, qtd) {
   for (let i = 0; i < qtd; i++) {
@@ -416,6 +418,7 @@ export function proximaEscolha() {
     J.niveisPend--;
     return abrirNivel();
   }
+  if (J) J.tFimNivel = J.t;
   fechar();
   defPausado(false);
   calcularSinergia();
@@ -515,15 +518,21 @@ export function cartasNivel() {
         k,
         // raridade = valor da carta (o jogador e o robô seguem a cor): abrir habilidade nova vale mais que +1 nível;
         // marcos (modificador no 3, Desperto no 5, máximo) são raros/épicos; subir o ataque básico é a opção de base
+        // raridade honesta no começo: com o ataque básico ainda baixo, subi-lo é o que mais rende (antes a habilidade
+        // nova era sempre Épica e quem seguia a cor morria no mapa 1-2 com metade do dano de quem subia o básico)
         raridade:
           lv === 0 && k !== "b"
-            ? "epico"
+            ? s.pod.b >= 3
+              ? "epico"
+              : "incomum"
             : prox === DIF.poderMax
               ? "lendario"
               : (prox === 3 && k !== "b") || prox === 5
                 ? "raro"
                 : k === "b"
-                  ? "comum"
+                  ? prox <= 3 && R.profundidade < 2
+                    ? "raro"
+                    : "comum"
                   : "incomum",
         titulo: `${nome} ${lv ? `${lv} → ${prox}` : "(novo)"}`,
         texto: `${pipsPoder(lv, prox)}<b style="color:${COR[elementoDe(s)]}">${nomeForma(s)}</b> · nível ${s.nivel}. ${desc}${numerosPoder(s, k, lv, prox)}${k !== "b" && prox === 3 ? " Libera um modificador." : ""}${prox === DIF.poderMax ? " · <b>Nível máximo!</b>" : prox === 5 ? " · Abre o Desperto (com o Talismã da classe)." : ""}`
@@ -1048,7 +1057,7 @@ export function abrirBolsa() {
   if (!J || J.fim || pausado) return;
   const ks = Object.keys(D.itens);
   const cartas = ks.map(k => ({
-    titulo: `${D.itens[k].nome} ×${R.itens[k]}`,
+    titulo: `${D.itens[k].nome} ×${Math.floor(+R.itens[k]) || 0}`,
     texto: D.itens[k].efeito,
     desab: R.itens[k] <= 0,
     raridade: k === "chamado" ? "lendario" : k === "incenso" ? "raro" : "incomum",
@@ -1961,14 +1970,19 @@ export function abrirBau(b) {
   }, 900);
   casas.forEach((c, i) => {
     let atraso = 60;
-    const fim = 1500 + i * 480 + (premios.length === 5 && i === 4 ? 600 : 0),
+    // gacha: casa com prêmio épico/lendário gira mais e pulsa na cor da raridade antes de parar (o suspense é o prêmio)
+    const rarI = premios[i].rar,
+      raro = rarI === "lendario" ? 2 : rarI === "epico" ? 1 : 0,
+      fim = 1500 + i * 480 + (premios.length === 5 && i === 4 ? 600 : 0) + raro * 450,
       t0 = performance.now();
     const girar = () => {
       if (!tela.isConnected) return;
       const passou = performance.now() - t0;
       if (passou >= fim) {
         mostrar(c, premios[i]);
+        c.classList.remove("suspense");
         c.classList.add("parou", "r-" + premios[i].rar);
+        vibrar(raro === 2 ? [40, 40, 120] : raro ? [30, 30, 60] : 10);
         som(premios[i].rar === "lendario" ? "jackpot" : "ding");
         tela.classList.remove("treme");
         void tela.offsetWidth;
@@ -1979,6 +1993,7 @@ export function abrirBau(b) {
             const tt = tela.querySelector(".bau-titulo");
             if (!tt) return;
             if (premios.length === 5) {
+              vibrar([50, 40, 50, 40, 200]);
               tt.textContent = "JACKPOT!";
               tt.classList.add("jackpot");
               chuvaMoedas(tela, 60);
@@ -1992,7 +2007,11 @@ export function abrirBau(b) {
         som("tic");
         c.classList.toggle("pisca");
       }
-      atraso = Math.min(240, atraso * (passou > fim - 700 ? 1.18 : 1.04));
+      if (raro && passou > fim - 900 && !c.classList.contains("suspense")) {
+        c.classList.add("suspense");
+        c.style.setProperty("--rar", raro === 2 ? "#ffcc4a" : "#b77cff");
+      }
+      atraso = Math.min(260, atraso * (passou > fim - (700 + raro * 300) ? 1.18 : 1.04));
       setTimeout(girar, atraso);
     };
     setTimeout(girar, 60);
@@ -2052,6 +2071,7 @@ export function vencerChefe(e) {
   J.lento = 1.2;
   tremor(14);
   parar(0.25);
+  vibrar([80, 50, 200]);
   R.chefesVencidos++;
   R.profundidade++;
   R.vidaFrac = Math.max(0.05, J.vida / J.vidaMax);
@@ -2461,6 +2481,7 @@ export function derrota() {
     pacto = R.pacto.slice(),
     inicial = R.inicial,
     lenda = R.lenda,
+    pressagio = R.pressagio, // "Jogar de novo" repete o Presságio (antes abria a escolha de novo, justo no "só mais uma")
     teste = R.teste; // run de teste do moderador: "Jogar de novo" não reaproveita o que o jogador não liberou
   defRunSalva(null);
   gravar();
@@ -2468,6 +2489,22 @@ export function derrota() {
   const recorde = R.profundidade > (R.recordeAntes ?? 0) && R.profundidade > 0;
   const prox = LOJA.filter(it => nivelLoja(it.id) < it.max).sort((a, b) => precoLoja(a) - precoLoja(b))[0],
     podem = lojaAcessivel();
+  // "quase lá": quanto faltou (o que faz voltar) e a missão do dia mais perto de fechar
+  const ch = J.chefeVivo,
+    quase = R.vitoria
+      ? ""
+      : ch && ch.hp > 0
+        ? ` · o chefe estava com <b>${Math.max(1, Math.ceil((ch.hp / ch.max) * 100))}%</b> de vida`
+        : J.t < MAPA_SEG
+          ? ` · faltavam <b>${Math.ceil(MAPA_SEG - J.t)} s</b> para o chefe`
+          : "";
+  const mis = R.teste
+    ? undefined
+    : diarias()
+        .lista.filter(x => !x.feito)
+        .sort((a, b) => b.prog / b.alvo - a.prog / a.alvo)[0];
+  const txtMis = mis ? ` Missão: ${TIPOS_DIARIA[mis.t].txt(mis.alvo)} (${Math.min(mis.prog, mis.alvo)}/${mis.alvo}).` : "";
+  const txtRec = META.recorde >= JORNADA ? "Jornada completa" : `Mapa ${META.recorde + 1}/${JORNADA}`;
   const dica = podem.length
     ? `Dá para comprar <b>${podem.length}</b> melhoria${podem.length > 1 ? "s" : ""} no Santuário agora.`
     : prox
@@ -2475,13 +2512,13 @@ export function derrota() {
       : "";
   mostrarCartas(
     R.vitoria ? "Vitória!" : R.abismo ? "O Abismo venceu" : recorde ? "Novo recorde!" : "A equipe caiu",
-    `${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>`}${recorde ? " (seu melhor)" : ` · recorde ${META.recorde}`} · Abates: ${R.abates} · Maior combo: ${J.comboMax}<br>Essência ganha: <b>+${ess}</b> (total ${META.essencia}). ${dica}${resumoRun()}`,
+    `${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`} · Abates: ${R.abates} · Maior combo: ${J.comboMax}<br>Essência ganha: <b>+${ess}</b> (total ${META.essencia}). ${dica}${txtMis}${resumoRun()}`,
     [
       // "só mais uma" em 1 toque: a mesma Aliança, direto na escolha do monstro inicial
       {
         titulo: "Jogar de novo",
         raridade: podem.length ? "raro" : "epico",
-        texto: "Mesma Aliança, mesmo monstro inicial e mesma Lenda: direto para o mapa.",
+        texto: `Mesma Aliança, monstro inicial e Lenda${pressagio ? " e o mesmo Presságio" : ""}: direto para o mapa.`,
         acao: () => {
           if (teste || !inicial || !LINHA[inicial] || !META.liberados.includes(inicial)) return escolherInicial(pacto);
           fechar();
@@ -2491,6 +2528,7 @@ export function derrota() {
             R.lenda = lenda;
             R.lendaNv = 1;
           }
+          if (pressagio) R.pressagioRepetir = pressagio;
           salvarRun();
           iniciarMapa();
         }
@@ -2507,7 +2545,7 @@ export function derrota() {
         : []),
       { titulo: "Nova Aliança", texto: "Escolher outros elementos.", acao: () => telaPacto() },
       { titulo: "Menu", texto: "Voltar ao menu principal.", acao: () => menu() },
-      ...(META.moderador
+      ...(MODERADOR_DISPONIVEL && META.moderador // na versão empacotada (Steam) nunca aparece, nem com save importado da web
         ? [
             {
               titulo: "Copiar relatório",
@@ -2733,10 +2771,26 @@ export function usarCombinado() {
       if (e.hp > 0 && Math.abs(e.x - P.x) < VW / 2 + 10 && Math.abs(e.y - P.y) < VH / 2 + 10) f(e);
     });
   texto(P.x, P.y - 28, c.nome, "#e0b0ff", 26);
-  if (nCad) texto(P.x, P.y - 48, `Detonação ×${det.toFixed(1).replace(".", ",")}`, "#ffd08a", 18);
-  J.flash = { vida: 0.45, cor: COR[els[0]] };
+  if (nCad)
+    texto(
+      P.x,
+      P.y - 48,
+      `Detonação ×${det.toFixed(1).replace(".", ",")}`,
+      ["#ffd08a", "#ffd08a", "#ffb040", "#ff8a5a"][nCad],
+      18 + nCad * 3
+    );
+  J.flash = { vida: 0.45 + 0.08 * nCad, cor: nCad >= 3 ? "#ffffff" : COR[els[0]] };
   tremor(14);
   parar(0.18);
+  // a Detonação cresce com as reações consumidas: pausa maior, um anel por reação em sequência e clarão dourado.
+  // Só fora da simulação (a pausa muda a linha do tempo do robô)
+  if (!SIM.ativo && nCad) {
+    parar(0.18 + 0.05 * nCad);
+    for (let i = 0; i < nCad; i++) agendar(0.08 * (i + 1), () => J && anel(P.x, P.y, 70 + 35 * i, i === 2 ? "#ffffff" : "#ffd08a", 0.5));
+    luzFlash(P.x, P.y, "#ffd08a", 120 + 40 * nCad, 0.6);
+    if (nCad >= 3) som("jackpot");
+  }
+  vibrar([[40], [40, 30, 50], [40, 30, 50, 30, 70], [50, 30, 60, 30, 80, 30, 120]][nCad]);
   vfxCombinado(c, P);
   eq.forEach(s => {
     anel(s.x, s.y, 40, COR[elementoDe(s)], 0.8);

@@ -19,6 +19,7 @@ export const VERSAO_SAVE = 1;
 export function catalogoDe(d) {
   return {
     linhas: new Set([...d.linhas, ...(d.ancestrais || [])].map(l => l.id)),
+    ramos: new Map([...d.linhas, ...(d.ancestrais || [])].map(l => [l.id, (l.ramos || []).length])),
     universos: new Set(d.universos.map(u => u.id)),
     lendas: new Set(d.lendas.map(l => l.universo)),
     deuses: new Set(d.panteao.map(g => g.id)),
@@ -74,7 +75,8 @@ export function lerTextoSave(texto, cat) {
 }
 /** texto a gravar: sempre com a versão do formato */
 export function textoSave(meta, run) {
-  return JSON.stringify({ v: VERSAO_SAVE, meta, run });
+  const { moderador, ...m } = meta; // o modo moderador é da sessão: não vai para o save (nem para o Steam Cloud)
+  return JSON.stringify({ v: VERSAO_SAVE, meta: m, run });
 }
 // ---------------------------------------------------------------- progresso permanente
 function sanearMeta(m, cat, avisos) {
@@ -144,11 +146,17 @@ function sanearMeta(m, cat, avisos) {
     }
   }
   // missões do dia: sem a lista, o jogo sorteia as do dia de novo
-  if ("diarias" in out && !(ehObj(out.diarias) && Array.isArray(out.diarias.lista))) tirar("diarias", "formato errado (sorteadas de novo)");
+  if (
+    "diarias" in out &&
+    !(ehObj(out.diarias) && Array.isArray(out.diarias.lista) && (out.diarias.seq == null || ehNumNaoNeg(out.diarias.seq)))
+  )
+    tirar("diarias", "formato errado (sorteadas de novo)");
   // Códice das reações: só nomes (texto); qualquer outra coisa sai da lista
   if ("codice" in out && !(Array.isArray(out.codice) && out.codice.every(x => typeof x === "string")))
     tirar("codice", "não era uma lista de nomes");
-  for (const k of ["moderador", "modUsado", "escolhaManual", "escolhaRapida", "dicaReacao", "efReduzidos"])
+  // o modo moderador vale só na sessão (?moderador ou 5 toques): um save com ele ligado não libera nada
+  if ("moderador" in out) delete out.moderador;
+  for (const k of ["modUsado", "escolhaManual", "escolhaRapida", "dicaReacao", "efReduzidos", "vibrar"])
     if (k in out && typeof out[k] !== "boolean") {
       out[k] = !!out[k];
       avisos.push(`${k}: não era sim/não`);
@@ -175,8 +183,10 @@ function problemaRun(r, cat) {
   for (const k of ["profundidade", "eraIdx", "mapaNaEra"]) if (!ehNumNaoNeg(r[k])) return `${k} não é um número válido`;
   if (!Array.isArray(r.selos) || !r.selos.length) return "equipe vazia";
   // raridade fora da lista deixava o dano em NaN (o chefe sumia sem morrer e a run travava)
+  // ramo fora da lista do monstro dava erro em todo quadro (a partida congelava)
+  const ramoOk = m => m.ramo == null || (Number.isInteger(m.ramo) && m.ramo >= 0 && m.ramo < (cat.ramos.get(m.id) ?? 0));
   const monstroOk = m =>
-    ehObj(m) && typeof m.id === "string" && cat.linhas.has(m.id) && typeof m.rar === "string" && RARIDADES_MONSTRO.has(m.rar);
+    ehObj(m) && typeof m.id === "string" && cat.linhas.has(m.id) && typeof m.rar === "string" && RARIDADES_MONSTRO.has(m.rar) && ramoOk(m);
   for (const s of r.selos) {
     if (!ehObj(s) || !ehNumNaoNeg(s.nivel) || !ehObj(s.pod)) return "selo da equipe ilegível";
     if (s.mon !== null && s.mon !== undefined && !monstroOk(s.mon)) return "monstro da equipe desconhecido";
@@ -185,7 +195,12 @@ function problemaRun(r, cat) {
   if (Array.isArray(r.reserva) && !r.reserva.every(monstroOk)) return "monstro da reserva desconhecido";
   if (Array.isArray(r.ninho) && !r.ninho.every(o => ehObj(o) && typeof o.id === "string" && cat.linhas.has(o.id)))
     return "ovo do ninho desconhecido";
-  if ("itens" in r && !ehObj(r.itens)) return "bolsa ilegível";
+  // relíquias e elos são nomes; a bolsa conta quantidades (número no lugar de nome quebrava o cálculo da equipe,
+  // e texto entrava no HTML da tela)
+  const soTexto = l => Array.isArray(l) && l.every(x => typeof x === "string" && x.length < 80);
+  if ("reliquias" in r && !soTexto(r.reliquias)) return "relíquias ilegíveis";
+  if ("elos" in r && !soTexto(r.elos)) return "elos ilegíveis";
+  if ("itens" in r && !(ehObj(r.itens) && Object.values(r.itens).every(ehNumNaoNeg))) return "bolsa ilegível";
   if ("banidos" in r && !(Array.isArray(r.banidos) && r.banidos.every(x => typeof x === "string"))) return "cartas banidas ilegíveis";
   if ("banir" in r && !ehNumNaoNeg(r.banir)) return "banimentos ilegíveis";
   if ("faro" in r && !ehNumNaoNeg(r.faro)) return "Faro ilegível";

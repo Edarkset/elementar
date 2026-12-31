@@ -23,6 +23,7 @@ import {
   rnd,
   S,
   semente,
+  SIN,
   SIM,
   spriteLinha,
   spriteOvo,
@@ -32,7 +33,7 @@ import {
   VW,
   W
 } from "./01_nucleo.js";
-import { cadeiaReacao, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
+import { cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
 import { abrirEquipe, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
 import { desenharSolo } from "./04_ambiente.js";
 import { artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo } from "./05_arte.js";
@@ -143,7 +144,7 @@ export let MULTIDAO = false;
 export function desenhar(dt: number) {
   MULTIDAO = J.inimigos.length > 110;
   const P = J.jogador;
-  J.shake *= 0.86;
+  J.shake *= Math.pow(0.86, Math.min(4, (dt || 1 / 60) * 60)); // por tempo, não por quadro: igual em 60 e 120 Hz
   const tq = performance.now() / 1000,
     sx = J.shake * (Math.sin(tq * 53) * 0.35 + Math.sin(tq * 29 + 1.3) * 0.25),
     sy = J.shake * (Math.sin(tq * 47 + 0.7) * 0.35 + Math.sin(tq * 23 + 2.1) * 0.25);
@@ -1092,12 +1093,18 @@ export function hud() {
   $("combNome").textContent = J.comb > 0 ? Math.ceil(J.comb) + " s" : tc.nome;
   cb2.title = tc.nome;
   cb2.classList.toggle("pronto", J.comb <= 0);
+  cb2!.classList.toggle("carregado", J.comb <= 0 && !!J.cadeiaReac && reacoesNaCadeia() >= 2); // Detonação vale a pena agora
   $("combFill").style.height = `${J.comb > 0 ? (1 - J.comb / D.combinado_regras.recarga_seg) * 100 : 100}%`;
   $("esqFill").style.height = `${J.dashCd > 0 ? (1 - J.dashCd / D.esquiva.recarga_seg) * 100 : 100}%`;
   const cb = $("combo"),
     cad = J.cadeiaReac ? cadeiaReacao() : 1,
-    txtCad = cad > 1 ? `<span class="cadeia">Reações ×${cad.toFixed(2).replace(/0$/, "").replace(".", ",")}</span>` : "";
-  if (J.combo >= 5 || cad > 1) {
+    vidaF = J.vida / Math.max(1, J.vidaMax),
+    furia = SIN.furia && vidaF < 0.6 ? ` · Fúria +${Math.round(Math.min(40, 70 * (1 - vidaF)))}%` : "",
+    txtCad =
+      cad > 1 || furia
+        ? `<span class="cadeia">${cad > 1 ? `Reações ×${cad.toFixed(2).replace(/0$/, "").replace(".", ",")}` : ""}${cad > 1 ? furia : furia.slice(3)}</span>`
+        : "";
+  if (J.combo >= 5 || txtCad) {
     cb.classList.add("vis");
     if (J.combo !== comboAnt || txtCad !== cadAnt) {
       cadAnt = txtCad;
@@ -1105,7 +1112,8 @@ export function hud() {
         (J.combo >= 5
           ? `Combo ${J.combo}<small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP</small>`
           : "") + txtCad;
-      if (J.combo !== comboAnt && J.combo >= 10 && J.combo % 10 === 0) {
+      cb!.dataset.n = J.combo >= 100 ? "3" : J.combo >= 50 ? "2" : J.combo >= 25 ? "1" : "0"; // o combo cresce em cor e tamanho
+      if (J.combo !== comboAnt && J.combo >= 10 && J.combo % (J.combo >= 50 ? 5 : 10) === 0) {
         cb.classList.remove("pop");
         void cb.offsetWidth;
         cb.classList.add("pop");

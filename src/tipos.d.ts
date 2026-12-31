@@ -28,6 +28,8 @@ interface PlataformaJogo {
 interface Window {
   Plataforma?: PlataformaJogo;
   /** exposto pelo preload do Electron (versão de computador/Steam) */
+  /** app de celular (Capacitor), quando existir */
+  Capacitor?: { isNativePlatform?: () => boolean };
   ElementarNativo?: {
     nome?: string;
     empacotado?: boolean;
@@ -295,6 +297,8 @@ interface Run {
   banir?: number;
   mods?: Record<string, number>;
   pressagio?: string;
+  /** "Jogar de novo": o Presságio da run anterior, aplicado sem tela no começo do mapa 1 */
+  pressagioRepetir?: string;
   maldicoes?: string[];
   talismas?: Record<string, number>;
   unioes?: string[];
@@ -331,6 +335,8 @@ interface Meta {
   codice?: string[];
   /** tremor e clarões reduzidos (sem valor: segue prefers-reduced-motion) */
   efReduzidos?: boolean;
+  /** vibração do celular nos momentos de sequência e prêmio (false = desligada) */
+  vibrar?: boolean;
   /** quantas Jornadas foram vencidas */
   jornadas?: number;
   diarias?: AindaSemTipo;
@@ -345,6 +351,8 @@ interface Catalogo {
   deuses: ReadonlySet<string>;
   talismas: ReadonlySet<string>;
   elementos: ReadonlySet<string>;
+  /** quantos ramos (caminhos de Adulto) cada monstro tem: o ramo salvo precisa caber */
+  ramos: ReadonlyMap<string, number>;
 }
 interface SaveLido {
   /** campos conferidos do progresso permanente (os que faltarem usam o padrão do jogo) */
@@ -547,6 +555,8 @@ interface Vfx {
   max: number;
   t?: number;
   camada?: "chao" | "frente" | "luz";
+  /** efeito grande (Combinado, Especial): fica na fila cheia, sai primeiro um comum */
+  prio?: boolean;
   desenhar(ox: number, oy: number, q: number): void;
 }
 /** peça grande do cenário, uma por zona do mapa (abismo, lago, praça, construção) */
@@ -851,6 +861,8 @@ interface Mapa {
   camY?: number;
   /** Cadeia de reações: última vez que cada reação aconteceu (reações diferentes em 4 s multiplicam o dano das reações) */
   cadeiaReac?: Record<string, number>;
+  /** quando a última tela de escolha fechou (mapas 1-3: 12 s de ação antes da próxima tela de nível) */
+  tFimNivel?: number;
   /** robô: quando o Combinado ficou pronto */
   tCombPronto?: number | null;
   /** último texto "Execução!" (no máximo 1 a cada 0,6 s) */

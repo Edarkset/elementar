@@ -166,6 +166,27 @@ const conferir = (ok, msg) => {
   await p.evaluate(() => [...document.querySelectorAll("#cartas .carta")].find(b => /Jogar de novo/.test(b.textContent)).click());
   await p.waitForFunction(() => R && R.profundidade === 0 && !R.abismo && J && !J.fim, null, { timeout: 15000 });
   conferir((await p.evaluate(() => R.inicial)) === ini && ini, "Jogar de novo vai direto ao mapa com o mesmo monstro inicial");
+  // regras de 3: a Execução (Assassino) acaba com o inimigo comum abaixo de 15%, nunca com elite nem chefe
+  const exec = await p.evaluate(() => {
+    const antes = SIN.execucao;
+    SIN.execucao = true;
+    const teste = elite => {
+      spawnInimigo();
+      const e = J.inimigos[J.inimigos.length - 1];
+      e.elite = elite;
+      e.max = 100;
+      e.hp = 15;
+      ferir(e, 1, "sombra");
+      const vivo = e.hp > 0;
+      e.hp = 0;
+      return vivo;
+    };
+    const r = { comum: teste(false), elite: teste(true) };
+    SIN.execucao = antes;
+    vibrar(20); // sem celular: não faz nada e não quebra
+    return r;
+  });
+  conferir(!exec.comum && exec.elite, "Execução mata o comum abaixo de 15% e poupa a elite");
   // Encerrar a Jornada: tela de Vitória com o prêmio de +50%
   await p.waitForTimeout(400);
   await p.keyboard.press("Space");

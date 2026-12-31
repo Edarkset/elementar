@@ -1126,7 +1126,7 @@ function passoVidaZerada(dt, P) {
       J.invuln = Math.max(J.invuln, 1.5);
       anel(P.x, P.y, 60, "#9fe8c8", 0.8);
       tremor(6);
-      toast("Segundo Fôlego: os Místicos levantam a equipe!");
+      toast("Segundo Fôlego: os Místicos levantam a equipe!", true);
     } else if (J.reviver > 0) {
       J.reviver--;
       R.ankhUsos = (R.ankhUsos || 0) + 1;
@@ -1197,7 +1197,9 @@ export function ganharXp(v) {
     particulas(P.x, P.y, "#ffd34a", 16, 100);
     tremor(3);
   }
-  if (J.niveisPend > 0 && !pausado && !J.nivelAgendado) {
+  // mapas 1-3: no mínimo 12 s de ação entre uma tela de nível e a próxima (os níveis acumulados abrem em sequência
+  // depois, então o número de escolhas não muda). Antes o novato via uma tela a cada ~14 s: mais menu que ação
+  if (J.niveisPend > 0 && !pausado && !J.nivelAgendado && (R.profundidade > 2 || J.chefeVivo || J.t - (J.tFimNivel ?? -99) >= 12)) {
     J.nivelAgendado = true;
     agendar(0.15, () => {
       J.nivelAgendado = false;

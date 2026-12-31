@@ -140,10 +140,11 @@ export function limparTopoSolto(c) {
     relatar("cenário: bordas da célula não puderam ser lidas", e);
   }
 }
-export function celulaArte(img, cols, rows, col, row, w, h, base) {
+// limpar: tira pedaços soltos no topo (regra de pose de personagem). Folhas de efeito passam false: lá a ponta é o raio/faísca
+export function celulaArte(img, cols, rows, col, row, w, h, base, limpar = true) {
   if (!img) return null;
   if (!img._id) img._id = ++ID_IMG;
-  const k = img._id + "|" + cols + "|" + rows + "|" + col + "|" + row + "|" + w + "|" + h;
+  const k = img._id + "|" + cols + "|" + rows + "|" + col + "|" + row + "|" + w + "|" + h + (limpar ? "" : "|s");
   if (cacheCel.has(k)) return cacheCel.get(k);
   if (cacheCel.size > 3000) cacheCel.clear();
   const cw = img.width / cols,
@@ -166,8 +167,8 @@ export function celulaArte(img, cols, rows, col, row, w, h, base) {
     syR = fx ? Math.max(0, Math.min(img.height - ch, fx[row][1] + Math.round(ch * 0.04) - ch)) : row * ch; // linha deslocada: alinha pelo pé da faixa
   g.drawImage(img, Math.round(col * cw), Math.round(syR), Math.round(cw), Math.round(ch), dx, dy, dw, dh);
   c.base = b;
-  limparTopoSolto(c);
-  c._limpar = true;
+  if (limpar) limparTopoSolto(c);
+  c._limpar = limpar;
   c._src = {
     img,
     sx: Math.round(col * cw),

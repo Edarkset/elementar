@@ -16,6 +16,7 @@ import {
   embaralhar,
   estBase,
   gravar,
+  gravarSePendente,
   guardarOriginal,
   hexRgb,
   J,
@@ -23,6 +24,7 @@ import {
   lerSave,
   liberadosIniciais,
   LINHA,
+  REAC,
   linhagemDe,
   lojaAcessivel,
   MAPA_SEG,
@@ -44,7 +46,8 @@ import {
   telaSantuario,
   tom
 } from "./01_nucleo.js";
-import { efeitosReduzidos, iniciarMapa, rotuloMapa } from "./02_combate.js";
+import { efeitosReduzidos, iniciarMapa, JORNADA, rotuloMapa } from "./02_combate.js";
+import { TOQUE } from "./01_nucleo.js";
 import {
   carregarRun,
   checarEvolucao,
@@ -70,6 +73,7 @@ import { desenharEquipe, toast } from "./10_desenho.js";
 export function pausar() {
   if (!J) return;
   defPausado(true);
+  gravarSePendente(); // pausa é hora boa para gravar o que ficou pendente no combate
   mostrarCartas("Pausado", `${rotuloMapa()} · Aliança: ${R.pacto.map(NOME_EL).join(", ")}`, [
     {
       titulo: "Continuar",
@@ -127,6 +131,20 @@ export function pausar() {
         pausar();
       }
     },
+    ...(TOQUE && typeof navigator.vibrate === "function"
+      ? [
+          {
+            titulo: `Vibração: ${META.vibrar === false ? "desligada" : "ligada"}`,
+            texto: "Vibra nas sequências, Detonações e prêmios (nunca a cada golpe).",
+            manter: true,
+            acao: () => {
+              META.vibrar = META.vibrar === false;
+              gravar();
+              pausar();
+            }
+          }
+        ]
+      : []),
     ...(MODERADOR_DISPONIVEL && META.moderador
       ? [{ titulo: "Ferramentas de teste", texto: "Níveis, evolução, chefe, invencível...", manter: true, acao: () => telaFerramentas() }]
       : []),
@@ -151,14 +169,15 @@ export function menu() {
   $("hudBase").style.display = "none";
   $("combo").classList.remove("vis");
   $("metaEss").textContent = `Essência: ${META.essencia}`;
-  $("metaProf").textContent = `Recorde: ${META.recorde} mapas`;
+  // mesmo vocabulário do HUD ("Mapa 7/9"): antes "Recorde: 6 mapas" parecia pior que o mapa em que se caiu
+  $("metaProf").textContent = `Recorde: ${META.recorde >= JORNADA ? "Jornada completa" : `Mapa ${META.recorde + 1}/${JORNADA}`}`;
   $("metaCol").textContent = `Coleção: ${META.liberados.length}/${D.linhas.length}`;
   const box = $("menuBotoes");
   box.innerHTML = "";
   if (RUN_SALVA) {
     const b = document.createElement("button");
     b.className = "botao";
-    b.textContent = `Continuar run (mapa ${RUN_SALVA.profundidade + 1})`;
+    b.textContent = `Continuar run (${RUN_SALVA.profundidade >= JORNADA ? `Abismo ${RUN_SALVA.profundidade - JORNADA + 1}` : `Mapa ${RUN_SALVA.profundidade + 1}/${JORNADA}`})`;
     b.onclick = () => {
       $("telaMenu").classList.remove("ativa");
       try {
@@ -707,6 +726,23 @@ export function telaPacto() {
   $("telaMenu").classList.remove("ativa");
   const sel = new Set<Elemento>();
   let foco: Elemento | null = null;
+  // 1ª run: a Aliança já vem sugerida (os 2 primeiros elementos com monstros liberados); o novato só confirma ou troca
+  const primeira = !META.recorde && !(META.codice || []).length;
+  if (primeira)
+    ELS.filter(el => META.liberados.some(id => LINHA[id] && LINHA[id].elemento === el))
+      .slice(0, D.pacto.min)
+      .forEach(el => sel.add(el));
+  // as reações que a Aliança abre (o par define a maior fonte de dano do jogo)
+  const reacoesSel = () => {
+    const l = [...sel],
+      rs: string[] = [];
+    for (let i = 0; i < l.length; i++)
+      for (let j = i + 1; j < l.length; j++) {
+        const r = REAC[[l[i], l[j]].sort().join("|")];
+        if (r) rs.push(r.nome);
+      }
+    return rs.length ? `<small>Reações: <b>${rs.join(", ")}</b></small>` : "";
+  };
   const roda = UI_ARQ("ui__pacto");
   const render = () => {
     if (!roda) {
@@ -732,7 +768,9 @@ export function telaPacto() {
     } else {
       mostrarCartas(
         "Aliança Elemental",
-        `Toque em ${D.pacto.min} ou ${D.pacto.max} gemas. Só ovos e filhotes desses elementos vão aparecer.`,
+        primeira
+          ? "Sugestão para a 1ª run: toque nas gemas para trocar. Só ovos e filhotes desses elementos vão aparecer."
+          : `Toque em ${D.pacto.min} ou ${D.pacto.max} gemas. Só ovos e filhotes desses elementos vão aparecer.`,
         []
       );
       const box = $("cartas");
@@ -759,7 +797,7 @@ export function telaPacto() {
       }
       const nomes = [...sel].map(el => `<span style="color:${COR[el]}">${NOME_EL(el)}</span>`).join(" + ") || "nenhum elemento ainda";
       box.querySelector(".roda-info").innerHTML =
-        `<b>Aliança: ${nomes}</b>${foco ? `<small><span style="color:${COR[foco]}">${NOME_EL(foco)}</span>: ${infoElemento(foco)}</small>` : `<small>${D.pacto.bonus[2].texto}.</small>`}`;
+        `<b>Aliança: ${nomes}</b>${reacoesSel()}${foco ? `<small><span style="color:${COR[foco]}">${NOME_EL(foco)}</span>: ${infoElemento(foco)}</small>` : `<small>${D.pacto.bonus[2].texto}.</small>`}`;
     }
     const b = document.createElement("button");
     b.className = "botao";

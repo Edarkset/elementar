@@ -97,7 +97,7 @@ export function cartaTalisma() {
   const uniao = paresPendentes().find(p => p.talisma === id);
   return {
     titulo: `Talismã: ${t.nome} ${lv ? `${lv} → ${lv + 1}` : "(novo)"}`,
-    raridade: "epico",
+    raridade: R.profundidade < 2 ? "raro" : "epico", // nos mapas 1-2 o Talismã não passa na frente do ataque básico
     sprite: iconeTalisma(id),
     suave: true,
     texto: `${t.texto} por nível <span class='bom'>(total ${efeitoTalismaTxt(t, lv)} → ${efeitoTalismaTxt(t, lv + 1)})</span>. Abre os Despertos ${abre}.${uniao ? ` Completa o caminho da União ${uniao.uniao}.` : ""} Encaixes: ${tem.length + (lv ? 0 : 1)}/${PD().encaixes}.`,

@@ -63,7 +63,12 @@
       }
     : web;
 
-  P.empacotado = !!(nativo && nativo.empacotado);
+  // versão de loja (Steam ou app de celular): sem modo moderador
+  let capacitor = false;
+  try {
+    capacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  } catch (e) {}
+  P.empacotado = !!(nativo && nativo.empacotado) || capacitor;
   P.instalado =
     nativo != null ||
     matchMedia("(display-mode: fullscreen)").matches ||

@@ -12,7 +12,12 @@ import { passiva } from "./08f_lendas.js";
 // ================================================================ luz: tom de cada universo, crepúsculo do fim do mapa e luzes que vêm dos poderes
 export function luzFlash(x, y, cor, r, dur) {
   J.flashes = J.flashes || [];
-  if (J.flashes.length > 40) J.flashes.shift();
+  if (J.flashes.length > 40) {
+    // cheio: sai o MENOR clarão (antes saía o mais antigo, e o clarão grande do Combinado sumia no meio da horda)
+    let m = 0;
+    for (let k = 1; k < J.flashes.length; k++) if (J.flashes[k].r < J.flashes[m].r) m = k;
+    J.flashes.splice(m, 1);
+  }
   J.flashes.push({ x, y, cor, r, t: 0, max: dur || 0.3 });
 }
 export function atualizarLuz(dt) {

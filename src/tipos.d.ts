@@ -62,6 +62,10 @@ interface MarcasDeArte {
   _hi?: HTMLCanvasElement;
   hi?: HTMLCanvasElement;
   hiK?: number;
+  /** recorte de personagem (herói, equipe, inimigo, chefe): a versão grande ganha a tinta comum de contorno */
+  _tinta?: boolean;
+  /** versão da tinta com que a versão grande foi feita (0 = sem tinta) */
+  hiT?: number;
   _suave?: boolean;
   /** recorte de folha que tira pedaços da pose vizinha também na versão grande */
   _limpar?: boolean;

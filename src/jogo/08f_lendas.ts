@@ -31,7 +31,7 @@ import { QUAL } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
 import { silhueta } from "./07b_cenario_desenho.js";
 import { desenharSprite, folhaArte } from "./07c_cenario_arte.js";
-import { avisar } from "./08_horda.js";
+import { avisar, lumChao } from "./08_horda.js";
 import { particulasEl, vfx, VFX_EL, vfxCorte, vfxFeixe, vfxOnda, vfxSelo } from "./08b_efeitos.js";
 import { avisoConquista, metaConq, telaConquistas } from "./08e_conquistas.js";
 import { luzFlash, nivelEscuro, rimLuz, sombraProjetada } from "./08g_luz.js";
@@ -412,6 +412,7 @@ export function desenharLenda(ox: number, oy: number) {
         lin === 2 ? Math.min(n - 1, Math.floor((pose.t / pose.dur) * n)) : Math.floor(J.t * (lin === 1 ? 10 : 6) * ritmoQuadros(n)) % n,
       s = quadroAnim(img, lin, q, 38); // um pouco maior que antes (34): o herói é o centro da tela
     if (s) {
+      s._tinta = true; // a mesma tinta de contorno dos monstros (ver tingirContorno)
       // respira subindo meio pixel e anda subindo no ritmo dos passos, sem apertar a altura da arte (antes a escala
       // vertical de 1,2% deixava a Lenda "amassando" parada)
       const sobe = lin === 0 ? (Math.sin(J.t * 2.4) + 1) * 0.25 : lin === 1 ? Math.abs(Math.sin(J.t * 10)) * 0.9 : 0;
@@ -442,10 +443,12 @@ export function luzPesHeroi(x: number, y: number, cor: string) {
 }
 export function contornoHeroi(spr: HTMLCanvasElement, x: number, y: number, w: number, h: number, cor: string) {
   if (SIM.ativo || QUAL === 0) return;
+  // mais fino que antes (0,8): com a tinta escura comum por dentro, a luz grossa parecia um adesivo recortado. Em chão claro
+  // de dia a tinta já separa o herói do chão e a luz fica discreta; em chão escuro e à noite volta inteira
   const sil = silhueta(spr, mistura(cor, "#ffffff", 0.55)),
     a0 = lg.globalAlpha,
-    d = 0.8;
-  lg.globalAlpha = a0 * Math.min(0.95, 0.55 + 0.9 * nivelEscuro());
+    d = 0.6;
+  lg.globalAlpha = a0 * Math.min(0.95, (lumChao() < 0.3 ? 0.55 : 0.35) + 0.9 * nivelEscuro());
   for (const [dx, dy] of [
     [-d, 0],
     [d, 0],

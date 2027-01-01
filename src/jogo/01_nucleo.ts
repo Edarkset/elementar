@@ -435,6 +435,7 @@ export function gerarSprite(seed: string, n: number, base: string, op: { olhos?:
 export const cacheBranco = new WeakMap();
 // versão de alta resolução (se a arte tiver original) para silhuetas e clarões: senão viram blocos quando ampliados
 export function baseHi(spr: HTMLCanvasElement) {
+  if (spr && spr._hi && typeof Q !== "undefined" && Q > 1) return spr._hi; // versão lisa pronta (herói, estátua): silhuetas do mesmo desenho
   return (spr && spr._src && typeof Q !== "undefined" && Q > 1 && typeof versaoHi === "function" && versaoHi(spr, Q * 1.25)) || spr;
 }
 export function branco(spr: HTMLCanvasElement) {

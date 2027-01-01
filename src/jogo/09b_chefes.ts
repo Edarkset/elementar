@@ -1173,7 +1173,7 @@ export function desenharBarraChefe() {
   ctx.fillStyle = ch.chefe ? "#ffe6a6" : "#ffb0a0";
   ctx.fillText(pc, x + w, y - 6);
   ctx.globalAlpha = 1;
-  desenharAnuncio(Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 94)); // o anúncio do golpe fica abaixo do combo
+  desenharAnuncio(Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 100)); // o anúncio do golpe fica abaixo do combo (o brado some enquanto ele está na tela)
   // seta para o carvalho do Koschei quando ele está fora da tela
   const c = ch.carvalho;
   if (c && !c.morto) {

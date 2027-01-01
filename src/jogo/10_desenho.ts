@@ -1228,6 +1228,15 @@ const COR_BRADO: Record<number, string> = {
   200: "#ff6ad0",
   300: "#9fe0ff"
 };
+// anel de recarga de um botão de ação: grava --p só quando o valor muda (passos de 0,5%)
+function anelRecarga(id: string, p: number) {
+  const el = $(id),
+    v = (Math.round(Math.max(0, Math.min(1, p)) * 200) / 200).toFixed(3);
+  if (el && el._p !== v) {
+    el._p = v;
+    el.style.setProperty("--p", v);
+  }
+}
 // vinheta vermelha de vida baixa (Efeitos reduzidos): imagem pequena pronta, desenhada esticada
 let vinhetaPerigoC: HTMLCanvasElement | null = null;
 function vinhetaPerigo() {
@@ -1250,6 +1259,9 @@ function brado(nome: string, m: number) {
   const el = $("brado");
   if (!el) return;
   el.textContent = nome;
+  // logo abaixo do combo do jeito que ele está agora (com chefe, cadeia ou recorde o combo fica mais alto)
+  const cb = $("combo");
+  el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "";
   el.style.setProperty("--c", COR_BRADO[m] || "#fff3c4");
   el.dataset.g = m >= 100 ? "2" : m >= 50 ? "1" : "0";
   el.classList.remove("vis");
@@ -1418,7 +1430,6 @@ export function hud() {
     if (eNv && eNv.textContent !== nv) eNv.textContent = nv;
     if (eG && eG.textContent !== g) eG.textContent = g;
   }
-  $("ultFill").style.height = `${J.desp > 0 ? (J.desp / D.despertar.duracao_seg) * 100 : J.ult}%`;
   $("btnUlt").classList.toggle("pronto", J.ult >= 100 && J.desp <= 0);
   {
     const b = $("btnBolsa");
@@ -1436,17 +1447,18 @@ export function hud() {
   cb2.title = tc.nome;
   cb2.classList.toggle("pronto", J.comb <= 0);
   cb2!.classList.toggle("carregado", J.comb <= 0 && !!J.cadeiaReac && reacoesNaCadeia() >= 2); // Detonação vale a pena agora
-  $("combFill").style.height = `${J.comb > 0 ? (1 - J.comb / D.combinado_regras.recarga_seg) * 100 : 100}%`;
-  $("esqFill").style.height = `${J.dashCd > 0 ? (1 - J.dashCd / D.esquiva.recarga_seg) * 100 : 100}%`;
   // recarga em anel (conic-gradient no css): --p vai de 0 a 1; pronto, o anel some e o botão dá um estouro só
-  $("btnUlt")!.style.setProperty("--p", (J.desp > 0 ? J.desp / D.despertar.duracao_seg : Math.min(100, J.ult) / 100).toFixed(3));
-  $("btnComb")!.style.setProperty("--p", (J.comb > 0 ? 1 - J.comb / D.combinado_regras.recarga_seg : 1).toFixed(3));
-  $("btnEsq")!.style.setProperty("--p", (J.dashCd > 0 ? 1 - J.dashCd / D.esquiva.recarga_seg : 1).toFixed(3));
+  anelRecarga("btnUlt", J.desp > 0 ? J.desp / D.despertar.duracao_seg : Math.min(100, J.ult) / 100);
+  anelRecarga("btnComb", J.comb > 0 ? 1 - J.comb / D.combinado_regras.recarga_seg : 1);
+  anelRecarga("btnEsq", J.dashCd > 0 ? 1 - J.dashCd / D.esquiva.recarga_seg : 1);
   $("btnEsq")!.classList.toggle("cheio", J.dashCd <= 0);
   // faixa fixa do chefe (ou mini) logo abaixo do HUD: combo, brado e queda do combo descem para baixo dela
   {
-    const temChefe = !!((J.chefeVivo && J.chefeVivo.hp > 0) || J.inimigos.some(e => e.mini && e.hp > 0));
-    if (document.body.classList.contains("com-chefe") !== temChefe) document.body.classList.toggle("com-chefe", temChefe);
+    const temChefe = !!((J.chefeVivo && J.chefeVivo.hp > 0) || J.inimigos.some(e => e.mini && e.hp > 0)),
+      bc = document.body.classList;
+    if (bc.contains("com-chefe") !== temChefe) bc.toggle("com-chefe", temChefe);
+    // anúncio do golpe na tela: com chefe, o brado (prêmio) se esconde para o aviso (perigo) ler sozinho
+    if (bc.contains("com-anuncio") !== !!J.anuncio) bc.toggle("com-anuncio", !!J.anuncio);
   }
   const cb = $("combo"),
     cad = J.cadeiaReac ? cadeiaReacao() : 1,

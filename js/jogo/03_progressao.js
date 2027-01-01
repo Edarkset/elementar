@@ -2512,6 +2512,7 @@ export function animarPlacar() {
       const b = nums[i],
         v = +b.dataset.v;
       itens[i].classList.add("vis");
+      itens[i].parentElement.classList.add("vis"); // a caixa da Essência só aparece com a linha dela
       b.textContent = (b.dataset.pre || "") + Math.round(v * (1 - Math.pow(1 - k, 3))) + (b.dataset.suf || "");
     };
   let feito = false;

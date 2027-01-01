@@ -90,6 +90,8 @@ type ArteCarregada = Imagem & { src?: string };
 interface HTMLElement {
   _v?: number;
   _u?: boolean;
+  /** último --p do anel de recarga (hud) */
+  _p?: string;
   _escolhendo?: boolean;
   /** quando a tela de cartas abriu (performance.now), para a trava contra toque acidental */
   _abertaEm?: number;

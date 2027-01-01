@@ -1,7 +1,9 @@
 // GERADO por "npm run compilar" a partir de src/jogo/07c_cenario_arte.ts. Edite o .ts, não este arquivo.
 // Elementar · arte de cenário importada: chão, superfícies, marcos, objetos, efeitos de chefe e a camada em alta resolução
 import "./07b_cenario_desenho.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { ctx, H, J, lg, Q, R, relatar, S, semente, SIM, TOQUE, UNIV, W } from "./01_nucleo.js";
+import { cacheBranco, ctx, H, hexRgb, J, lg, Q, R, relatar, S, semente, SIM, TOQUE, UNIV, W } from "./01_nucleo.js";
+import { QUAL } from "./06_loop.js";
+import { cacheSil, cacheSilM } from "./07b_cenario_desenho.js";
 import { ARTE_IMG, correcaoAltura, MANIFESTO } from "./05_arte.js";
 import { CH, novoProp } from "./07_cenario.js";
 import { lugarDeObjeto } from "./08_horda.js";
@@ -205,8 +207,15 @@ export function versaoHi(c, K) {
   // teto de K: no celular 4 (cada versão e suas silhuetas custam K² vezes a célula; com 6 o Safari estourava a memória de canvas)
   K = Math.max(1, Math.min(TOQUE ? 4 : 8, Math.ceil(K || 4)));
   // a qualidade automática que cai não refaz tudo de uma vez: a versão maior que já existe serve (só refaz para subir)
-  const vt = c._tinta ? TINTA.ver : 0;
+  // a tinta só entra com qualidade 1 ou 2 (na qualidade mínima o desenho fica como a arte veio)
+  const vt = c._tinta && QUAL > 0 ? TINTA.ver : 0;
   if (c.hi && (c.hiK ?? 0) >= K && (c.hiT ?? 0) === vt) return c.hi;
+  // refeita por causa da tinta (marcada depois que a versão grande já existia): as silhuetas velhas não têm a borda nova
+  if (c.hi && (c.hiT ?? 0) !== vt) {
+    cacheSil.delete(c);
+    cacheSilM.delete(c);
+    cacheBranco.delete(c);
+  }
   const h = document.createElement("canvas");
   h.width = Math.max(1, Math.round(c.width * K));
   h.height = Math.max(1, Math.round(c.height * K));
@@ -245,45 +254,68 @@ export function versaoHi(c, K) {
 // volta de todo personagem (herói, equipe, inimigos, chefes) põe os dois estilos na mesma língua sem mexer na pintura.
 // Feita uma vez, dentro da versão grande (custo zero por quadro); a espessura é em pixels do aparelho, não do mundo.
 export const TINTA = { ver: 1, px: 2, a: 0.85, cor: "#2b1a24" };
-let cvTinta = null;
+let cvTinta = null,
+  cvMascara = null;
+const cabe = (c, w, h) => {
+  if (c.width < w || c.height < h) {
+    c.width = Math.max(c.width, w);
+    c.height = Math.max(c.height, h);
+  }
+};
 function tingirContorno(h, r) {
   if (SIM.ativo || !(r > 0)) return;
   r = Math.min(3, Math.max(0.6, r));
+  const W2 = h.width,
+    H2 = h.height;
+  // máscara binária do corpo: só o que é pelo menos meio opaco. Aura, brilho, faísca e sujeira quase transparentes da folha
+  // ficam de fora (antes a soma das 8 cópias engordadas deixava esses pixels ~7x mais escuros: halo sujo nos chefes de luz e
+  // de raio e nas skins com brilho). Uma leitura só, na criação da versão grande
+  if (!cvMascara) cvMascara = document.createElement("canvas");
+  cabe(cvMascara, W2, H2);
+  try {
+    const im = h.getContext("2d").getImageData(0, 0, W2, H2),
+      d = im.data,
+      [cr, cg, cb] = hexRgb(TINTA.cor);
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = cr;
+      d[i + 1] = cg;
+      d[i + 2] = cb;
+      d[i + 3] = d[i + 3] >= 128 ? 255 : 0;
+    }
+    cvMascara.getContext("2d").putImageData(im, 0, 0);
+  } catch (err) {
+    return; // arte de outra origem (canvas sujo): fica sem tinta
+  }
   if (!cvTinta) cvTinta = document.createElement("canvas");
   const t = cvTinta;
-  if (t.width < h.width || t.height < h.height) {
-    t.width = Math.max(t.width, h.width);
-    t.height = Math.max(t.height, h.height);
-  }
+  cabe(t, W2, H2);
   const g = t.getContext("2d");
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = "source-over";
   g.globalAlpha = 1;
-  g.clearRect(0, 0, h.width, h.height);
+  g.clearRect(0, 0, W2, H2);
   g.imageSmoothingEnabled = true;
-  // silhueta engordada r pixels (8 direções) e pintada com a cor da tinta
-  const d = r * Math.SQRT1_2;
+  // máscara engordada r pixels (8 direções): por dentro fica opaca, a borda de fora sai macia pelo deslocamento fracionário
+  const k = r * Math.SQRT1_2;
   for (const [dx, dy] of [
+    [0, 0],
     [r, 0],
     [-r, 0],
     [0, r],
     [0, -r],
-    [d, d],
-    [-d, d],
-    [d, -d],
-    [-d, -d]
+    [k, k],
+    [-k, k],
+    [k, -k],
+    [-k, -k]
   ])
-    g.drawImage(h, dx, dy);
-  g.globalCompositeOperation = "source-in";
-  g.fillStyle = TINTA.cor;
-  g.fillRect(0, 0, h.width, h.height);
+    g.drawImage(cvMascara, 0, 0, W2, H2, dx, dy, W2, H2);
   // por trás do desenho: só aparece onde o corpo não cobre (a borda) e nas bordas meio transparentes da pintura
   const gh = h.getContext("2d");
   gh.save();
   gh.setTransform(1, 0, 0, 1, 0, 0);
   gh.globalCompositeOperation = "destination-over";
   gh.globalAlpha = TINTA.a;
-  gh.drawImage(t, 0, 0, h.width, h.height, 0, 0, h.width, h.height);
+  gh.drawImage(t, 0, 0, W2, H2, 0, 0, W2, H2);
   gh.restore();
 }
 // Toda célula de arte importada (tem _src) desenhada no mundo usa a versão em alta resolução no lugar

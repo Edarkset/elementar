@@ -33,7 +33,14 @@ export const JURAMENTOS = [
   },
   { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos comuns ${10 * nv}% mais rápidos.` },
   { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 1, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
-  { id: "avarentos", nome: "Portais Avarentos", max: 1, pts: 1, txt: () => "Os portais não oferecem Cura total nem Ovo Raro." },
+  // tirar Cura total e Ovo Raro ajudava o robô do acaso (+17 pontos: sobravam Relíquia e Recrutar). Os portais guardam o melhor
+  {
+    id: "avarentos",
+    nome: "Portais Avarentos",
+    max: 1,
+    pts: 1,
+    txt: () => "Os portais guardam o melhor: sem Relíquia e sem Recrutar."
+  },
   { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 1, txt: () => "2 cartas por tela de nível em vez de 3." },
   {
     id: "furia",
@@ -79,11 +86,11 @@ export function comecarIra() {
   ajustarIra();
 }
 /** quanto os juramentos de inimigo pesam em cada mapa: leves no começo (a equipe ainda é pequena e a Ira dobrava as mortes nos
- * mapas 1-2), inteiros no meio, mais fortes no fim da Jornada (a vida mínima nos mapas 7-9 ficava em 70%) e pela metade no Abismo */
+ * mapas 1-2; o mapa 1 leva só um quarto), inteiros no meio, mais fortes no fim da Jornada (a vida mínima nos mapas 7-9 ficava em 70%) e pela metade no Abismo */
 export function rampaIra() {
   const p = R.profundidade;
   if (p >= JORNADA || R.ciclo > 0) return 0.5;
-  return p <= 1 ? 0.5 : p === 2 ? 0.75 : p <= 5 ? 1 : 1.3;
+  return p === 0 ? 0.25 : p === 1 ? 0.5 : p === 2 ? 0.75 : p <= 5 ? 1 : 1.3;
 }
 // parte da Ira em R.mods: refeita no começo de cada mapa e depois de cada somarMods (Presságio, Carta Proibida), sempre pela
 // diferença entre o que ela deve valer agora e o que já pôs. Chamar de novo não muda nada (vale também para a run continuada)
@@ -120,7 +127,11 @@ export function multIra() {
 /** run de teste do moderador: não leva os juramentos da Mesa */
 export function desfazerIra() {
   if (!R || !R.ira) return;
-  for (const k in R.iraAplic || {}) if (R.mods) R.mods[k] = (R.mods[k] || 0) - R.iraAplic[k];
+  for (const k in R.iraAplic || {})
+    if (R.mods) {
+      R.mods[k] = (R.mods[k] || 0) - R.iraAplic[k];
+      if (Math.abs(R.mods[k]) < 1e-9) delete R.mods[k];
+    }
   delete R.ira;
   delete R.iraAplic;
 }
@@ -136,9 +147,9 @@ export function textoIra() {
 }
 /** cartas por tela de nível (Escolha Estreita tira uma) */
 export const cartasPorTela = () => 3 - (iraNv("estreita") ? 1 : 0);
-/** recompensas dos portais (Portais Avarentos tira Cura total e Ovo Raro) */
+/** recompensas dos portais (Portais Avarentos tira Relíquia e Recrutar) */
 export function recompensasPortal(l) {
-  return iraNv("avarentos") ? l.filter(r => r !== "Cura total" && r !== "Ovo Raro") : l;
+  return iraNv("avarentos") ? l.filter(r => r !== "Relíquia" && r !== "Recrutar") : l;
 }
 /** vida em que o chefe entra na 2ª fase */
 export function limiarFase2(e) {
@@ -171,7 +182,7 @@ export function telaMesa(voltar) {
   const sel = selMesa();
   mostrarCartas(
     "Mesa dos Juramentos",
-    `Cada juramento deixa a run mais difícil. Cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair e até ×${num(multIraDe(IRA_TETO_PTS, true))} numa Jornada vencida (teto ×${IRA_TETO_ESS} junto com o +50%). Os juramentos de inimigo crescem mapa a mapa (metade nos mapas 1-2, mais forte nos mapas 7-9), valem a metade no Abismo e param num teto junto com o Presságio e as Cartas Proibidas.`,
+    `Cada juramento deixa a run mais difícil. Cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair e até ×${num(multIraDe(IRA_TETO_PTS, true))} numa Jornada vencida (teto ×${IRA_TETO_ESS} junto com o +50%). Os juramentos de inimigo crescem mapa a mapa (leves nos mapas 1-3, mais fortes nos mapas 7-9), valem a metade no Abismo e param num teto junto com o Presságio e as Cartas Proibidas.`,
     []
   );
   const box = $("cartas");
@@ -212,7 +223,7 @@ export function telaMesa(voltar) {
     });
     const rod = $("cartasRodape");
     // total e Jurar ficam no rodapé, à vista (em 900×600 a linha do total ficava abaixo da dobra)
-    rod.innerHTML = `<div class="ira-total"><b>Ira ${pts}</b> · Essência ×${num(multIraDe(pts, false))} se cair · ×${num(multIraDe(pts, true) * 1.5)} com a Jornada vencida</div>`;
+    rod.innerHTML = `<div class="ira-total"><b>Ira ${pts}</b> · Essência ×${num(multIraDe(pts, false))} se cair · ×${num(multIraDe(pts, true) * 1.5)} ao vencer a Jornada (já com o +50%)</div>`;
     const ok = document.createElement("button");
     ok.className = "botao";
     ok.textContent = pts ? `Jurar (Ira ${pts})` : "Voltar sem juramentos";

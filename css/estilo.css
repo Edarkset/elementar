@@ -547,7 +547,8 @@ body.efReduzidos .cine-clarao{opacity:.15!important}
 .ira-menos[disabled],.ira-mais[disabled]{opacity:.3; cursor:default}
 .ira-total{flex:1 1 100%; text-align:center; margin-top:2px; font-size:14px; color:#e8dcc0} .ira-total b{color:#ff8a66; font-size:19px; text-shadow:0 0 10px rgba(255,90,60,.5)}
 /* o rodapé da Mesa (total e Jurar) fica preso embaixo da rolagem */
-#cartasRodape:has(.ira-total){position:sticky; bottom:0; z-index:2; padding:6px 0 4px; background:linear-gradient(180deg,rgba(20,16,32,0),rgba(20,16,32,.94) 18%)}
+#cartasRodape:has(.ira-total){position:sticky; bottom:0; z-index:2; padding:8px 0 4px; background:linear-gradient(180deg,rgba(18,14,30,.6),rgba(18,14,30,.97) 22%)}
+#cartasRodape:has(.ira-total) .botao{flex:1 1 0; min-width:0; margin-top:4px}
 .ira-recordes{display:flex; flex-wrap:wrap; justify-content:center; gap:4px 12px; font-size:12.5px; color:#cfc4dc}
 .ira-recordes small{flex-basis:100%; text-align:center; color:#a99fba} .ira-recordes b{color:#ffd34a}
 .ira-fim{color:#ff9a78; font-weight:800}

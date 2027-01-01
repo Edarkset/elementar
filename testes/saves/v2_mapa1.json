@@ -195,34 +195,38 @@
       "cacada_selvagem": {
         "f": 1,
         "r": ["comum"]
+      },
+      "ahuizotl": {
+        "f": 1,
+        "r": ["comum"]
       }
     },
     "dexMarco": 3,
     "conq": {},
     "cont": {
       "colecao": 38,
-      "era:berco": 1
+      "era:berco": 2
     },
     "talismas": [],
     "lendas": [],
     "diarias": {
-      "dia": "2026-11-12",
+      "dia": "2027-01-01",
       "lista": [
         {
           "t": "evolucoes",
-          "alvo": 3,
+          "alvo": 1,
           "prog": 0,
           "feito": false
         },
         {
-          "t": "capturas",
-          "alvo": 5,
+          "t": "reacoes",
+          "alvo": 100,
           "prog": 0,
           "feito": false
         },
         {
-          "t": "chefes",
-          "alvo": 3,
+          "t": "abates",
+          "alvo": 800,
           "prog": 0,
           "feito": false
         }
@@ -233,15 +237,18 @@
     "ira": {
       "sel": {
         "horda": 2,
-        "estreita": 1
+        "estreita": 1,
+        "ferida": 1
       },
       "rec": {
         "berco": 4
       }
-    }
+    },
+    "modUsado": true
   },
   "run": {
     "pacto": ["fogo", "agua"],
+    "inicial": "fogo_fatuo",
     "selos": [
       {
         "nivel": 1,
@@ -256,6 +263,7 @@
         },
         "esp": null,
         "asc": null,
+        "desp": null,
         "mon": {
           "id": "fogo_fatuo",
           "rar": "comum",
@@ -276,6 +284,7 @@
         },
         "esp": null,
         "asc": null,
+        "desp": null,
         "mon": null,
         "trocaCd": 0
       },
@@ -292,6 +301,7 @@
         },
         "esp": null,
         "asc": null,
+        "desp": null,
         "mon": null,
         "trocaCd": 0
       }
@@ -343,22 +353,24 @@
       "primeiroAbate": null
     },
     "reviverMeta": 0,
-    "recordeAntes": 0,
-    "pressagio": "mare_ouro",
-    "mods": {
-      "ouro": 1,
-      "inimigoVel": 0.2,
-      "horda": 0.3
-    },
+    "recordeAntes": 9,
     "ira": {
       "sel": {
         "horda": 2,
+        "ferida": 1,
         "estreita": 1
       },
       "pts": 4
     },
+    "mods": {
+      "horda": 0.15,
+      "xp": -0.1,
+      "danoRec": 0.1
+    },
     "iraAplic": {
-      "horda": 0.3
+      "horda": 0.15,
+      "xp": -0.1,
+      "danoRec": 0.1
     }
   }
 }

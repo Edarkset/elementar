@@ -1801,32 +1801,47 @@ export function sombrasInimigos(ox, oy, P) {
 // marcas na cor do elemento). Ferrugem = perigo; nunca dourado (dourado e violeta com movimento são só das skins).
 const MAX_ANEIS_ELITE = 24;
 function aneisElite(lista) {
-  let n = 0;
+  // um traço só para todos os anéis e outro para todas as marcas (por transparência): 3 traços por elite viravam 15+
+  // operações de desenho por quadro na horda cheia
   const gi = efeitosReduzidos() ? 0.6 : J.t * 1.6;
-  lg.strokeStyle = "#b5532e"; // ferrugem escura: não confunde com o contorno de vulnerável (#e06a5a)
+  let n = 0;
+  ANEIS_SEL.length = 0;
   for (const [e, g] of lista) {
     if (!e.elite || e.chefe || e.mini || g.clip < 1 || e.oculta || e.cavando) continue;
     if (++n > MAX_ANEIS_ELITE) break;
-    const ra = Math.max(6, g.sombraW * 0.62),
-      rb = ra * 0.36,
-      cy = g.y + g.h * 0.32 - 0.5;
-    lg.globalAlpha = 0.5 * g.a;
-    lg.lineWidth = 0.8;
-    lg.beginPath();
-    lg.ellipse(g.x, cy, ra, rb, 0, 0, Math.PI * 2);
-    lg.stroke();
-    lg.globalAlpha = 0.9 * g.a;
-    lg.lineWidth = 1.3;
-    for (let i = 0; i < 2; i++) {
-      const a0 = gi + i * Math.PI;
+    ANEIS_SEL.push(g);
+  }
+  if (!n) return;
+  lg.strokeStyle = "#b5532e"; // ferrugem escura: não confunde com o contorno de vulnerável (#e06a5a)
+  for (let passo = 0; passo < 2; passo++) {
+    lg.lineWidth = passo ? 1.3 : 0.8;
+    for (let i = 0; i < ANEIS_SEL.length; i++) {
+      const a = ANEIS_SEL[i].a;
+      if (ANEIS_SEL.findIndex(g => g.a === a) !== i) continue; // cada transparência uma vez
+      lg.globalAlpha = (passo ? 0.9 : 0.5) * a;
       lg.beginPath();
-      lg.ellipse(g.x, cy, ra, rb, 0, a0, a0 + 0.7);
+      for (const g of ANEIS_SEL) {
+        if (g.a !== a) continue;
+        const ra = Math.max(6, g.sombraW * 0.62),
+          rb = ra * 0.36,
+          cy = g.y + g.h * 0.32 - 0.5;
+        if (!passo) {
+          lg.moveTo(g.x + ra, cy);
+          lg.ellipse(g.x, cy, ra, rb, 0, 0, Math.PI * 2);
+        } else
+          for (let k = 0; k < 2; k++) {
+            const a0 = gi + k * Math.PI;
+            lg.moveTo(g.x + Math.cos(a0) * ra, cy + Math.sin(a0) * rb);
+            lg.ellipse(g.x, cy, ra, rb, 0, a0, a0 + 0.7);
+          }
+      }
       lg.stroke();
     }
   }
   lg.lineWidth = 1;
   lg.globalAlpha = 1;
 }
+const ANEIS_SEL = [];
 export function fimSombrasInimigos() {
   SOMBRAS_EM_LOTE = false;
 }

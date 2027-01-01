@@ -278,8 +278,8 @@ export function desenharMapaLuz(ox, oy) {
   g.fillRect(0, 0, w, h);
   nuvensEm(g, ox - 1, oy - 1, k);
   J._nuvemFeita = true;
-  // qualidade média: a variação larga do chão entra aqui, de graça (o mapa de luz é pequeno)
-  if (QUAL === 1) variacaoNoMapaLuz(g, ox - 1, oy - 1, k, w, h);
+  // qualidade média (ou horda cheia): a variação larga do chão entra aqui, de graça (o mapa de luz é pequeno)
+  if (QUAL === 1 || (QUAL >= 2 && hordaCheia())) variacaoNoMapaLuz(g, ox - 1, oy - 1, k, w, h);
   g.globalCompositeOperation = "destination-out";
   const furo = (x, y, r, a) => {
     const X = (x - ox + 1) * k,
@@ -404,9 +404,12 @@ function corCeu(noite, c) {
   const base = noite ? "#a8c0ff" : "#fff0d0";
   return c > 0.1 ? mistura(base, noite ? "#b090e0" : "#ffa860", Math.round(c * 4) / 6) : base;
 }
-// máscara branca da borda (sem cor): uma por (quadro do sprite, rumo, deslocamento). A cor entra na hora, num rascunho
-// reaproveitado; com a cor na chave o cache errava a cada projétil que passava e criava um canvas novo por quadro
-function mascaraRim(spr, ux, uy, desl) {
+// máscara da borda já tingida: uma por (quadro do sprite, rumo, deslocamento), com a cor guardada junto. A cor fica fora
+// da chave (com ela o cache errava a cada projétil que passava); quando muda, a mesma máscara é refeita no lugar. Na
+// tela cada contorno custa um drawImage só: tingir a cada quadro eram mais 3 operações por personagem (e, com GPU, um
+// envio de textura novo por quadro), o que pesava na horda cheia
+const COR_RIM = new WeakMap();
+function mascaraRim(spr, ux, uy, desl, cor) {
   let id = ID_RIM.get(spr);
   if (!id) ID_RIM.set(spr, (id = ++rimId));
   const k = id + "|" + ux + "|" + uy + "|" + desl;
@@ -414,45 +417,30 @@ function mascaraRim(spr, ux, uy, desl) {
   if (m) {
     RIM.delete(k); // o mais usado vai para o fim da fila
     RIM.set(k, m);
-    return m;
-  }
-  const base = silhueta(spr, "#ffffff");
-  // cache cheio: o canvas do mais antigo é reaproveitado (nada de criar canvas novo depois de aquecido)
-  if (RIM.size >= RIM_MAX) {
+    if (COR_RIM.get(m) === cor) return m;
+  } else if (RIM.size >= RIM_MAX) {
+    // cache cheio: o canvas do mais antigo é reaproveitado (nada de criar canvas novo depois de aquecido)
     const k0 = RIM.keys().next().value;
     m = RIM.get(k0);
     RIM.delete(k0);
   } else m = document.createElement("canvas");
-  m.width = base.width;
-  m.height = base.height;
+  const base = silhueta(spr, "#ffffff");
+  if (m.width !== base.width || m.height !== base.height) {
+    m.width = base.width;
+    m.height = base.height;
+  }
   const g = m.getContext("2d");
-  g.globalCompositeOperation = "source-over";
+  g.globalCompositeOperation = "copy";
   g.drawImage(base, 0, 0);
   g.globalCompositeOperation = "destination-out";
   g.drawImage(base, -ux * desl, -uy * desl);
-  g.globalCompositeOperation = "source-over";
-  RIM.set(k, m);
-  return m;
-}
-// rascunhos de tingir (poucos, em rodízio: o mesmo rascunho não é reescrito logo depois de desenhado)
-const RASC = [];
-let rascI = 0;
-function tingir(m, cor) {
-  if (RASC.length < 4) RASC.push(document.createElement("canvas"));
-  const c = RASC[rascI++ % RASC.length];
-  if (c.width < m.width || c.height < m.height) {
-    c.width = Math.max(c.width, m.width);
-    c.height = Math.max(c.height, m.height);
-  }
-  const g = c.getContext("2d");
-  g.globalCompositeOperation = "source-over";
-  g.clearRect(0, 0, m.width, m.height);
-  g.drawImage(m, 0, 0);
   g.globalCompositeOperation = "source-in";
   g.fillStyle = cor;
   g.fillRect(0, 0, m.width, m.height);
   g.globalCompositeOperation = "source-over";
-  return c;
+  COR_RIM.set(m, cor);
+  RIM.set(k, m);
+  return m;
 }
 // rumo da luz suavizado por personagem (não pula de lado a cada projétil que passa)
 const RUMO_RIM = new WeakMap();
@@ -503,15 +491,14 @@ export function rimLuz(spr, dx, dy, w, h, quem) {
   // 2,5 pixels de tela interna, medidos na máscara (a silhueta é a versão nítida, maior que o sprite)
   const base = silhueta(spr, "#ffffff"),
     desl = Math.max(1, Math.round(((2.5 / Math.sqrt(Math.abs(det))) * base.width) / w));
-  const m = mascaraRim(spr, vx, vy, desl),
-    tinta = tingir(m, cor),
+  const m = mascaraRim(spr, vx, vy, desl, cor),
     a0 = lg.globalAlpha,
     op = lg.globalCompositeOperation;
   lg.globalCompositeOperation = "lighter";
   lg.globalAlpha = a0 * a;
   const suave = lg.imageSmoothingEnabled;
   lg.imageSmoothingEnabled = true;
-  lg.drawImage(tinta, 0, 0, m.width, m.height, dx, dy, w, h);
+  lg.drawImage(m, 0, 0, m.width, m.height, dx, dy, w, h);
   lg.imageSmoothingEnabled = suave;
   lg.globalAlpha = a0;
   lg.globalCompositeOperation = op;
@@ -618,8 +605,12 @@ function texturaVariacao() {
   return c2;
 }
 /** logo depois do piso (qualidade alta): manchas largas em luz suave */
+/** horda grande (mais de 110 na tela, o mesmo corte das sombras da horda): a variação do chão vai para o mapa de luz */
+function hordaCheia() {
+  return J.inimigos.length > 110;
+}
 export function variacaoChao(ox, oy) {
-  if (QUAL < 2 || SIM.ativo) return;
+  if (QUAL < 2 || SIM.ativo || hordaCheia()) return;
   const tex = variacaoPronta();
   if (!tex) return;
   if (!VAR_PAT || VAR_PAT_G !== lg) {
@@ -720,6 +711,9 @@ export function desenharLuzAmbiente(ox, oy) {
 // ficava lavado. Agora só as luzes do quadro (projéteis, clarões, tochas, fogo, auras) são desenhadas numa imagem de 1/4 da tela,
 // somadas por cima em uma passada só, e só no retângulo onde há luz. Não lê a tela de volta.
 export let BL1 = null;
+const BLOOM_HORDA = 8,
+  FORTES = [],
+  FORTES_P = [];
 export function bloomDasLuzes(ox, oy) {
   if (QUAL < 2 || SIM.ativo || !J.cena) return;
   const w1 = Math.max(8, Math.round(W / 4)),
@@ -756,21 +750,50 @@ export function bloomDasLuzes(ox, oy) {
     if (X + R2 > x1) x1 = X + R2;
     if (Y + R2 > y1) y1 = Y + R2;
   };
-  for (let i = 0; i < nLuzes; i++) {
-    const l = Ls[i];
-    if (l.cor && l.bl > 0) bola(l.x, l.y, l.rc * 1.2, l.cor, l.fc * l.bl);
-  }
+  if (hordaCheia()) {
+    // horda cheia: só as BLOOM_HORDA luzes mais fortes, sem os miolos (cada bolha é uma operação de desenho; herói,
+    // equipe e chefe não entram no bloom, então nada muda neles)
+    let n = 0;
+    for (let i = 0; i < nLuzes; i++) {
+      const l = Ls[i];
+      if (!l.cor || l.bl <= 0) continue;
+      const p = l.rc * l.fc * l.bl;
+      let j;
+      if (n < BLOOM_HORDA) j = n++;
+      else if (FORTES_P[BLOOM_HORDA - 1] >= p) continue;
+      else j = BLOOM_HORDA - 1;
+      while (j > 0 && FORTES_P[j - 1] < p) {
+        FORTES[j] = FORTES[j - 1];
+        FORTES_P[j] = FORTES_P[j - 1];
+        j--;
+      }
+      FORTES[j] = l;
+      FORTES_P[j] = p;
+    }
+    for (let i = 0; i < n; i++) {
+      const l = FORTES[i];
+      bola(l.x, l.y, l.rc * 1.2, l.cor, l.fc * l.bl);
+      FORTES[i] = null;
+    }
+  } else
+    for (let i = 0; i < nLuzes; i++) {
+      const l = Ls[i];
+      if (l.cor && l.bl > 0) bola(l.x, l.y, l.rc * 1.2, l.cor, l.fc * l.bl);
+    }
   // miolo branco dos projéteis e clarões: o centro quente que faz a cor brilhar
+  const semMiolo = hordaCheia();
   let np = 0;
-  for (const p of J.proj) {
-    if (++np > 40) break;
-    const v = VFX_EL[p.el] || VFX_EL.luz;
-    bola(p.x, p.y, p.alvo || p.explode ? 7 : 5, mistura(v.c1, "#ffffff", 0.5), 0.2);
-  }
-  for (const f of J.flashes || []) {
-    const q = f.t / f.max;
-    bola(f.x, f.y, f.r * 0.5, mistura(f.cor, "#ffffff", 0.5), (1 - q) * 0.2);
-  }
+  if (!semMiolo)
+    for (const p of J.proj) {
+      if (++np > 40) break;
+      const v = VFX_EL[p.el] || VFX_EL.luz;
+      bola(p.x, p.y, p.alvo || p.explode ? 7 : 5, mistura(v.c1, "#ffffff", 0.5), 0.2);
+    }
+  if (!semMiolo)
+    for (const f of J.flashes || []) {
+      const q = f.t / f.max;
+      bola(f.x, f.y, f.r * 0.5, mistura(f.cor, "#ffffff", 0.5), (1 - q) * 0.2);
+    }
   if (x1 < x0) return;
   x0 = Math.max(0, Math.floor(x0));
   y0 = Math.max(0, Math.floor(y0));

@@ -47,7 +47,6 @@ import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
 import { sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
 import { bala, criarProp, feriJogador, perigo } from "./09b_chefes.js";
-import { MULTIDAO } from "./10_desenho.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
 // Cada inimigo vem de dados/fonte_combate.py: corpo, jeito de andar, golpe, derrota, mania e detalhes.
 // Os sprites são pintados pixel a pixel por tipo de corpo, com quadros de caminhada, ataque, dor e piscada.
@@ -1643,9 +1642,12 @@ type GeoIni = {
   a: number;
   a2: number;
   virar: boolean;
+  /** detalhe fino (véu, quadro intermediário, sombra projetada): 1 perto do herói, cai a 0 longe quando a horda é grande */
+  det: number;
 };
 let quadroGeo = 0,
-  SOMBRAS_EM_LOTE = false;
+  SOMBRAS_EM_LOTE = false,
+  RAIO_DET = 1e4;
 function geoInimigo(e: Inimigo, ox: number, oy: number, P: Ponto): GeoIni | null {
   const x = e.x - ox,
     y = e.y - oy;
@@ -1707,7 +1709,12 @@ function geoInimigo(e: Inimigo, ox: number, oy: number, P: Ponto): GeoIni | null
   if ((flut && d.corpo === "espectro") || e.eco) a2 = Math.min(a2, 0.82);
   if (e.clone) a2 = Math.min(a2, 0.6 + 0.2 * Math.sin(J.t * 9));
   if (e.congela > 0) a2 *= 0.75;
-  return { x, y, d, pose, q, voa, spr, w, h, z, sx, sy, dx, sombraW, rim, clip, a, a2, virar: e.x > P.x };
+  // orçamento de detalhe: com poucos inimigos, todos têm tudo; com a horda crescendo, o raio de detalhe encolhe aos poucos
+  // (antes, acima de 110 inimigos o detalhe de todos desligava de uma vez e a tela dava um estalo)
+  let det = 1;
+  if (!e.chefe && !e.mini && !e.elite && RAIO_DET < 1e4)
+    det = Math.max(0, Math.min(1, 1 - (Math.hypot(e.x - P.x, e.y - P.y) - RAIO_DET) / 40));
+  return { x, y, d, pose, q, voa, spr, w, h, z, sx, sy, dx, sombraW, rim, clip, a, a2, virar: e.x > P.x, det };
 }
 // sombras de todos os inimigos num passe só, no chão, antes dos corpos. Antes cada inimigo trocava a suavização e
 // salvava/restaurava o pincel duas vezes no meio da fila: com a horda cheia era ~40% do custo dos inimigos.
@@ -1715,6 +1722,8 @@ function geoInimigo(e: Inimigo, ox: number, oy: number, P: Ponto): GeoIni | null
 export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
   quadroGeo++;
   SOMBRAS_EM_LOTE = true;
+  const nIni = J.inimigos.length;
+  RAIO_DET = nIni <= 90 ? 1e4 : Math.max(110, 400 - (nIni - 90) * 7);
   const lista: [Inimigo, GeoIni][] = [];
   for (const e of J.inimigos) {
     const g = geoInimigo(e, ox, oy, P);
@@ -1731,7 +1740,7 @@ export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
     somb = sombraProjetadaPrep();
   if (somb)
     for (const [e, g] of lista) {
-      if (g.z >= 2 || e.oculta || e.cavando || g.clip < 1) continue;
+      if (g.z >= 2 || e.oculta || e.cavando || g.clip < 1 || g.det <= 0) continue;
       sombraProjetadaLote(
         T0,
         somb,
@@ -1742,7 +1751,7 @@ export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
         g.h,
         g.virar,
         e.chefe || e.mini ? 1 : 0.85,
-        g.a2
+        g.a2 * g.det
       );
     }
   lg.setTransform(T0);
@@ -1803,21 +1812,21 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
   // levou golpe: brilho branco por cima do corpo (mais leve em chefe, que apanha o tempo todo)
   desenharSprite(spr, -w / 2, -h, w, h);
   // quadro intermediário: no andar, mistura com o próximo passo pela fração do ciclo (animação mais fluida com os mesmos quadros)
-  if (QUAL > 0 && !SIM.ativo && !MULTIDAO && pose === "anda" && spr._src && !e.eco && !e.estatua) {
+  if (QUAL > 0 && !SIM.ativo && g.det > 0 && pose === "anda" && spr._src && !e.eco && !e.estatua) {
     const f = (e.passo || 0) % 1;
     if (f > 0.15) {
       const nx = spriteDe(e, pose, (q + 1) % 4);
       if (nx && nx !== spr) {
         const a0 = lg.globalAlpha;
-        lg.globalAlpha = a0 * f * 0.7;
+        lg.globalAlpha = a0 * f * 0.7 * g.det;
         desenharSprite(nx, -w / 2, -h, w, h);
         lg.globalAlpha = a0;
       }
     }
   }
-  if (!e.chefe && !e.mini && !e.elite && QUAL > 0 && !SIM.ativo && !MULTIDAO) {
+  if (!e.chefe && !e.mini && !e.elite && QUAL > 0 && !SIM.ativo && g.det > 0) {
     const a0 = lg.globalAlpha;
-    lg.globalAlpha = a0 * 0.16;
+    lg.globalAlpha = a0 * 0.16 * g.det;
     lg.drawImage(silhueta(spr, "#140c1c"), -w / 2, -h, w, h);
     lg.globalAlpha = a0;
   }

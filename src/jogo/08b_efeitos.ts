@@ -459,8 +459,13 @@ export function desenharProjetil(p: Projetil, ox: number, oy: number) {
     orbe = !!p.alvo || !!p.explode;
   if (x < -12 || y < -12 || x > VW + 12 || y > VH + 12) return;
   p.rastro = p.rastro || [];
-  p.rastro.push([p.x, p.y]);
-  if (p.rastro.length > (orbe ? 8 : 6)) p.rastro.shift();
+  // um ponto a cada 1/60 s de jogo (não a cada quadro desenhado): o rastro tem o mesmo comprimento em 60, 90 e 120 Hz
+  if (!p.rastro.length || J.t - (p._tr ?? -1) >= 1 / 61) {
+    p._tr = J.t;
+    p.rastro.push([p.x, p.y]);
+    if (p.rastro.length > (orbe ? 8 : 6)) p.rastro.shift();
+  } else p.rastro[p.rastro.length - 1] = [p.x, p.y]; // entre amostras, a ponta acompanha o projétil
+
   const rs = p.rastro;
   lg.lineCap = "round";
   lg.strokeStyle = v.c2;

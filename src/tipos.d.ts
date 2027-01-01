@@ -461,6 +461,8 @@ interface Projetil extends Ponto {
   ja?: Set<AindaSemTipo>;
   alvoProp?: AindaSemTipo;
   rastro?: number[][];
+  /** momento (J.t) do último ponto do rastro: amostra por tempo, igual em qualquer taxa de tela */
+  _tr?: number;
 }
 interface ZonaBase extends Ponto {
   r: number;

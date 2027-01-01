@@ -332,7 +332,9 @@ function lerControle(dt) {
 // telas rápidas (100 Hz ou mais) desenham um sim, outro não (120 → 60, 144 → 72). Antes o corte fixo em 15,5 ms
 // derrubava as telas de 90 Hz (muitos Android, Steam Deck OLED) para 45 quadros, com tremida.
 let periodoTela = 16.7,
-  ultimoRaf = 0;
+  ultimoRaf = 0,
+  atrasoQ = 1,
+  quedasQ = 0;
 export function passo(t) {
   requestAnimationFrame(passo);
   const dRaf = t - ultimoRaf;
@@ -359,11 +361,17 @@ export function passo(t) {
     desenhouPausado = parado;
     if (!parado && intervalo < 200) {
       MSQ = MSQ * 0.95 + intervalo * 0.05;
-      const agora = t / 1000;
-      if (MSQ > 21 && QUAL > 0 && agora - tQual > 2.5) {
+      // atraso relativo ao ritmo que a tela permite (1 = em dia): com o celular em economia de bateria (30 Hz) o jogo não
+      // cai mais para a qualidade mínima à toa. Cada queda deixa a próxima subida mais demorada (não fica subindo e descendo)
+      const alvo = periodoTela < 10 ? periodoTela * 2 : Math.max(periodoTela, 6),
+        agora = t / 1000;
+      atrasoQ = atrasoQ * 0.95 + (intervalo / alvo) * 0.05;
+      if (atrasoQ > 1.25 && QUAL > 0 && agora - tQual > 2.5) {
         mudarQual(QUAL - 1);
+        quedasQ++;
+        atrasoQ = 1;
         MSQ = 16.7;
-      } else if (MSQ < 17.6 && QUAL < 2 && agora - tQual > 10) {
+      } else if (atrasoQ < 1.05 && QUAL < 2 && agora - tQual > Math.min(40, 10 * (1 + quedasQ))) {
         mudarQual(QUAL + 1);
       }
     }

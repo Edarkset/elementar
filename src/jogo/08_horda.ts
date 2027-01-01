@@ -345,7 +345,7 @@ export function atualizarAvisos(dt: number) {
 }
 export function desenharAvisos() {
   if (J.aviso && !(J.chefeVivo && J.chefeVivo.hp > 0)) {
-    // mesma letra do anúncio do chefe (Cinzel com contorno fechado, linha de baixo em Nunito). No celular deitado o alto fica para
+    // mesma letra do anúncio do chefe (fonte de título com contorno fechado, linha de baixo na de texto). No celular deitado o alto fica para
     // o HUD e o meio para o herói: o aviso vai para o lugar do anúncio, embaixo no centro (com um anúncio na tela, logo acima dele)
     const a = J.aviso,
       y = telaCurta() ? H - 74 - (J.anuncio ? 70 : 0) : Math.max(Math.round(H * 0.2) + 46, HUD_BAIXO + 30) + (J.conqAtual ? 60 : 0);

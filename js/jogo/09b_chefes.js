@@ -1069,7 +1069,7 @@ export function desenharEscuridao(ox, oy) {
 export function desenharAnuncio(y) {
   const a = J.anuncio;
   if (!a) return;
-  ctx.font = `14px ${FONTE_TEXTO}`;
+  ctx.font = `700 14px ${FONTE_TEXTO}`; // o mesmo peso com que a linha é desenhada
   const linhas = [];
   if (a.sub) {
     let l = "";

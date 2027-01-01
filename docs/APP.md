@@ -108,5 +108,5 @@ Feito:
 Artes no manifesto que o código não usa (ficam no repositório; com o carregamento sob demanda não pesam): `arte/itens/*` (34), `arte/lendarios/*__eclosao` (8) e 20 da pasta `arte/ui/` (`ui__barra_chefe`, `ui__barras`, `ui__botao_perigo`, `ui__camada_*`, `ui__cartas`, `ui__classes`, `ui__derrota`, `ui__elementos`, `ui__emblema`, `ui__faixa`, `ui__itens`, `ui__linhagens`, `ui__livro`, `ui__paineis`, `ui__portais`, `ui__refugio`, `ui__selos`, `ui__vitoria`).
 
 Pendente (por prioridade):
-1. **Fonte local:** feito. As fontes (Cinzel e Nunito) vêm com o jogo, em `fontes/`.
+1. **Fonte local:** feito. As fontes (Alegreya SC, Alegreya Sans e Fira Sans, licença OFL) vêm com o jogo, em `fontes/`.
 2. Modo moderador fora da versão Steam e do app de celular: feito (vale só na sessão, nunca fica no save). Falta trocar `"steamAppId"` em `desktop/package.json` (480 é o app de teste da Valve) pelo App ID do Elementar.

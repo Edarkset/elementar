@@ -104,9 +104,9 @@ export function desenharConquista() {
   // com a faixa da conquista no alto, o "Nível N!" e a soma do golpe descem (no celular deitado os três dividiam a mesma altura)
   if (!SIM.ativo && comConquista !== !!c) document.body.classList.toggle("com-conquista", (comConquista = !!c));
   if (!c) return;
-  // mesma cara do aviso em caixa (toast): cantos redondos, filete dourado fino, título em Cinzel e texto em Nunito. Sempre abaixo
+  // mesma cara do aviso em caixa (toast): cantos redondos, filete dourado fino, título na fonte de título e texto na de texto. Sempre abaixo
   // do HUD (no celular deitado, 20% da altura caía em cima dos chips)
-  ctx.font = `12.5px ${FONTE_TEXTO}`;
+  ctx.font = `600 12.5px ${FONTE_TEXTO}`; // mede com o mesmo peso com que desenha
   const a = Math.min(1, c.vida * 2, (3 - c.vida) * 3),
     w = Math.min(W * 0.9, Math.max(300, ctx.measureText(c.sub).width + 40)),
     h = 46,

@@ -1130,7 +1130,8 @@ export function desenharBarraChefe() {
   ctx.fillRect(x, y, w * frac, 3);
   if (ch.chefe && ch.def && ch.def.fase2) {
     // losango na troca de fase: aceso enquanto a fase 2 não chegou, apagado depois
-    const lx = x + w * 0.5,
+    const lim = limiarFase2(ch), // 0,5; com o Guardião Implacável (Ira) a fase 2 vem aos 70%
+      lx = x + w * lim,
       ly = y + bh / 2,
       r = 7;
     ctx.beginPath();
@@ -1139,7 +1140,7 @@ export function desenharBarraChefe() {
     ctx.lineTo(lx, ly + r);
     ctx.lineTo(lx - r, ly);
     ctx.closePath();
-    ctx.fillStyle = frac > 0.5 ? "#f2e7c9" : "#5a4a40";
+    ctx.fillStyle = frac > lim ? "#f2e7c9" : "#5a4a40";
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = "#120f1c";

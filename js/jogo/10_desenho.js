@@ -1273,7 +1273,9 @@ function brado(nome, m) {
   el.textContent = nome;
   // logo abaixo do combo do jeito que ele está agora (com chefe, cadeia ou recorde o combo fica mais alto)
   const cb = $("combo");
-  el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "";
+  const poe = () => (el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "");
+  poe();
+  requestAnimationFrame(poe); // o combo pode ganhar a linha do recorde neste mesmo quadro: mede de novo depois dela
   el.style.setProperty("--c", COR_BRADO[m] || "#fff3c4");
   el.dataset.g = m >= 100 ? "2" : m >= 50 ? "1" : "0";
   el.classList.remove("vis");

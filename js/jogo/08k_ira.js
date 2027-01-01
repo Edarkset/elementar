@@ -35,10 +35,10 @@ export const JURAMENTOS = [
   { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 2, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
   // Portais Avarentos saiu: nas duas versões medidas (sem Cura total e Ovo Raro; depois sem Relíquia e Recrutar) o robô do acaso
   // venceu mais (+17 e +16 pontos, 48 sementes) e o critério não perdeu nada. Um save com ele na Mesa só o ignora
-  { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 1, txt: () => "2 cartas por tela de nível em vez de 3." },
+  { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 1, txt: () => "Uma carta a menos em cada tela de nível." },
   {
     id: "furia",
-    nome: "Fúria do Guardião",
+    nome: "Guardião Implacável",
     max: 1,
     pts: 1,
     txt: () => "Os Guardiões da Era entram na 2ª fase aos 70% da vida (não aos 50%)."
@@ -137,7 +137,7 @@ const num = x =>
 /** linha da tela de fim ("" sem Ira) */
 export function textoIra() {
   if (!R || !R.ira || !R.ira.pts) return "";
-  return ` <span class="ira-fim">Ira ${R.ira.pts}: Essência ×${num(multIra())}</span>`;
+  return ` <span class="ira-fim">Ira ${R.ira.pts} jurada.</span>`;
 }
 /** cartas por tela de nível (Escolha Estreita tira uma) */
 export const cartasPorTela = () => 3 - (iraNv("estreita") ? 1 : 0);
@@ -173,7 +173,7 @@ export function telaMesa(voltar) {
   for (const k in sel) if (!JURAMENTOS.some(j => j.id === k)) delete sel[k]; // juramento que saiu do jogo
   mostrarCartas(
     "Mesa dos Juramentos",
-    `Cada juramento deixa a run mais difícil. Cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair e até ×${num(multIraDe(IRA_TETO_PTS, true))} numa Jornada vencida (teto ×${IRA_TETO_ESS} junto com o +50%). Os juramentos de inimigo crescem mapa a mapa (leves nos mapas 1-3, mais fortes nos mapas 7-9), valem a metade no Abismo e param num teto junto com o Presságio e as Cartas Proibidas.`,
+    `Cada juramento deixa a run mais difícil; cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim (até ×${num(multIraDe(IRA_TETO_PTS, false))}). Ao vencer a Jornada entra também o ×1,5 dela, com teto ×${IRA_TETO_ESS} no total. Os juramentos crescem mapa a mapa e param num teto junto com o Presságio e as Cartas Proibidas.`,
     []
   );
   const box = $("cartas");
@@ -214,7 +214,7 @@ export function telaMesa(voltar) {
     });
     const rod = $("cartasRodape");
     // total e Jurar ficam no rodapé, à vista (em 900×600 a linha do total ficava abaixo da dobra)
-    rod.innerHTML = `<div class="ira-total"><b>Ira ${pts}</b> · Essência ×${num(multIraDe(pts, false))} se cair · ×${num(multIraDe(pts, true) * 1.5)} ao vencer a Jornada (já com o +50%)</div>`;
+    rod.innerHTML = `<div class="ira-total"><b>Ira ${pts}</b> · Essência ×${num(multIraDe(pts, false))} · ao vencer a Jornada, ×${num(multIraDe(pts, true) * 1.5)} no total</div>`;
     const ok = document.createElement("button");
     ok.className = "botao";
     ok.textContent = pts ? `Jurar (Ira ${pts})` : "Voltar sem juramentos";

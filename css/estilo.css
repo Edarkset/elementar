@@ -654,3 +654,5 @@ body.efReduzidos .placar .pl-total{transition:none}
 .ira-recordes small{flex-basis:100%; text-align:center; color:#a99fba} .ira-recordes b{color:#ffd34a}
 .ira-fim{color:#ff9a78; font-weight:800}
 #cartasRodape .botao.sec.ira-botao{flex:1 1 100%; color:#ffc2a8}
+/* rodapé da tela de nível com 3 botões (Sortear, Pular, Banir): cada um numa linha própria quando não cabe, sem quebrar palavra por palavra */
+#cartasRodape .botao.sec{flex:1 1 auto; white-space:nowrap}

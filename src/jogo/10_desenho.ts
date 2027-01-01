@@ -9,6 +9,7 @@ import {
   cv,
   elementoDe,
   est,
+  NIV,
   ramoAtual,
   H,
   hexRgb,
@@ -729,6 +730,12 @@ export function desenharSelo(s: Selo, ox: number, oy: number, sombra) {
     hop += pa * 0.9 * anda;
     sy *= 1 - 0.035 * (1 - pa) * anda;
   } // andando: sobe e desce no ritmo dos passos
+  // o especial está para sair (menos de 0,4 s): o monstro se encolhe juntando força e a soltura vem com a mola do golpe
+  const carga = !SIM.ativo && s.cdEsp != null && s.cdEsp > 0 && s.cdEsp < 0.4 ? 1 - s.cdEsp / 0.4 : 0;
+  if (carga > 0) {
+    sy *= 1 - 0.1 * carga;
+    sx *= 1 + 0.06 * carga;
+  }
   if (s._vira > 0) {
     const v = Math.sin(s._vira * Math.PI);
     sy *= 1 - 0.1 * v;
@@ -762,21 +769,58 @@ export function desenharSelo(s: Selo, ox: number, oy: number, sombra) {
     lg.beginPath();
     lg.ellipse(x, pe - 0.5, ra, rb, 0, 0, Math.PI * 2);
     lg.stroke();
-    lg.lineWidth = 1.4;
-    lg.globalAlpha = 0.9;
+    // as três marcas mostram o caminho até a próxima evolução: cada uma cresce com o progresso de nível; faltando 1 nível
+    // o anel pulsa e solta faíscas; na forma final o anel fica fechado e parado
+    const eAt = est(s),
+      fim = eAt >= NIV.length - 1,
+      prog = fim ? 1 : Math.max(0, Math.min(1, (s.nivel - NIV[eAt]) / Math.max(1, NIV[eAt + 1] - NIV[eAt]))),
+      quase = !fim && NIV[eAt + 1] - s.nivel <= 1,
+      arco = fim ? (Math.PI * 2) / 3 : 0.25 + prog * 1.6,
+      giro = fim ? 0 : gi;
+    lg.lineWidth = quase ? 1.4 + 0.5 * (0.5 + 0.5 * Math.sin(t * 8)) : 1.4;
+    lg.globalAlpha = quase ? 0.75 + 0.25 * Math.sin(t * 8) : 0.9;
     for (let i = 0; i < 3; i++) {
-      const a0 = gi + (i * Math.PI * 2) / 3;
+      const a0 = giro + (i * Math.PI * 2) / 3;
       lg.beginPath();
-      lg.ellipse(x, pe - 0.5, ra, rb, 0, a0, a0 + 0.6);
+      lg.ellipse(x, pe - 0.5, ra, rb, 0, a0, a0 + arco);
       lg.stroke();
     }
     lg.globalAlpha = 1;
+    if (quase && Math.random() < 0.03)
+      J.parts.push({
+        x: s.x! + rnd(-ra, ra),
+        y: s.y! + alvo * 0.4,
+        vx: 0,
+        vy: -rnd(18, 30),
+        vida: 0.7,
+        max: 0.7,
+        cor: "#ffffff",
+        tam: 1,
+        g: 0
+      });
     lg.globalCompositeOperation = "source-over";
     lg.lineWidth = 1;
   }
   const w = spr.width,
     h = spr.height,
     peS = spr._pe || h;
+  if (carga > 0 && QUAL > 0) {
+    // seis traços curtos da cor do elemento correm para o corpo
+    const cor = COR[elementoDe(s)],
+      cy = pe - alvo * 0.5,
+      R0 = 4 + 18 * (1 - carga);
+    lg.strokeStyle = cor;
+    lg.lineWidth = 1;
+    lg.globalAlpha = 0.4 + 0.5 * carga;
+    lg.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + s.x! * 0.01;
+      lg.moveTo(x + Math.cos(a) * R0, cy + Math.sin(a) * R0 * 0.8);
+      lg.lineTo(x + Math.cos(a) * (R0 + 4), cy + Math.sin(a) * (R0 + 4) * 0.8);
+    }
+    lg.stroke();
+    lg.globalAlpha = 1;
+  }
   // skin especial (Épica ou Lendária): aura atrás do corpo para a raridade se ler de longe
   const aura = !SIM.ativo && s.mon ? AURA[rarArte(s.mon.rar)] : null;
   if (aura) auraSkin(aura, x, pe - hop, alvo, t + s.x! * 0.013, s.x!, s.y!);
@@ -1230,7 +1274,13 @@ function passoSomaGolpe() {
   }
 }
 // aura de poder do herói: cresce nos níveis 10, 20 e 30 (o jogador vê que a equipe está ficando forte)
-const COR_PODER = ["", "#9fe0ff", "#c48aff", "#ffd34a"];
+// cor do elemento do 1º monstro, clareada (violeta e dourado ficam só para a raridade das skins); os degraus se distinguem
+// pela forma: 1 = luz no chão, 2 = + halo, 3 = + três pontos orbitando
+function corPoder() {
+  const s = ativos()[0],
+    c = s ? COR[elementoDe(s)] : "#9fe0ff";
+  return tom(c, 0.35);
+}
 let tierPoder = 0;
 function nivelPoder() {
   return J.nivel >= 30 ? 3 : J.nivel >= 20 ? 2 : J.nivel >= 10 ? 1 : 0;
@@ -1239,7 +1289,7 @@ function passoPoder() {
   const n = nivelPoder();
   if (n > tierPoder && J.t > 1) {
     const P = J.jogador,
-      c = COR_PODER[n];
+      c = corPoder();
     anel(P.x, P.y, 40 + n * 12, c, 0.6);
     luzFlash(P.x, P.y, c, 80, 0.5);
     texto(P.x, P.y - 30, "Poder ↑", c, 15);
@@ -1250,28 +1300,28 @@ function passoPoder() {
 function auraPoder(x: number, y: number) {
   const n = nivelPoder();
   if (!n || !J.cena) return;
-  const c = COR_PODER[n],
+  const c = corPoder(),
     pul = 0.5 + 0.5 * Math.sin(J.t * 2),
-    r = 12 + n * 3;
+    r = 14;
   lg.globalCompositeOperation = "lighter";
-  lg.globalAlpha = (0.1 + 0.05 * n) * (0.8 + 0.2 * pul);
-  lg.drawImage(bolhaCor(J.cena, c), x - r * 1.4, y + 6 - r * 0.45, r * 2.8, r * 0.9); // luz no chão
-  lg.globalAlpha = (0.05 + 0.03 * n) * (0.7 + 0.3 * pul);
-  lg.drawImage(bolhaCor(J.cena, c), x - r, y - 12 - r, r * 2, r * 2); // halo no corpo
+  lg.globalAlpha = 0.16 * (0.8 + 0.2 * pul);
+  lg.drawImage(bolhaCor(J.cena, c), x - r * 1.4, y + 6 - r * 0.45, r * 2.8, r * 0.9); // 1: luz no chão
+  if (n >= 2) {
+    lg.globalAlpha = 0.1 * (0.7 + 0.3 * pul);
+    lg.drawImage(bolhaCor(J.cena, c), x - r, y - 12 - r, r * 2, r * 2); // 2: halo no corpo
+  }
   lg.globalAlpha = 1;
   lg.globalCompositeOperation = "source-over";
-  if (n >= 2 && QUAL > 0 && Math.random() < 0.08 * n)
-    J.parts.push({
-      x: J.jogador.x + rnd(-8, 8),
-      y: J.jogador.y + rnd(-2, 6),
-      vx: rnd(-3, 3),
-      vy: -rnd(16, 30),
-      vida: rnd(0.5, 0.9),
-      max: 0.9,
-      cor: c,
-      tam: 1,
-      g: 0
-    });
+  if (n >= 3) {
+    // 3: três pontos orbitando devagar em volta do herói (atrás dele ficam mais apagados)
+    lg.fillStyle = c;
+    for (let i = 0; i < 3; i++) {
+      const a = J.t * 1.4 + (i * Math.PI * 2) / 3;
+      lg.globalAlpha = Math.sin(a) > 0 ? 0.95 : 0.5;
+      lg.fillRect(Math.round(x + Math.cos(a) * 11), Math.round(y - 4 + Math.sin(a) * 4), 1, 1);
+    }
+    lg.globalAlpha = 1;
+  }
 }
 // moeda voando até o contador de Essência (a recompensa "entra" no placar)
 let voando = 0;

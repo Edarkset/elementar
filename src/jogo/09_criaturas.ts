@@ -8,6 +8,7 @@ import {
   ctx,
   defFonte,
   dist2,
+  elementoDe,
   escolha,
   FONTE,
   J,
@@ -15,6 +16,7 @@ import {
   linhagemDe,
   Q,
   R,
+  REAC,
   rnd,
   S,
   SIM,
@@ -1803,6 +1805,54 @@ export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
 export function fimSombrasInimigos() {
   SOMBRAS_EM_LOTE = false;
 }
+// teto de estados desenhados por quadro (silhueta extra por inimigo afetado)
+let estQ = -1,
+  estN = 0;
+function vezEstado() {
+  if (estQ !== quadroGeo) {
+    estQ = quadroGeo;
+    estN = 0;
+  }
+  return ++estN <= 40;
+}
+// elementos que reagem com algum monstro da equipe (refeito a cada meio segundo)
+let reacT = -1,
+  reacEls = new Set<string>();
+function reagePossivel(el: string) {
+  if (J.t - reacT > 0.5 || J.t < reacT) {
+    reacT = J.t;
+    reacEls = new Set();
+    const meus = new Set(ativos().map(s => elementoDe(s)));
+    for (const k in REAC) {
+      const [a, b] = k.split("|");
+      if (meus.has(a as Elemento)) reacEls.add(b);
+      if (meus.has(b as Elemento)) reacEls.add(a);
+    }
+  }
+  return reacEls.has(el);
+}
+// marca do elemento que o inimigo carrega: losango com contorno (antes um ponto de 2 px que ninguém via). Pisca quando a
+// janela de reação (4 s) está fechando; com contorno claro quando a equipe tem um elemento que reage com ele
+function marcaReacao(e: Inimigo, x: number, y: number, perto: boolean) {
+  const st = e.status!,
+    resta = 4 - (J.t - st.t);
+  if (resta <= 0) return;
+  if (!perto) {
+    lg.fillStyle = COR[st.el];
+    lg.fillRect(Math.round(x) - 1, y + 2, 2, 2);
+    return;
+  }
+  if (resta < 0.8 && Math.floor(J.t * 10) % 2) return;
+  const cx = Math.round(x),
+    cy = y;
+  lg.fillStyle = reagePossivel(st.el) ? "#f4f0d8" : "#140c1c";
+  lg.fillRect(cx - 1, cy - 3, 2, 6);
+  lg.fillRect(cx - 2, cy - 2, 4, 4);
+  lg.fillRect(cx - 3, cy - 1, 6, 2);
+  lg.fillStyle = COR[st.el];
+  lg.fillRect(cx - 1, cy - 2, 2, 4);
+  lg.fillRect(cx - 2, cy - 1, 4, 2);
+}
 export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
   const g = e._gq === quadroGeo && SOMBRAS_EM_LOTE ? (e._g as GeoIni | null) : geoInimigo(e, ox, oy, P);
   if (!g) return;
@@ -1846,10 +1896,10 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
     lg.globalAlpha *= clip;
     lg.translate(0, (1 - clip) * 3);
   }
-  if (rim && e.flash <= 0) {
+  if ((rim || e.vulner > 0) && e.flash <= 0) {
     const a0 = lg.globalAlpha;
     lg.globalAlpha = a0 * 0.6;
-    lg.drawImage(silhueta(spr, rim), -w / 2 - 1, -h - 1, w + 2, h + 2);
+    lg.drawImage(silhueta(spr, e.vulner > 0 ? "#e06a5a" : rim!), -w / 2 - 1, -h - 1, w + 2, h + 2); // vulnerável: contorno avermelhado
     lg.globalAlpha = a0;
   } // contorno de leitura
   // levou golpe: brilho branco por cima do corpo (mais leve em chefe, que apanha o tempo todo)
@@ -1880,6 +1930,30 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
     lg.drawImage(img, -w / 2, -h, w, h);
     lg.globalAlpha = a0;
     lg.globalCompositeOperation = "source-over";
+  }
+  // estado no corpo: um por vez (congelado > queimando), com teto por quadro para a horda cheia não pesar
+  if ((e.congela > 0 || e.dot > 0) && (g.det > 0 || e.chefe || e.mini || e.elite) && vezEstado()) {
+    const a0 = lg.globalAlpha;
+    if (e.congela > 0) {
+      lg.globalAlpha = a0 * 0.45;
+      lg.drawImage(silhueta(spr, "#bfe8ff"), -w / 2, -h, w, h);
+      lg.globalAlpha = a0 * 0.9;
+      lg.fillStyle = "#ffffff";
+      lg.fillRect(Math.round(-w * 0.2), Math.round(-h * 0.75), 1, 1); // brilhinhos do gelo
+      lg.fillRect(Math.round(w * 0.15), Math.round(-h * 0.45), 1, 1);
+    } else {
+      // queimando: brilho laranja só da cintura para baixo, pulsando
+      lg.save();
+      lg.beginPath();
+      lg.rect(-w / 2, -h * 0.5, w, h * 0.5);
+      lg.clip();
+      lg.globalCompositeOperation = "lighter";
+      lg.globalAlpha = a0 * (0.25 + 0.15 * Math.sin(J.t * 50 + e.fase));
+      lg.drawImage(silhueta(spr, "#ff8a3a"), -w / 2, -h, w, h);
+      lg.restore();
+      if (QUAL > 0 && Math.random() < 0.06) brasa(e.x + rnd(-w / 3, w / 3), e.y, h * 0.4, rnd(-4, 4), -rnd(10, 20));
+    }
+    lg.globalAlpha = a0;
   }
   if (e.virouElite > 0) {
     lg.globalAlpha = Math.min(1, e.virouElite * 2) * 0.7;
@@ -1920,9 +1994,14 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
     }
     lg.globalAlpha = 1;
   } // mira do Assassino
-  if (e.status) {
-    lg.fillStyle = COR[e.status.el];
-    lg.fillRect(Math.round(x) - 1, Math.round(y - z - h * 0.65) - 3, 2, 2);
+  if (e.status) marcaReacao(e, x, Math.round(y - z - h * 0.65) - 5, g.det > 0 || !!e.chefe || !!e.mini || !!e.elite);
+  if (e.cego > 0 && g.det > 0) {
+    // cego: dois pontinhos girando sobre a cabeça
+    lg.fillStyle = "#f4f0d8";
+    for (let i = 0; i < 2; i++) {
+      const a = J.t * 6 + i * Math.PI;
+      lg.fillRect(Math.round(x + Math.cos(a) * 4), Math.round(y - z - h * 0.85 + Math.sin(a) * 1.5), 1, 1);
+    }
   }
   if ((e.elite || e.mini) && !e.chefe) {
     lg.fillStyle = "#000";

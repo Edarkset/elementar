@@ -189,6 +189,16 @@ export function mostrarCartas(titulo: string, sub: string, cartas: Carta[], op: 
     tc.classList.toggle("com-fundo", !!f);
   }
   $("cartasTitulo").textContent = titulo;
+  {
+    // carimbo "NÍVEL 7" (só CSS): a classe sai e volta para a batida rodar de novo a cada tela de nível
+    const h = $("cartasTitulo")!;
+    h.classList.remove("carimbo");
+    if (op.carimbo) {
+      void h.offsetWidth;
+      h.classList.add("carimbo");
+    }
+    $("telaCartas")!.classList.toggle("fim", !!op.fim);
+  }
   $("cartasSub").innerHTML = sub || "";
   const box = $("cartas")!;
   box._abertaEm = performance.now();
@@ -769,7 +779,8 @@ export function abrirNivel(semAuto?: boolean) {
     if (cp) cartas.push(cp);
   }
   mostrarCartas(`Nível ${nvTela}`, resta ? `Escolha uma carta · mais ${resta} em seguida` : "Escolha uma carta.", cartas, {
-    revelar: true
+    revelar: true,
+    carimbo: true
   });
   if (R.rerolagens > 0) {
     const b = document.createElement("button");
@@ -2469,6 +2480,102 @@ export function quemCarregou(st: Partial<EstatisticasRun>) {
         : `<b>${nome(lider)}</b> foi quem mais causou dano.`;
   return `<div class="rd-titulo">Quem carregou a run</div>${barras}<div class="rd-nota">${nota}</div>`;
 }
+// ---------------------------------------------------------------- placar da tela de fim (estilo Balatro/Hades)
+// linhas entram uma a uma com o número contando e a nota subindo; a Essência aparece como conta (o 1º número é o do HUD)
+// e uma barra compara com o recorde. Um toque completa a contagem; com Efeitos reduzidos tudo já aparece pronto.
+const fmtFator = (n: number) => (Math.round(n * 100) / 100).toString().replace(".", ",");
+export function placarFim(o: { ess: number; baseEss: number; comboRun: number; recComboAntes: number; recEssAntes: number }) {
+  const mapa = R.vitoria ? JORNADA : R.profundidade + 1,
+    linha = (rot: string, v: number, extra = "", suf = "") =>
+      `<span class="pl-linha"><span>${rot}${extra}</span><b data-v="${v}" data-suf="${suf}">0${suf}</b></span>`;
+  // os fatores na mesma ordem do cálculo em derrota(); só os que mudam alguma coisa aparecem
+  const fatores = (
+    [
+      [1 + passiva("essencia"), "Lenda"],
+      [R.vitoria || R.abismo ? 1.5 : 1, "Jornada"],
+      [relMods().ess, "Relíquias"],
+      [bonusLoja("ganancia"), "Santuário"]
+    ] as [number, string][]
+  ).filter(([f]) => Math.abs(f - 1) > 0.001);
+  const conta = fatores.length
+    ? `${o.baseEss}${fatores.map(([f, n]) => ` <i>× ${fmtFator(f)} ${n}</i>`).join("")} = <b>${o.ess}</b>`
+    : `${o.baseEss} de Essência na run`;
+  const topo = Math.max(1, o.ess, o.recEssAntes),
+    novoRec = !R.teste && o.ess > o.recEssAntes && o.recEssAntes > 0;
+  return (
+    `<span class="placar" id="placar">` +
+    linha("Abates", R.abates) +
+    linha("Maior combo", o.comboRun, o.comboRun > o.recComboAntes && o.recComboAntes > 0 ? ` <em>recorde!</em>` : "") +
+    linha("Chefes", R.chefesVencidos || 0) +
+    linha("Mapa", mapa, "", mapa <= JORNADA ? `/${JORNADA}` : "") +
+    `<span class="pl-total"><span class="pl-linha"><span>Essência</span><b class="conta-ess" data-v="${o.ess}" data-pre="+">+0</b></span>` +
+    `<span class="pl-conta">${conta}</span>` +
+    `<span class="pl-barra" style="--w:${((o.ess / topo) * 100).toFixed(1)}%">${o.recEssAntes > 0 ? `<i style="left:${((o.recEssAntes / topo) * 100).toFixed(1)}%"></i>` : ""}</span>` +
+    `<span class="pl-rec">${novoRec ? "<b>Novo recorde de Essência!</b>" : o.recEssAntes > 0 ? `recorde ${o.recEssAntes}` : "primeira marca"} · total ${META.essencia}</span></span>` +
+    `</span>`
+  );
+}
+export function animarPlacar() {
+  const pl = document.getElementById("placar");
+  if (!pl) return;
+  const itens = [...pl.querySelectorAll<HTMLElement>(".pl-linha")],
+    nums = itens.map(l => l.querySelector<HTMLElement>("b[data-v]")!),
+    mostrar = (i: number, k: number) => {
+      const b = nums[i],
+        v = +b.dataset.v!;
+      itens[i].classList.add("vis");
+      itens[i].parentElement!.classList.add("vis"); // a caixa da Essência só aparece com a linha dela
+      b.textContent = (b.dataset.pre || "") + Math.round(v * (1 - Math.pow(1 - k, 3))) + (b.dataset.suf || "");
+    };
+  let feito = false;
+  const completar = () => {
+    if (feito) return;
+    feito = true;
+    itens.forEach((_, i) => mostrar(i, 1));
+    pl.classList.add("pronto");
+  };
+  if (efeitosReduzidos() || SIM.ativo) return completar();
+  // um toque no painel (fora dos botões e do bloco de detalhes) completa a contagem
+  const rol = pl.closest(".rolagem") as HTMLElement | null,
+    toque = (ev: Event) => {
+      if (!(ev.target as HTMLElement).closest("button, summary")) completar();
+    };
+  rol?.addEventListener("pointerdown", toque);
+  const t0 = performance.now(),
+    ATRASO = 350,
+    PASSO = 250,
+    CONTA = 420,
+    tocou: boolean[] = [];
+  const passo = () => {
+    if (!pl.isConnected || feito) {
+      rol?.removeEventListener("pointerdown", toque);
+      return;
+    }
+    const t = performance.now() - t0;
+    let fim = true;
+    itens.forEach((_, i) => {
+      const k = (t - ATRASO - i * PASSO) / CONTA;
+      if (k < 0) {
+        fim = false;
+        return;
+      }
+      if (!tocou[i]) {
+        tocou[i] = true;
+        som("degrau", Math.min(10, i * 2)); // cada linha uma nota acima
+      }
+      if (k < 1 && i === itens.length - 1) som("moeda");
+      mostrar(i, Math.min(1, k));
+      if (k < 1) fim = false;
+    });
+    if (fim) {
+      completar();
+      rol?.removeEventListener("pointerdown", toque);
+      return;
+    }
+    requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
 // vitória da Jornada (chefe do mapa 9): encerrar com o prêmio ou seguir no Abismo, sem fim, valendo recorde
 export function vitoria() {
   defPausado(true);
@@ -2526,6 +2633,14 @@ export function derrota() {
       bonusLoja("ganancia")
   );
   META.essencia += ess;
+  // recordes só de exibição (placar e "recorde N" do combo no HUD): lidos antes de atualizar, para a tela comparar
+  const comboRun = Math.max(J.comboMax, ...(R.st?.mapas || []).map(m => m.combo || 0)),
+    recComboAntes = META.recordeCombo || 0,
+    recEssAntes = META.recordeEss || 0;
+  if (!R.teste) {
+    META.recordeCombo = Math.max(recComboAntes, comboRun);
+    META.recordeEss = Math.max(recEssAntes, ess);
+  }
   const relatorio = fecharRelatorio(), // antes de qualquer saída da tela: "Nova run" troca a run
     pacto = R.pacto.slice() as Elemento[],
     inicial = R.inicial,
@@ -2559,9 +2674,13 @@ export function derrota() {
     : prox
       ? `Faltam <b>${precoLoja(prox) - META.essencia}</b> de Essência para ${prox.nome}.`
       : "";
+  const baseEss = R.essenciaRun + Math.floor((R.abatesPeso ?? R.abates) / 15),
+    resumo = resumoRun();
   mostrarCartas(
     R.vitoria ? "Vitória!" : R.abismo ? "O Abismo venceu" : recorde ? "Novo recorde!" : "A equipe caiu",
-    `${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`} · Abates: ${R.abates} · Maior combo: ${J.comboMax}<br>Essência ganha: <b class="conta-ess" data-v="${ess}">+${ess}</b> (total ${META.essencia}). ${dica}${txtMis}${resumoRun()}`,
+    placarFim({ ess, baseEss, comboRun, recComboAntes, recEssAntes }) +
+      `<span class="pl-nota">${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`}. ${dica}${txtMis}</span>` +
+      (resumo ? `<details class="pl-det"><summary>De onde veio o dano · Quem carregou</summary>${resumo}</details>` : ""),
     [
       // "só mais uma" em 1 toque: a mesma Aliança, direto na escolha do monstro inicial
       {
@@ -2606,27 +2725,10 @@ export function derrota() {
           ]
         : [])
     ],
-    { fundo: recorde || R.vitoria || R.abismo ? "ui__vitoria" : "ui__derrota" }
+    { fundo: recorde || R.vitoria || R.abismo ? "ui__vitoria" : "ui__derrota", fim: true }
   );
-  // a Essência ganha sobe contando de 0 até o total (700 ms), com o tilintar das moedas: o prêmio da run se sente
-  const ce = document.querySelector(".conta-ess") as HTMLElement | null;
-  if (ce && ess > 0 && !efeitosReduzidos()) {
-    const t0 = performance.now();
-    const passo = () => {
-      if (!ce.isConnected) return;
-      const k = Math.min(1, (performance.now() - t0) / 700),
-        v = Math.round(ess * (1 - Math.pow(1 - k, 3)));
-      ce.textContent = "+" + v;
-      if (k < 1) {
-        som("moeda");
-        requestAnimationFrame(passo);
-      }
-    };
-    ce.textContent = "+0";
-    setTimeout(passo, 350);
-  }
+  animarPlacar();
 }
-
 // ================================================================ especial individual (escolhido pelo jogador, dispara sozinho)
 export function recargaEspecial(s: Selo) {
   const r = D.especial_regras;

@@ -78,9 +78,11 @@ const RAIZ = path.join(__dirname, "..");
 
   // progresso permanente: o campo estragado sai (o jogo usa o padrão) e o resto fica
   caso("números inválidos saem", () => {
-    const r = ler(comMeta({ essencia: "muito", recorde: -3, dexMarco: null }));
+    const r = ler(comMeta({ essencia: "muito", recorde: -3, dexMarco: null, recordeCombo: "999", recordeEss: -1 }));
     assert.equal("essencia" in r.meta, false);
     assert.equal("recorde" in r.meta, false);
+    assert.equal("recordeCombo" in r.meta, false);
+    assert.equal("recordeEss" in r.meta, false);
     assert.equal("dexMarco" in r.meta, false);
     assert.deepEqual(r.meta.liberados, exemplo.meta.liberados);
   });

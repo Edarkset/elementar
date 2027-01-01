@@ -1114,15 +1114,18 @@ export function desenharBarraChefe() {
     desenharAnuncio();
     return;
   }
+  // faixa fixa logo abaixo do HUD (nome em cima, barra de 10 px, "%" à direita, losango na troca de fase): combo, brado e
+  // queda do combo descem para baixo dela (body.com-chefe), e nada do centro da tela fica coberto
   const w = Math.min(W * 0.84, 420),
     x = (W - w) / 2,
-    y = Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 70),
+    y = HUD_BAIXO + 24,
+    bh = 10,
     frac = Math.max(0, ch.hp / ch.max);
   ctx.globalAlpha = 0.92;
   ctx.fillStyle = "rgba(18,14,26,.85)";
-  ctx.fillRect(x - 4, y - 20, w + 8, 32);
+  ctx.fillRect(x - 6, y - 20, w + 12, bh + 26);
   ctx.fillStyle = "#3a2a30";
-  ctx.fillRect(x, y, w, 7);
+  ctx.fillRect(x, y, w, bh);
   // rastro: a parte que acabou de sair fica clara e desce atrasada (cada golpe forte se vê na barra)
   ch.hpVis = Math.max(frac, Math.min(1, ch.hpVis ?? frac));
   const agora = performance.now(),
@@ -1130,26 +1133,48 @@ export function desenharBarraChefe() {
   ch.tBarra = agora;
   if (ch.hpVis > frac) {
     ctx.fillStyle = "#fff6e0";
-    ctx.fillRect(x + w * frac, y, w * (ch.hpVis - frac), 7);
+    ctx.fillRect(x + w * frac, y, w * (ch.hpVis - frac), bh);
     ch.hpVis = Math.max(frac, ch.hpVis - ((ch.tRastro ?? 0) > 0 ? 0 : 0.72 * dtBarra));
     ch.tRastro = (ch.tRastro ?? 0.35) - dtBarra;
   } else ch.tRastro = 0.35;
   ctx.fillStyle = ch.imortal ? "#c8c8e0" : ch.chefe ? "#d6ab4f" : "#e06a5a";
-  ctx.fillRect(x, y, w * frac, 7);
+  ctx.fillRect(x, y, w * frac, bh);
+  ctx.fillStyle = "rgba(255,255,255,.28)"; // brilho na metade de cima: a barra lê como peça, não como risco
+  ctx.fillRect(x, y, w * frac, 3);
   if (ch.chefe && ch.def && ch.def.fase2) {
-    ctx.fillStyle = "#f2e7c9";
-    ctx.fillRect(x + w * 0.5 - 1, y - 2, 2, 11);
+    // losango na troca de fase: aceso enquanto a fase 2 não chegou, apagado depois
+    const lx = x + w * 0.5,
+      ly = y + bh / 2,
+      r = 7;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly - r);
+    ctx.lineTo(lx + r, ly);
+    ctx.lineTo(lx, ly + r);
+    ctx.lineTo(lx - r, ly);
+    ctx.closePath();
+    ctx.fillStyle = frac > 0.5 ? "#f2e7c9" : "#5a4a40";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#120f1c";
+    ctx.stroke();
   }
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(10,8,18,.9)";
+  ctx.font = `700 13px "Nunito", system-ui, sans-serif`;
+  const nomeCh =
+    ch.nome + (ch.imortal ? " · Imortal" : "") + (ch.bebado > 0 ? " · Bêbado" : "") + (fadigaChefe(ch) > 1.2 ? " · Cansado" : "");
   ctx.textAlign = "left";
-  ctx.font = `600 13px "Nunito", system-ui, sans-serif`;
+  ctx.strokeText(nomeCh, x, y - 6);
   ctx.fillStyle = "#f2e7c9";
-  ctx.fillText(
-    ch.nome + (ch.imortal ? " · Imortal" : "") + (ch.bebado > 0 ? " · Bêbado" : "") + (fadigaChefe(ch) > 1.2 ? " · Cansado" : ""),
-    x,
-    y - 6
-  );
+  ctx.fillText(nomeCh, x, y - 6);
+  const pc = ch.imortal ? "∞" : Math.max(frac > 0 ? 1 : 0, Math.ceil(frac * 100)) + "%";
+  ctx.textAlign = "right";
+  ctx.strokeText(pc, x + w, y - 6);
+  ctx.fillStyle = ch.chefe ? "#ffe6a6" : "#ffb0a0";
+  ctx.fillText(pc, x + w, y - 6);
   ctx.globalAlpha = 1;
-  desenharAnuncio(y);
+  desenharAnuncio(Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 100)); // o anúncio do golpe fica abaixo do combo (o brado some enquanto ele está na tela)
   // seta para o carvalho do Koschei quando ele está fora da tela
   const c = ch.carvalho;
   if (c && !c.morto) {

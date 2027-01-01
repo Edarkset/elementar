@@ -29,7 +29,10 @@
           ><button class="btn-hud" id="btnPausa" aria-label="Pausar">II</button>
         </div>
         <div class="barra vida" aria-label="Vida da equipe"><i id="barVida"></i><b id="barEscudo"></b></div>
-        <div class="barra xp" aria-label="Experiência"><i id="barXp"></i></div>
+        <div class="linha-xp">
+          <div class="barra xp" aria-label="Experiência"><i id="barXp"></i></div>
+          <span class="nv-hud" id="nvHud" aria-label="Nível">Nv 1</span><span class="nv-guard" id="nvGuard"></span>
+        </div>
         <div class="chips" id="chips"></div>
       </div>
       <div class="febre" id="febre" aria-hidden="true"></div>
@@ -45,10 +48,10 @@
         </div>
         <div class="botoes-dir">
           <button class="circ esq comb" id="btnComb" aria-label="Especial combinado">
-            <i id="combFill"></i><span id="combNome">Combo</span>
+            <i id="combFill"></i><span id="combNome">Combo</span><b class="tecla" data-pc="E" data-pad="X"></b>
           </button>
-          <button class="circ esq" id="btnEsq" aria-label="Esquiva"><i id="esqFill"></i><span>Esquiva</span></button>
-          <button class="circ ult" id="btnUlt" aria-label="Despertar Elemental"><i id="ultFill"></i><span>Despertar</span></button>
+          <button class="circ esq" id="btnEsq" aria-label="Esquiva"><i id="esqFill"></i><span>Esquiva</span><b class="tecla" data-pc="Shift" data-pad="A"></b></button>
+          <button class="circ ult" id="btnUlt" aria-label="Despertar Elemental"><i id="ultFill"></i><span>Despertar</span><b class="tecla" data-pc="Espaço" data-pad="B"></b></button>
         </div>
       </div>
       <div class="toast" id="toast"></div>

@@ -18,6 +18,7 @@ import {
   LINHA,
   lo,
   MAPA_SEG,
+  META,
   nomeForma,
   passoRelogioDesenho,
   pausado,
@@ -523,10 +524,17 @@ export function desenhar(dt: number) {
   );
   ctx.imageSmoothingEnabled = false;
   if (J.vida / J.vidaMax < 0.3) {
-    ctx.globalAlpha = 0.12 + 0.08 * Math.sin(J.t * 8);
-    ctx.fillStyle = "#c8473b";
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalAlpha = 1;
+    if (efeitosReduzidos()) {
+      // Efeitos reduzidos: vinheta vermelha fixa nas bordas, sem a tela inteira piscar
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(vinhetaPerigo(), 0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+    } else {
+      ctx.globalAlpha = 0.12 + 0.08 * Math.sin(J.t * 8);
+      ctx.fillStyle = "#c8473b";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
   }
   // contato: pulso vermelho nas bordas (diz "você está sendo ferido" sem cobrir o centro)
   if ((J.pulsoBorda || 0) > 0 || (J.piscaHeroi || 0) > 0) {
@@ -1229,10 +1237,48 @@ const COR_BRADO: Record<number, string> = {
   200: "#ff6ad0",
   300: "#9fe0ff"
 };
+// anel de recarga de um botão de ação: grava --p só quando o valor muda (passos de 0,5%)
+function anelRecarga(id: string, p: number) {
+  const el = $(id),
+    v = (Math.round(Math.max(0, Math.min(1, p)) * 200) / 200).toFixed(3);
+  if (el && el._p !== v) {
+    el._p = v;
+    el.style.setProperty("--p", v);
+  }
+}
+// vinheta vermelha de vida baixa (Efeitos reduzidos): imagem pequena pronta, desenhada esticada
+let vinhetaPerigoC: HTMLCanvasElement | null = null;
+function vinhetaPerigo() {
+  if (!vinhetaPerigoC) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d")!,
+      gr = g.createRadialGradient(64, 64, 30, 64, 64, 91);
+    gr.addColorStop(0, "rgba(200,71,59,0)");
+    gr.addColorStop(1, "rgba(200,71,59,.5)");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 128, 128);
+    vinhetaPerigoC = c;
+  }
+  return vinhetaPerigoC;
+}
+/** run em que o recorde de combo já foi anunciado (o brado "NOVO RECORDE!" sai uma vez por run) */
+let recBatido: Run | null = null;
+/** "NOVO RECORDE!" que caiu durante um anúncio do chefe: sai quando o anúncio termina (guarda a run, para não vazar para a próxima) */
+let recPendente: Run | null = null;
 function brado(nome: string, m: number) {
   const el = $("brado");
   if (!el) return;
+  // com chefe e anúncio do golpe na tela o brado fica escondido: sem som também; o recorde espera o anúncio acabar
+  const bc = document.body.classList;
+  if (bc.contains("com-chefe") && bc.contains("com-anuncio")) {
+    if (nome === "NOVO RECORDE!") recPendente = R;
+    return;
+  }
   el.textContent = nome;
+  // logo abaixo do combo do jeito que ele está agora (com chefe, cadeia ou recorde o combo fica mais alto)
+  const cb = $("combo");
+  el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "";
   el.style.setProperty("--c", COR_BRADO[m] || "#fff3c4");
   el.dataset.g = m >= 100 ? "2" : m >= 50 ? "1" : "0";
   el.classList.remove("vis");
@@ -1390,7 +1436,17 @@ export function hud() {
   }
   // nível guardado (espera entre telas nos mapas 1-3): a barra fica dourada até a tela abrir, para não pegar de surpresa
   $("barXp")!.parentElement!.classList.toggle("guardado", J.niveisPend > 0);
-  $("ultFill").style.height = `${J.desp > 0 ? (J.desp / D.despertar.duracao_seg) * 100 : J.ult}%`;
+  $("barXp")!.parentElement!.classList.toggle("quase", J.xp / J.xpProx > 0.85); // perto do nível: a barra brilha mais
+  // nível à vista: selo "Nv 7" ao lado da barra e "+2" quando há níveis guardados esperando a tela
+  {
+    const pend = J.niveisPend || 0,
+      nv = `Nv ${Math.max(1, J.nivel - pend)}`,
+      g = pend > 0 ? `+${pend}` : "",
+      eNv = $("nvHud"),
+      eG = $("nvGuard");
+    if (eNv && eNv.textContent !== nv) eNv.textContent = nv;
+    if (eG && eG.textContent !== g) eG.textContent = g;
+  }
   $("btnUlt").classList.toggle("pronto", J.ult >= 100 && J.desp <= 0);
   {
     const b = $("btnBolsa");
@@ -1408,8 +1464,24 @@ export function hud() {
   cb2.title = tc.nome;
   cb2.classList.toggle("pronto", J.comb <= 0);
   cb2!.classList.toggle("carregado", J.comb <= 0 && !!J.cadeiaReac && reacoesNaCadeia() >= 2); // Detonação vale a pena agora
-  $("combFill").style.height = `${J.comb > 0 ? (1 - J.comb / D.combinado_regras.recarga_seg) * 100 : 100}%`;
-  $("esqFill").style.height = `${J.dashCd > 0 ? (1 - J.dashCd / D.esquiva.recarga_seg) * 100 : 100}%`;
+  // recarga em anel (conic-gradient no css): --p vai de 0 a 1; pronto, o anel some e o botão dá um estouro só
+  anelRecarga("btnUlt", J.desp > 0 ? J.desp / D.despertar.duracao_seg : Math.min(100, J.ult) / 100);
+  anelRecarga("btnComb", J.comb > 0 ? 1 - J.comb / D.combinado_regras.recarga_seg : 1);
+  anelRecarga("btnEsq", J.dashCd > 0 ? 1 - J.dashCd / D.esquiva.recarga_seg : 1);
+  $("btnEsq")!.classList.toggle("cheio", J.dashCd <= 0);
+  // faixa fixa do chefe (ou mini) logo abaixo do HUD: combo, brado e queda do combo descem para baixo dela
+  {
+    const temChefe = !!((J.chefeVivo && J.chefeVivo.hp > 0) || J.inimigos.some(e => e.mini && e.hp > 0)),
+      bc = document.body.classList;
+    if (bc.contains("com-chefe") !== temChefe) bc.toggle("com-chefe", temChefe);
+    // anúncio do golpe na tela: com chefe, o brado (prêmio) se esconde para o aviso (perigo) ler sozinho
+    if (bc.contains("com-anuncio") !== !!J.anuncio) bc.toggle("com-anuncio", !!J.anuncio);
+    if (recPendente && !J.anuncio) {
+      const r = recPendente;
+      recPendente = null;
+      if (r === R) brado("NOVO RECORDE!", 150);
+    }
+  }
   const cb = $("combo"),
     cad = J.cadeiaReac ? cadeiaReacao() : 1,
     vidaF = J.vida / Math.max(1, J.vidaMax),
@@ -1418,6 +1490,9 @@ export function hud() {
       cad > 1 || furia
         ? `<span class="cadeia">${cad > 1 ? `Reações ×${cad.toFixed(2).replace(/0$/, "").replace(".", ",")}` : ""}${cad > 1 ? furia : furia.slice(3)}</span>`
         : "";
+  // quase-lá: passando de 80% do recorde de combo (de runs anteriores), o alvo aparece; ao bater, brado uma vez por run
+  const recC = META.recordeCombo || 0,
+    txtRecC = recC >= 20 && J.combo >= recC * 0.8 && J.combo <= recC ? ` · <span class="rec">recorde ${recC}</span>` : "";
   if (J.combo >= 5 || txtCad) {
     cb.classList.add("vis");
     if (J.combo !== comboAnt || txtCad !== cadAnt) {
@@ -1425,10 +1500,14 @@ export function hud() {
       // o número é um elemento novo a cada abate: a animação "tic" roda sozinha e o combo pipoca a cada golpe
       cb.innerHTML =
         (J.combo >= 5
-          ? `Combo <b class="num">${J.combo}</b><small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP</small>`
+          ? `Combo <b class="num">${J.combo}</b><small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP${txtRecC}</small>`
           : "") + txtCad;
       cb!.style.setProperty("--k", Math.min(1, J.combo / 150).toFixed(3)); // cresce aos poucos até o combo 150
       for (const [m, nome] of BRADOS) if (comboAnt < m && J.combo >= m) brado(nome, m);
+      if (recC >= 20 && J.combo > recC && recBatido !== R) {
+        recBatido = R; // depois dos brados de marca: se os dois caem no mesmo golpe, o recorde é o que fica na tela
+        brado("NOVO RECORDE!", 150);
+      }
       cb!.dataset.n = J.combo >= 100 ? "3" : J.combo >= 50 ? "2" : J.combo >= 25 ? "1" : "0"; // o combo cresce em cor e tamanho
       if (J.combo !== comboAnt && J.combo >= 10 && J.combo % (J.combo >= 50 ? 5 : 10) === 0) {
         cb.classList.remove("pop");
@@ -1439,10 +1518,11 @@ export function hud() {
     // relógio do combo: a linha embaixo encolhe até zerar (a janela de 2,5 s fica visível)
     if (J.combo >= 5) cb!.style.setProperty("--t", (Math.max(0, J.comboT) / D.combo.janela_seg).toFixed(2));
   } else cb.classList.remove("vis");
-  // borda da tela esquenta com o combo (dourado, laranja, magenta) e esfria quando ele cai
+  // o topo da tela esquenta com o combo (dourado, laranja, magenta) e esfria quando ele cai. Só o topo: as bordas são do
+  // perigo (vida baixa, contato) e o centro é do prêmio; com vida abaixo de 30% o brilho some para o aviso de perigo ler sozinho
   {
     const f = $("febre"),
-      n = J.combo >= 100 ? "3" : J.combo >= 50 ? "2" : J.combo >= 25 ? "1" : "0";
+      n = vidaF < 0.3 ? "0" : J.combo >= 100 ? "3" : J.combo >= 50 ? "2" : J.combo >= 25 ? "1" : "0";
     if (f && f.dataset.n !== n) f.dataset.n = n;
   }
   // o combo quebrou: o número cai e mostra até onde chegou (e se foi o melhor da run)

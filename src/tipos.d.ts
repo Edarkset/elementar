@@ -90,6 +90,8 @@ type ArteCarregada = Imagem & { src?: string };
 interface HTMLElement {
   _v?: number;
   _u?: boolean;
+  /** último --p do anel de recarga (hud) */
+  _p?: string;
   _escolhendo?: boolean;
   /** quando a tela de cartas abriu (performance.now), para a trava contra toque acidental */
   _abertaEm?: number;
@@ -339,6 +341,10 @@ interface Meta {
   vibrar?: boolean;
   /** quantas Jornadas foram vencidas */
   jornadas?: number;
+  /** maior combo de todas as runs (só exibição: "recorde N" e "NOVO RECORDE!" no HUD) */
+  recordeCombo?: number;
+  /** maior Essência ganha numa run (barra do placar da tela de fim) */
+  recordeEss?: number;
   diarias?: AindaSemTipo;
 }
 // ---------------------------------------------------------------- save conferido na leitura (00_save.js)
@@ -1093,6 +1099,8 @@ interface OpcoesCartas {
   /** arte de fundo (ui__...) */ fundo?: string;
   grade?: boolean;
   /** cartas entram viradas e se revelam */ revelar?: boolean;
+  /** título como carimbo (tela de nível) */ carimbo?: boolean;
+  /** tela de fim de run: placar que rola e botões presos no rodapé */ fim?: boolean;
 }
 
 /** uma carta das telas de escolha (mostrarCartas) */

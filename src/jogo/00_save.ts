@@ -101,7 +101,8 @@ function sanearMeta(m: unknown, cat: Catalogo, avisos: string[]): SaveLido["meta
     delete out[k];
     avisos.push(`${k}: ${motivo}`);
   };
-  for (const k of ["essencia", "recorde", "jornadas"]) if (k in out && !ehNumNaoNeg(out[k])) tirar(k, "não era um número válido");
+  for (const k of ["essencia", "recorde", "jornadas", "recordeCombo", "recordeEss"])
+    if (k in out && !ehNumNaoNeg(out[k])) tirar(k, "não era um número válido");
   if ("dexMarco" in out && !ehNumNaoNeg(out.dexMarco)) tirar("dexMarco", "não era um número válido");
   // listas de ids: só ficam os que o conteúdo tem (um id desconhecido quebrava o Pacto e as telas de coleção)
   const listas: [string, ReadonlySet<string>][] = [

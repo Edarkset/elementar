@@ -596,6 +596,7 @@ function passoSurgimentos(dt: number) {
 /** inimigos: movimento, golpes, status e mortes. Devolve false se o mapa acabou no meio do quadro. */
 function passoInimigos(dt: number, P: Ponto): boolean {
   const temGuarda = J.crias.length > 0 && J.crias.some(c => c.guarda); // só procura o servo-escudo se existir algum (era uma busca por inimigo, todo quadro)
+  J.contQ = 0; // dano de contato somado neste quadro (teto abaixo)
   for (const e of J.inimigos) {
     if (e.escAlvo && e.esc !== e.escAlvo) {
       e.esc = Math.min(e.escAlvo, (e.esc || 1) + dt * 0.7);
@@ -639,6 +640,13 @@ function passoInimigos(dt: number, P: Ponto): boolean {
     const dP = Math.hypot(P.x - e.x, P.y - e.y);
     if (dP < e.r + 5 && J.invuln <= 0 && !e.oculto && !(e.surgindo > 0) && !e.estatua && !e.noAr) {
       let dano = ameacaDiretor() * tal.defesa() * e.dano * dt * (e.cego > 0 ? 0.3 : 1) * (J.reducao > 0 ? 0.7 : 1);
+      // teto de contato: a horda toda encostada tira no máximo 30% da vida por segundo. A morte deixa de ser súbita
+      // (antes 3 inimigos do mapa 9 matavam da vida cheia em ~2 s): a vida cai e dá tempo de reagir
+      {
+        const teto = J.vidaMax * 0.3 * dt;
+        dano = Math.min(dano, Math.max(0, teto - J.contQ));
+        J.contQ += dano;
+      }
       if (J.escudo > 0) {
         const a = Math.min(J.escudo, dano);
         J.escudo -= a;
@@ -740,9 +748,10 @@ function passoInimigos(dt: number, P: Ponto): boolean {
           break;
         }
       }
-    } else if (J.invuln <= 0 && dist2(b, P) < 25) {
+    } else if (J.invuln <= 0 && dist2(b, P) < 25 && !(J.t < (J.tBalaIF ?? 0))) {
+      // depois de uma bala, 0,2 s em que as outras atravessam: uma rajada não tira 80% da vida no mesmo quadro
       b.vida = 0;
-      feriJogador(b.dano, b.el);
+      if (feriJogador(b.dano, b.el)) J.tBalaIF = J.t + 0.2;
       if (b.cura && b.dono && b.dono.hp > 0) b.dono.hp = Math.min(b.dono.max, b.dono.hp + b.dano * 0.5);
     }
     if (b.solo && Math.random() < dt * 2.5) pintarSolo(b.x, b.y, 3, b.solo, b.solo === "fogo" ? 5 : undefined);
@@ -1121,6 +1130,19 @@ function passoCristais(dt: number, P: Ponto, rm: Sinergia["rm"]) {
     }
   }
   J.gemas = J.gemas.filter(g => !g.pega);
+  if (J.imas && J.imas.length)
+    J.imas = J.imas.filter(m => {
+      if (dist2(m, P) > 12 * 12) return true;
+      J.gemas.forEach(g => (g.puxar = true));
+      if (!SIM.ativo) {
+        som("jackpot");
+        anel(P.x, P.y, 60, "#ffd34a", 0.6);
+        luzFlash(P.x, P.y, "#ffe9a0", 90, 0.5);
+        texto(P.x, P.y - 30, "Ímã! Todos os cristais", "#ffd34a", 15);
+        vibrar([30, 30, 80]);
+      }
+      return false;
+    });
   fundirCristais(P);
   atualizarMoedasBaus(dt, ima);
 }

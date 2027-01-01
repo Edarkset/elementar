@@ -278,6 +278,38 @@ export function desenhar(dt) {
     if (Math.floor(J.t * 4) % 2) lg.fillRect(Math.round(f.x - ox), Math.round(f.y - oy - s.height / 2) - 4, 1, 2);
   }
   desenharMoedasBaus(ox, oy);
+  // ímã no chão: ferradura vermelha com pontas de prata, brilho dourado pulsando e coluna de luz (dá para ver de longe)
+  if (J.imas)
+    for (const m of J.imas) {
+      const x = m.x - ox,
+        y = m.y - oy + Math.sin(J.t * 4 + m.x) * 1.2;
+      if (x < -20 || y < -40 || x > VW + 20 || y > VH + 20) continue;
+      const pul = 0.5 + 0.5 * Math.sin(J.t * 5 + m.x);
+      sombraContato(x, y + 6, 10, 0.45);
+      lg.globalCompositeOperation = "lighter";
+      lg.globalAlpha = 0.3 + 0.25 * pul;
+      lg.drawImage(bolhaCor(J.cena, "#ffd34a"), x - 12, y - 12, 24, 24);
+      lg.globalAlpha = 0.25 + 0.15 * pul;
+      lg.fillStyle = "#ffd34a";
+      lg.fillRect(Math.round(x) - 2, Math.round(y) - 60, 4, 56);
+      lg.globalAlpha = 1;
+      lg.globalCompositeOperation = "source-over";
+      lg.lineCap = "butt";
+      lg.strokeStyle = "#5a0e14";
+      lg.lineWidth = 3.6;
+      lg.beginPath();
+      lg.arc(x, y - 1, 4, 0, Math.PI);
+      lg.stroke();
+      lg.strokeStyle = "#e0343e";
+      lg.lineWidth = 2.4;
+      lg.beginPath();
+      lg.arc(x, y - 1, 4, 0, Math.PI);
+      lg.stroke();
+      lg.fillStyle = "#e8eef4";
+      lg.fillRect(Math.round(x - 5.2), Math.round(y - 5), 2.4, 3);
+      lg.fillRect(Math.round(x + 2.8), Math.round(y - 5), 2.4, 3);
+      lg.lineWidth = 1;
+    }
   // gemas de XP: cristal pequeno (losango) com face clara e brilho piscando
   // cristais com a cor do valor (azul, verde, roxo, dourado, como em Vampire Survivors) e um brilho aditivo que pulsa
   lg.globalCompositeOperation = "lighter";

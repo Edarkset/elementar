@@ -563,7 +563,7 @@ export function spawnInimigo(kForcado?: number, elForcado?: string) {
     elite = Math.random() < 0.035;
   const sorteado = Math.random() < 0.85 ? u.elemento : escolha(ELS),
     el = elForcado ?? sorteado, // o sorteio acontece sempre: a escolta não muda a sequência dos números aleatórios
-    hp = DIF.hp * hordaF("hordaVida") * base.hp * dificuldade() * (1 + J.t / 90) * (elite ? 7 : 1);
+    hp = DIF.hp * hordaF("hordaVida") * base.hp * dificuldade() * (1 + J.t / 90) * (elite ? 7 : 1) * HORDA_FIM();
   const hx = VW / 2 + 10,
     hy = VH / 2 + 10,
     px = lado < 2 ? rnd(-hx, hx) : lado === 2 ? -hx : hx,
@@ -687,9 +687,18 @@ export function spawnChefe(mini: boolean) {
   if (mini) toast(`Mini-chefe: ${nome}`);
   else cenaChefe(e, nome, J.eraChefe);
 }
+// horda 30% mais resistente do mapa 5 em diante: o teto de contato protege todo mundo, e a pressão que sobra pede poder de dano
+const HORDA_FIM = () => (R.profundidade >= 4 ? 1.3 : 1);
 export function maisProximo(o: Ponto | Selo, alc: number, f?: (e: Inimigo) => boolean): Inimigo | null {
   let best: Inimigo | null = null,
     bd = alc * alc;
+  // Koschei imortal: o carvalho (e depois o ovo) vem antes da horda quando está ao alcance. Antes só era mirado sem
+  // nenhum inimigo por perto, e com a horda em volta a luta travava (lutas de 400 a 1100 s medidas pelo robô)
+  if (!f && J.cena && J.chefeVivo && J.chefeVivo.imortal) {
+    const ch = J.chefeVivo,
+      k = ch.carvalho && !ch.carvalho.morto ? ch.carvalho : J.cena.lista.find(p => p.ovoMorte && !p.morto);
+    if (k && dist2(o, k) < bd) return k;
+  }
   for (const e of J.inimigos) {
     if (e.hp <= 0 || e.oculto || (e.imortal && e.hp <= 1) || (f && !f(e))) continue;
     const d = dist2(o, e);
@@ -1303,6 +1312,9 @@ export function morrer(e: Inimigo) {
     soltarMoedas(e.x, e.y, nm);
   }
   if (e.mini || (e.elite && !e.chefe && !e.daOnda && Math.random() < 0.1)) soltarBau(e.x, e.y, "prata");
+  // ímã no chão (como no Vampire Survivors): a elite às vezes deixa um; ao pegar, todos os cristais do mapa voam até você.
+  // O jogador escolhe a hora: guardar o ímã para quando o chão estiver cheio é o pequeno prazer de cassino
+  if (e.elite && !e.chefe && !e.mini && Math.random() < 0.03) (J.imas = J.imas || []).push({ x: e.x, y: e.y });
   if (e.mini) evento("mini");
   if (e.elite && !e.chefe && !e.mini) evento("elite");
   if (!e.chefe && !e.mini && !e.clone && !e.especial && e.tipo <= 2) evento("abate:" + e.tipo);

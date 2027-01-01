@@ -873,6 +873,12 @@ interface Mapa {
   furiosa?: boolean;
   /** vida zerou sem nada que levante: a queda em câmera lenta está tocando antes da tela de fim */
   caindo?: boolean;
+  /** dano de contato somado no quadro atual (teto de 30% da vida por segundo) */
+  contQ?: number;
+  /** até quando as balas atravessam o herói depois de uma acertar (0,2 s) */
+  tBalaIF?: number;
+  /** ímãs no chão (a elite às vezes deixa): ao pegar, todos os cristais voam até o herói */
+  imas?: Ponto[];
   // listas
   inimigos: Inimigo[];
   proj: Projetil[];

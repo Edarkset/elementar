@@ -1195,6 +1195,9 @@ function nevoaFria(ox: number, oy: number) {
   lg.globalAlpha = 1;
 }
 // ---------------------------------------------------------------- ar quente acima da chama: fatias da tela deslocadas de leve (QUAL 2)
+// o recorte vai antes para um canvas pequeno criado uma vez (desenhar o canvas nele mesmo obriga o navegador a copiar a tela toda)
+let calorCv: HTMLCanvasElement | null = null,
+  calorG: CanvasRenderingContext2D | null = null;
 function calorAcima(ox: number, oy: number) {
   const C = J.cena!;
   let n = 0;
@@ -1205,22 +1208,29 @@ function calorAcima(ox: number, oy: number) {
     const pc = POS_CHAMA.get(p);
     if (!pc || J.t - pc.t > 0.2) continue;
     if (++n > 2) break;
-    const x0 = pc.x - 7 - ox,
-      y0 = pc.y - 22 - oy,
-      sx = Math.round(T.a * x0 + T.e),
+    const sx = Math.round(T.a * (pc.x - 7 - ox) + T.e),
+      sy = Math.round(T.d * (pc.y - 22 - oy) + T.f),
       sw = Math.round(T.a * 14),
+      sh = Math.round(T.d * 20),
       fat = 8,
-      fh = (T.d * 20) / fat;
-    if (sx < 0 || sx + sw > cv.width) continue;
+      fh = sh / fat;
+    if (sx < 0 || sy < 0 || sx + sw > cv.width || sy + sh > cv.height || sw < 2 || sh < fat) continue;
+    if (!calorCv || calorCv.width < sw || calorCv.height < sh) {
+      calorCv = document.createElement("canvas");
+      calorCv.width = Math.max(sw, calorCv ? calorCv.width : 0);
+      calorCv.height = Math.max(sh, calorCv ? calorCv.height : 0);
+      calorG = calorCv.getContext("2d");
+    }
+    if (!calorG) return;
+    calorG.clearRect(0, 0, sw, sh);
+    calorG.drawImage(cv, sx, sy, sw, sh, 0, 0, sw, sh);
     lg.save();
     lg.setTransform(1, 0, 0, 1, 0, 0);
     for (let i = 0; i < fat; i++) {
-      const sy = Math.round(T.d * y0 + T.f + i * fh),
-        hh = Math.max(1, Math.round(fh));
-      if (sy < 0 || sy + hh > cv.height) continue;
-      const k = i / fat, // mais forte perto da chama (embaixo)
-        d = Math.round(Math.sin(J.t * 9 + i * 1.3 + p.x) * T.a * 0.55 * k);
-      if (d) lg.drawImage(cv, sx, sy, sw, hh, sx + d, sy, sw, hh);
+      const y = Math.round(i * fh),
+        hh = Math.max(1, Math.round((i + 1) * fh) - y),
+        d = Math.round(Math.sin(J.t * 9 + i * 1.3 + p.x) * T.a * 0.55 * (i / fat)); // mais forte perto da chama (embaixo)
+      if (d) lg.drawImage(calorCv, 0, y, sw, hh, sx + d, sy + y, sw, hh);
     }
     lg.restore();
   }

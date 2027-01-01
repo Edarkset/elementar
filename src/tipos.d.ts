@@ -351,6 +351,8 @@ interface Meta {
   recordeEss?: number;
   /** Ira dos Reinos: juramentos escolhidos na Mesa (id → nível) e o recorde de Ira vencida por Guardião (era → pontos) */
   ira?: { sel: Record<string, number>; rec: Record<string, number> };
+  /** a Mesa dos Juramentos já foi aberta (some o selo "novo" do botão e o aviso da tela de fim) */
+  mesaVista?: boolean;
   diarias?: AindaSemTipo;
 }
 // ---------------------------------------------------------------- save conferido na leitura (00_save.js)

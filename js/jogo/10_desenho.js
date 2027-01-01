@@ -10,8 +10,8 @@ import {
   cv,
   elementoDe,
   est,
-  NIV,
-  ramoAtual,
+  FONTE_NUM,
+  FONTE_TEXTO,
   H,
   hexRgb,
   J,
@@ -20,25 +20,27 @@ import {
   lo,
   MAPA_SEG,
   META,
+  NIV,
   nomeForma,
   passoRelogioDesenho,
   pausado,
   Q,
   R,
+  ramoAtual,
+  relogioDesenho,
   rnd,
   S,
   semente,
+  SIM,
   SIN,
   som,
-  SIM,
   spriteLinha,
   spriteOvo,
   spriteSelo,
   tom,
   VH,
   VW,
-  W,
-  relogioDesenho
+  W
 } from "./01_nucleo.js";
 import { anel, cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato, texto } from "./02_combate.js";
 import { abrirEquipe, CINE, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
@@ -577,7 +579,7 @@ export function desenhar(dt) {
       Y = (n.y - oy) * S,
       fs = Math.round(n.tam * 0.78 * esc * (crit ? 1.1 : 1)); /* números menores: menos poluição */
     ctx.globalAlpha = Math.min(1, n.vida * 3);
-    ctx.font = `900 ${fs}px "Nunito", system-ui, sans-serif`;
+    ctx.font = `900 ${fs}px ${FONTE_NUM}`;
     ctx.lineWidth = Math.max(2.5, fs * 0.2);
     ctx.strokeStyle = "rgba(18,14,26,.92)";
     ctx.strokeText(v, X, Y);
@@ -597,7 +599,7 @@ export function desenhar(dt) {
   for (const t of J.textos) {
     ctx.globalAlpha = Math.min(1, t.vida * 2);
     const k = t.vida > 0.95 ? 1 + (t.vida - 0.95) * 4 : 1;
-    ctx.font = `800 ${Math.round(t.tam * k)}px "Nunito", system-ui, sans-serif`;
+    ctx.font = `800 ${Math.round(t.tam * k)}px ${FONTE_TEXTO}`;
     ctx.lineJoin = "round";
     ctx.lineWidth = Math.max(3, t.tam * 0.24);
     ctx.strokeStyle = "rgba(18,14,26,.92)";
@@ -1258,6 +1260,8 @@ function vinhetaPerigo() {
   }
   return vinhetaPerigoC;
 }
+/** celular deitado (a mesma consulta do css): combo e brado vão para a coluna da direita */
+const TELA_DEITADA = "(max-height:500px) and (orientation:landscape)";
 /** run em que o recorde de combo já foi anunciado (o brado "NOVO RECORDE!" sai uma vez por run) */
 let recBatido = null;
 /** "NOVO RECORDE!" que caiu durante um anúncio do chefe: sai quando o anúncio termina (guarda a run, para não vazar para a próxima) */
@@ -1278,7 +1282,19 @@ function brado(nome, m, cor, g) {
   el.textContent = nome;
   // logo abaixo do combo do jeito que ele está agora (com chefe, cadeia ou recorde o combo fica mais alto)
   const cb = $("combo");
-  const poe = () => (el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "");
+  const poe = () => {
+    el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "";
+    el.style.right = "";
+    // celular deitado: o brado fica na coluna da direita, acima dos botões de ação. Se não couber com 8 px de folga (tela mais
+    // baixa, chips em duas linhas), ele sai da frente dos anéis e passa para a esquerda deles
+    if (!matchMedia(TELA_DEITADA).matches) return;
+    const bd = document.querySelector(".botoes-dir"),
+      jg = $("jogo");
+    if (!bd || !jg) return;
+    const rb = bd.getBoundingClientRect(),
+      rj = jg.getBoundingClientRect();
+    if (el.offsetTop + el.offsetHeight > rb.top - rj.top - 8) el.style.right = Math.round(rj.right - rb.left + 8) + "px";
+  };
   poe();
   requestAnimationFrame(poe); // o combo pode ganhar a linha do recorde neste mesmo quadro: mede de novo depois dela
   el.style.setProperty("--c", cor || COR_BRADO[m] || "#fff3c4");

@@ -122,9 +122,10 @@ export function pausar() {
       }
     },
     {
-      // acessibilidade: tremor e clarões de tela reduzidos (começa reduzido se o sistema pede menos movimento)
-      titulo: `Tremor e clarões: ${efeitosReduzidos() ? "reduzidos" : "normais"}`,
-      texto: "Reduzidos: a tela treme bem menos e os clarões ficam fracos (ajuda contra enjoo e fotossensibilidade).",
+      // acessibilidade: todos os efeitos reduzidos (começa reduzido se o sistema pede menos movimento)
+      titulo: `Efeitos: ${efeitosReduzidos() ? "reduzidos" : "normais"}`,
+      texto:
+        "Reduzidos: quase sem tremor, clarões e brilhos fracos, letreiros e animações calmos (ajuda contra enjoo e fotossensibilidade).",
       manter: true,
       acao: () => {
         META.efReduzidos = !efeitosReduzidos();
@@ -807,7 +808,12 @@ export function telaPacto() {
     b.disabled = sel.size < D.pacto.min;
     b.onclick = () => escolherInicial([...sel]);
     $("cartasRodape").appendChild(b);
-    botaoMesa(render); // Ira dos Reinos: só depois da primeira Jornada
+    // Ira dos Reinos: só depois da primeira Jornada. No celular deitado o rodapé fica abaixo da dobra: o botão vai para a coluna
+    // ao lado da roda, à vista sem rolar
+    botaoMesa(
+      render,
+      roda && matchMedia("(max-height:500px) and (orientation:landscape)").matches ? $("cartas").querySelector(".roda-info") : null
+    );
     const v = document.createElement("button");
     v.className = "botao sec";
     v.textContent = "Voltar";

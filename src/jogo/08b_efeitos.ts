@@ -641,7 +641,7 @@ export function tocarFolha(
   const img = folhaArte(caminho);
   if (!img) return false;
   const base = o.base ?? 0.5,
-    brilho = efeitosReduzidos() || QUAL === 0 ? 0 : o.brilho || 0;
+    brilho = efeitosReduzidos() || QUAL < 2 ? 0 : o.brilho || 0; // o 2º desenho só na qualidade alta (aparelho folgado)
   vfx({
     max: dur,
     camada: "frente",
@@ -1539,13 +1539,15 @@ export function vfxReacao(e, a, b) {
   // lá a ordem dos sorteios das partículas abaixo entra na assinatura da regressão
   if (!SIM.ativo) {
     if (J.t - jReac.t >= 0.1 || jReac.t > J.t) jReac = { t: J.t, n: 0 };
-    if (++jReac.n > 8) return;
+    if (++jReac.n > (QUAL === 0 ? 4 : 8)) return;
   }
   // 26 das 28 artes são colunas com o pé no chão: nascem sob o inimigo. fogo+água e fogo+terra são explosões redondas
   const redonda = !!c && /fogo_(agua|terra)/.test(c);
   if (c && tocarFolha(c, 6, e.x, redonda ? e.y - 2 : e.y + 6, 52, 0.5, { base: redonda ? 0.5 : 0.94, brilho: 0.3, cor })) {
-    particulasEl(e.x, e.y - 14, a, 3, 55); // ramo da arte: nunca roda na simulação (lá não há arte)
-    particulasEl(e.x, e.y - 14, b, 3, 55);
+    if (QUAL > 0) {
+      particulasEl(e.x, e.y - 14, a, 3, 55); // ramo da arte: nunca roda na simulação (lá não há arte)
+      particulasEl(e.x, e.y - 14, b, 3, 55);
+    }
     return;
   }
   particulasEl(e.x, e.y, a, 7, 85);

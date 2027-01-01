@@ -600,10 +600,10 @@ function auraSkin(A, x, pe, alvo, t, wx, wy) {
   // halo atrás do corpo, respirando devagar
   lg.globalAlpha = A.a * (0.75 + 0.25 * pul);
   lg.drawImage(bolhaCor(J.cena, A.luz), x - r, cy - r, r * 2, r * 2);
+  // anel de luz no chão, um pouco maior que o do elemento
+  lg.globalAlpha = A.a * 0.9;
+  lg.drawImage(bolhaCor(J.cena, A.cor), x - r * 0.9, pe - r * 0.28, r * 1.8, r * 0.56);
   if (QUAL > 0) {
-    // anel de luz no chão, um pouco maior que o do elemento
-    lg.globalAlpha = A.a * 0.9;
-    lg.drawImage(bolhaCor(J.cena, A.cor), x - r * 0.9, pe - r * 0.28, r * 1.8, r * 0.56);
     // faíscas subindo em volta (poucas: é destaque, não fumaça)
     if (Math.random() < A.faisca)
       J.parts.push({
@@ -777,8 +777,9 @@ export function desenharSelo(s, ox, oy, sombra) {
   lg.translate(x + lunge * fxAlvo, pe - hop);
   lg.rotate(rot);
   lg.scale(fx * sx * esc, sy * esc);
-  // contorno de luz na cor do elemento, por trás do corpo (lê em chão claro e brilha à noite)
-  if (!SIM.ativo && QUAL > 0) {
+  // contorno de luz na cor do elemento, por trás do corpo (lê em chão claro e brilha à noite); a skin especial tem o
+  // contorno na cor da raridade em qualquer qualidade (é o que a distingue de longe, também no celular fraco)
+  if (!SIM.ativo && (QUAL > 0 || aura)) {
     const sil = silhueta(spr, aura ? aura.cor : COR[elementoDe(s)]),
       d = aura ? 1.1 : 0.9,
       a0 = (aura ? 0.55 : 0.38) + (aura ? 0.2 : 0.12) * Math.sin(t * 3 + s.x * 0.1);
@@ -806,7 +807,7 @@ export function desenharSelo(s, ox, oy, sombra) {
     lg.globalCompositeOperation = "source-over";
     lg.globalAlpha = 1;
   }
-  if (aura && aura.reflexo && QUAL > 0) reflexoSkin(spr, -w / 2, -peS, w, h, t + s.x * 0.013);
+  if (aura && aura.reflexo) reflexoSkin(spr, -w / 2, -peS, w, h, t + s.x * 0.013);
   lg.restore();
   if (s.furia > 0 && J.cena) {
     const pf = 0.5 + 0.5 * Math.sin(t * 14 + s.x);

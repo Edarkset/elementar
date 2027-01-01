@@ -463,8 +463,8 @@ function mascaraRim(spr, ux, uy, desl, cor) {
   RIM.set(k, m);
   return m;
 }
-// rumo da luz suavizado por personagem (não pula de lado a cada projétil que passa); a cor também: só troca quando a nova
-// fica ~0,2 s (uma bala que cruza não pisca a borda, e a máscara não é refeita a cada vaivém, o que dava picos no quadro)
+// rumo da luz suavizado por personagem (não pula de lado a cada projétil que passa); a cor também: com luz fraca só troca
+// quando a nova fica ~0,2 s (uma bala que cruza não pisca a borda, e a máscara não é refeita a cada vaivém, o que dava picos no quadro)
 const RUMO_RIM = new WeakMap();
 /** contorno de luz no corpo recém-desenhado (chame logo depois de desenhar o sprite, no mesmo lugar e com o mesmo pincel).
  *  quem: o personagem no mundo (x, y), para achar a luz que o ilumina */
@@ -498,7 +498,8 @@ export function rimLuz(spr, dx, dy, w, h, quem) {
     lx = o.x;
     ly = o.y;
     const alvo = fp > 0.25 ? ld.cor : corCeu(!!L.noite, c);
-    if (alvo === o.cor || !o.cor || Math.abs(J.t - o.corT) > 0.5) {
+    // luz forte (clarão, explosão: até ~1,1) troca na hora; a espera é só para o vaivém fraco dos projéteis (até ~0,4)
+    if (alvo === o.cor || !o.cor || fp > 0.6 || Math.abs(J.t - o.corT) > 0.5) {
       o.cor = o.corN = alvo;
       o.corT = J.t;
     } else if (alvo !== o.corN) {

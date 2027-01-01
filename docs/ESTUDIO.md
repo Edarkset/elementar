@@ -7,14 +7,15 @@ As definições de cada papel ficam em `.claude/agents/`.
 
 ```
                          BOARD
-          CEO (visão) · CTO (técnica) · CFO (custo) · RH (coerência)
+     CEO (visão) · CTO (técnica) · CFO (custo) · CMO (mercado) · RH (coerência e pessoas)
                            │
           ┌────────────────┴────────────────┐
-   Gerência Visual                   Gerência de Produto
-          │                                 │
-   ┌──────┴──────┐                  ┌───────┴───────┐
- Arte/VFX    Render/Luz           UI/HUD       Game Design
- (coord.)    (coord.)             (coord.)      (coord.)
+   Gerência Visual                        Gerência de Produto
+          │                                      │
+   ┌──────┼───────────┐                 ┌────────┴────────┐
+ Arte/VFX  Render/Luz  Cenário vivo    UI/HUD        Game Design
+ (coord.)  (coord.)    (coord.)        (coord.)      (coord.; inclui
+                                                      movimento da equipe)
 ```
 
 | Nível | Papel | Arquivo | Faz |
@@ -22,10 +23,12 @@ As definições de cada papel ficam em `.claude/agents/`.
 | Área | Arte/VFX | `area-arte-vfx.md` | Efeitos por código sobre a arte existente |
 | Área | Render/Luz | `area-render-luz.md` | Luz, sombra, névoa, ruído, nitidez, normais |
 | Área | UI/HUD | `area-ui-hud.md` | HUD, placar, telas, acessibilidade |
-| Área | Game Design | `area-game-design.md` | Estrutura de run, meta-progressão, equilíbrio medido |
+| Área | Cenário vivo | `area-render-luz.md` | Relevo do chão, sombra dos objetos, fogo/gelo/água do cenário e interações visuais |
+| Área | Game Design | `area-game-design.md` | Estrutura de run, meta-progressão, equilíbrio medido, movimento da equipe |
 | Juiz da área | Coordenador | `coordenador.md` | Revisa e testa o trabalho da área; nota e ajustes |
 | Juiz das áreas | Gerente | `gerente.md` | Conflitos entre áreas e prioridade |
-| Decisão final | Board | `board-ceo/cto/cfo/rh.md` | Voto: aprova, aprova com condições ou veta |
+| Decisão final | Board | `board-ceo/cto/cfo/cmo/rh.md` | Voto: aprova, aprova com condições ou veta |
+| Pessoas | RH (no board) | `board-rh.md` | Nota de cada agente da rodada; pede a troca de quem ficou abaixo de 6 |
 
 ## Fluxo de uma rodada
 
@@ -34,7 +37,8 @@ As definições de cada papel ficam em `.claude/agents/`.
 3. **Coordenador** de cada área julga o ramo: aprovado, com ajustes ou reprovado.
 4. **Gerentes** julgam o conjunto das suas áreas e resolvem conflitos.
 5. **Board** vota. Com condição, a área corrige e volta só para quem pediu.
-6. **Produção** junta os ramos aprovados, roda `npm run testar` completo e sobe na PR.
+6. **RH** dá nota a cada agente da rodada. Quem fica abaixo de 6 (ou repete erro grave) é trocado: a Produção abre um agente novo para a área, com a orientação do RH, e o item é refeito.
+7. **Produção** junta os ramos aprovados, roda `npm run testar` completo e sobe na PR (tudo se acumula na mesma PR até o dono aprovar).
 
 ## Regras de todas as áreas
 

@@ -882,6 +882,11 @@ export function spriteCriatura(def, tam: number, cor: string, q: number, pose: s
   return c;
 }
 
+// recorte de personagem: a versão grande ganha a tinta comum de contorno (ver tingirContorno)
+function tinta(c: HTMLCanvasElement | null) {
+  if (c) c._tinta = true;
+  return c;
+}
 // ---------------------------------------------------------------- arte importada (folhas 8x6 de inimigos, 6x4 de mini, 6x5 de chefe, 6x6 de Guardião)
 export function arteCriatura(e, pose: string, q: number) {
   const u = UNIV[R.universo];
@@ -916,10 +921,11 @@ export function arteCriatura(e, pose: string, q: number) {
       const q = quadroAnim(img, row, Math.min(col, L.qs.length - 1), tam / 1.3, null, rows, 1.3);
       if (q) {
         q.base = q._pe / q.height;
+        q._tinta = true;
         return q;
       }
     }
-    return celulaArte(img, 6, rows, col, row, tam, tam, 0.85);
+    return tinta(celulaArte(img, 6, rows, col, row, tam, tam, 0.85));
   }
   if (e.especial || e.tipo > 2 || e.clone) return null;
   const img = folhaU("inimigos");
@@ -941,7 +947,7 @@ export function arteCriatura(e, pose: string, q: number) {
     row = r0 + 1;
     col = 5 + (q % 3);
   } else col = q % 2;
-  return celulaArte(img, 8, 6, col, row, tam, tam, 0.85);
+  return tinta(celulaArte(img, 8, 6, col, row, tam, tam, 0.85));
 } // grade simples: o recorte inteligente trazia pedaços de outras poses nestas folhas (ver docs/ARTES_PARA_REFAZER.md)
 // ---------------------------------------------------------------- aquecimento dos recortes
 // Cada quadro de arte da horda é recortado, ampliado e ganha silhuetas (sombra, véu, brilho do golpe) na primeira vez que
@@ -961,7 +967,7 @@ export function aquecerHorda() {
           f: () => {
             const img = folhaU("inimigos");
             if (!img) return false; // arte ainda chegando: tenta de novo mais tarde
-            const c = celulaArte(img, 8, 6, col, row, tam, tam, 0.85);
+            const c = tinta(celulaArte(img, 8, 6, col, row, tam, tam, 0.85));
             if (!c) return true;
             if (Q > 1 && c._src) versaoHi(c, Q * 1.25);
             silhueta(c, "#05030a");

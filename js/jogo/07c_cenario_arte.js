@@ -205,7 +205,8 @@ export function versaoHi(c, K) {
   // teto de K: no celular 4 (cada versão e suas silhuetas custam K² vezes a célula; com 6 o Safari estourava a memória de canvas)
   K = Math.max(1, Math.min(TOQUE ? 4 : 8, Math.ceil(K || 4)));
   // a qualidade automática que cai não refaz tudo de uma vez: a versão maior que já existe serve (só refaz para subir)
-  if (c.hi && (c.hiK ?? 0) >= K) return c.hi;
+  const vt = c._tinta ? TINTA.ver : 0;
+  if (c.hi && (c.hiK ?? 0) >= K && (c.hiT ?? 0) === vt) return c.hi;
   const h = document.createElement("canvas");
   h.width = Math.max(1, Math.round(c.width * K));
   h.height = Math.max(1, Math.round(c.height * K));
@@ -233,9 +234,57 @@ export function versaoHi(c, K) {
     g.drawImage(t, dx, dy, dw, dh);
   } else g.drawImage(s.img, s.sx, s.sy, s.sw, s.sh, dx, dy, dw, dh);
   if (c._limpar) limparTopoSolto(h); // a versão grande também sem pedaços da pose vizinha
+  if (vt) tingirContorno(h, TINTA.px * (K / Math.max(1, Q)));
   c.hi = h;
   c.hiK = K;
+  c.hiT = vt;
   return h;
+}
+// ---------------------------------------------------------------- tinta comum de contorno dos personagens
+// O herói é pixel art com contorno escuro; os monstros são pintados sem contorno. Uma linha fina, escura e da mesma cor em
+// volta de todo personagem (herói, equipe, inimigos, chefes) põe os dois estilos na mesma língua sem mexer na pintura.
+// Feita uma vez, dentro da versão grande (custo zero por quadro); a espessura é em pixels do aparelho, não do mundo.
+export const TINTA = { ver: 1, px: 2, a: 0.85, cor: "#2b1a24" };
+let cvTinta = null;
+function tingirContorno(h, r) {
+  if (SIM.ativo || !(r > 0)) return;
+  r = Math.min(3, Math.max(0.6, r));
+  if (!cvTinta) cvTinta = document.createElement("canvas");
+  const t = cvTinta;
+  if (t.width < h.width || t.height < h.height) {
+    t.width = Math.max(t.width, h.width);
+    t.height = Math.max(t.height, h.height);
+  }
+  const g = t.getContext("2d");
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = "source-over";
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, h.width, h.height);
+  g.imageSmoothingEnabled = true;
+  // silhueta engordada r pixels (8 direções) e pintada com a cor da tinta
+  const d = r * Math.SQRT1_2;
+  for (const [dx, dy] of [
+    [r, 0],
+    [-r, 0],
+    [0, r],
+    [0, -r],
+    [d, d],
+    [-d, d],
+    [d, -d],
+    [-d, -d]
+  ])
+    g.drawImage(h, dx, dy);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = TINTA.cor;
+  g.fillRect(0, 0, h.width, h.height);
+  // por trás do desenho: só aparece onde o corpo não cobre (a borda) e nas bordas meio transparentes da pintura
+  const gh = h.getContext("2d");
+  gh.save();
+  gh.setTransform(1, 0, 0, 1, 0, 0);
+  gh.globalCompositeOperation = "destination-over";
+  gh.globalAlpha = TINTA.a;
+  gh.drawImage(t, 0, 0, h.width, h.height, 0, 0, h.width, h.height);
+  gh.restore();
 }
 // Toda célula de arte importada (tem _src) desenhada no mundo usa a versão em alta resolução no lugar
 // da miniatura. Funciona para qualquer chamada lg.drawImage, então nenhum desenho precisa mudar.

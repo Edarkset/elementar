@@ -2,7 +2,7 @@
   --lapis:#1c2446; --ouro:#d6ab4f; --pergaminho:#f2e7c9; --jade:#46b08f; --sangue:#c8473b; --tinta:#120f1c;
   --bg:#e9e1cb; --surface:#f6f0de; --text:#1c1a26; --muted:#5d5868; --line:#b8ab86;
   /* fontes do jogo (arquivos em css/fontes.css): o canvas lê estas mesmas variáveis (lerFontes, em 01_nucleo.ts) */
-  --fonte-titulo:"Cinzel",Georgia,serif; --fonte-texto:"Nunito","Segoe UI",system-ui,sans-serif; --fonte-numero:"Nunito","Segoe UI",system-ui,sans-serif;
+  --fonte-titulo:"Alegreya SC",Georgia,serif; --fonte-texto:"Alegreya Sans","Segoe UI",system-ui,sans-serif; --fonte-numero:"Fira Sans","Segoe UI",system-ui,sans-serif;
   color-scheme: light; box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
@@ -734,5 +734,9 @@ body.efReduzidos .ira-botao.nova::after{animation:none}
   /* faixa da conquista no alto: "Nível N!" e soma do golpe descem para baixo dela */
   body.com-conquista .nivel-pop,body.com-conquista .soma-golpe{top:calc(var(--hud-baixo,96px) + 56px)}
 }
+/* fontes: a Alegreya Sans usa algarismos de texto por padrão; no jogo todo número fica alinhado. Os números grandes (placar,
+   soma do golpe, tempo, Essência) usam a fonte de número, a mesma do dano no canvas */
+body{font-variant-numeric:lining-nums}
+.placar .pl-linha b,.pl-total .pl-linha b,.soma-golpe b,.tempo,.ess-hud,.conta-ess{font-family:var(--fonte-numero); font-variant-numeric:tabular-nums}
 /* Aliança: as reações ficam na mesma linha de "Reações:" (o negrito da roda era um bloco) */
 .roda-info small b{display:inline; font-size:inherit}

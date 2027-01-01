@@ -13,6 +13,7 @@ import {
   J,
   lg,
   linhagemDe,
+  Q,
   R,
   rnd,
   S,
@@ -42,7 +43,7 @@ import { fatiarFolha, quadroAnim } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
 import { brasa, fumaca, particulaAr } from "./07_cenario.js";
 import { silhueta, silhuetaMundo } from "./07b_cenario_desenho.js";
-import { celulaArte, desenharSprite, folhaArte, folhaU } from "./07c_cenario_arte.js";
+import { celulaArte, desenharSprite, folhaArte, folhaU, versaoHi } from "./07c_cenario_arte.js";
 import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
 import { sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
@@ -938,6 +939,45 @@ export function arteCriatura(e, pose: string, q: number) {
   } else col = q % 2;
   return celulaArte(img, 8, 6, col, row, tam, tam, 0.85);
 } // grade simples: o recorte inteligente trazia pedaços de outras poses nestas folhas (ver docs/ARTES_PARA_REFAZER.md)
+// ---------------------------------------------------------------- aquecimento dos recortes
+// Cada quadro de arte da horda é recortado, ampliado e ganha silhuetas (sombra, véu, brilho do golpe) na primeira vez que
+// aparece: no primeiro quadro com inimigos eram ~250 telas criadas de uma vez (uma travada de centenas de ms), e mais um
+// tanto a cada pose nova. A fila abaixo prepara tudo aos poucos, com orçamento de tempo por quadro: mais durante a abertura
+// do mapa, pausas e cenas, pouco durante o jogo. Só desenho: nada roda na simulação.
+const AQ: { f: () => boolean; n: number }[] = [];
+export function aquecerHorda() {
+  if (SIM.ativo) return;
+  AQ.length = 0;
+  for (let k = 0; k < 3; k++) {
+    const tam = Math.round([17, 20, 23][k] * 1.55);
+    for (const row of [2 * k, 2 * k + 1])
+      for (let col = 0; col < 8; col++)
+        AQ.push({
+          n: 0,
+          f: () => {
+            const img = folhaU("inimigos");
+            if (!img) return false; // arte ainda chegando: tenta de novo mais tarde
+            const c = celulaArte(img, 8, 6, col, row, tam, tam, 0.85);
+            if (!c) return true;
+            if (Q > 1 && c._src) versaoHi(c, Q * 1.25);
+            silhueta(c, "#05030a");
+            silhueta(c, "#140c1c");
+            branco(c);
+            const rim = contornoLeitura(c);
+            if (rim) silhueta(c, rim);
+            return true;
+          }
+        });
+  }
+}
+export function passoAquecer(ms: number) {
+  if (!AQ.length) return;
+  const t0 = performance.now();
+  while (AQ.length && performance.now() - t0 < ms) {
+    const it = AQ.shift()!;
+    if (!it.f() && ++it.n < 30) AQ.push(it);
+  }
+}
 // ---------------------------------------------------------------- nascimento, passo e animação
 export function defInimigo(k: number) {
   const u = UNIV[R.universo];
@@ -1723,7 +1763,10 @@ export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
   quadroGeo++;
   SOMBRAS_EM_LOTE = true;
   const nIni = J.inimigos.length;
-  RAIO_DET = nIni <= 90 ? 1e4 : Math.max(110, 400 - (nIni - 90) * 7);
+  // o raio de detalhe encolhe de "a tela toda" (60 inimigos) até zero (110): a horda grande fica tão leve quanto antes,
+  // mas a passagem é gradual, sem o estalo do corte de uma vez. Medido: manter detalhe perto do herói na horda grande
+  // custava ~50% a mais por quadro
+  RAIO_DET = nIni <= 60 ? 1e4 : nIni >= 110 ? -100 : 320 - ((nIni - 60) / 50) * 360;
   const lista: [Inimigo, GeoIni][] = [];
   for (const e of J.inimigos) {
     const g = geoInimigo(e, ox, oy, P);

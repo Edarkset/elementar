@@ -86,7 +86,7 @@ import { atualizarConquistas } from "./08e_conquistas.js";
 import { atualizarLenda, custo, lendaReviver, passiva } from "./08f_lendas.js";
 import { atualizarLuz, luzFlash } from "./08g_luz.js";
 import { passoElementais } from "./08j_elementais.js";
-import { atualizarCriaturas, passoCriatura } from "./09_criaturas.js";
+import { atualizarCriaturas, passoAquecer, passoCriatura } from "./09_criaturas.js";
 import { atualizarPerigos, criarProp, feriJogador, iaChefe, pintarSolo } from "./09b_chefes.js";
 import { chao, desenhar, desenharEquipe, desenharNinho, hud, quadroHeroi, toast } from "./10_desenho.js";
 import { pausar } from "./11_menu.js";
@@ -348,6 +348,7 @@ export function passo(t: number) {
   if (!SIM.ativo) lerControle(dt);
   ultimoT = t;
   if (!rodando || !J) return;
+  passoAquecer(J.intro || pausado || CINE.ativa ? 8 : 1.5);
   const parado = pausado || CINE.ativa;
   if (parado && desenhouPausado && !J.intro) return;
   if (!pausado && !CINE.ativa) tick(dt);

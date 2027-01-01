@@ -104,7 +104,7 @@ import { aoDisparar, atribPoder, bauDesperto, tal } from "./08d_poderes.js";
 import { evento } from "./08e_conquistas.js";
 import { custo, multDanoLenda, passiva } from "./08f_lendas.js";
 import { luzFlash } from "./08g_luz.js";
-import { aoMorrerCriatura, defInimigo, prepararCriatura } from "./09_criaturas.js";
+import { aoMorrerCriatura, aquecerHorda, defInimigo, prepararCriatura } from "./09_criaturas.js";
 import { anunciar, fadigaChefe, faseDois } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, gerarChao, limparToasts, toast } from "./10_desenho.js";
 // ================================================================ mapa
@@ -112,6 +112,7 @@ export function iniciarMapa() {
   defMapaSeg(R.profundidade < 3 ? 110 : 150);
   defMiniSeg(Math.round(MAPA_SEG / 2));
   const u = UNIV[R.universo];
+  aquecerHorda(); // recortes da horda preparados aos poucos durante a abertura (sem travada no primeiro quadro)
   if (!SIM.ativo) {
     liberarMemoria(u);
     preCarregar(artesDoMapa(u));

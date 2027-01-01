@@ -23,8 +23,15 @@ export const JURAMENTOS = [
     mods: { horda: 0.15, xp: -0.1 },
     txt: nv => `Hordas ${15 * nv}% maiores e ${10 * nv}% menos experiência.`
   },
-  { id: "couro", nome: "Couro Grosso", max: 3, pts: 1, mods: { inimigoVida: 0.12 }, txt: nv => `Inimigos com +${12 * nv}% de vida.` },
-  { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos ${10 * nv}% mais rápidos.` },
+  {
+    id: "couro",
+    nome: "Couro Grosso",
+    max: 3,
+    pts: 1,
+    mods: { inimigoVida: 0.12 },
+    txt: nv => `Inimigos comuns com +${12 * nv}% de vida.`
+  },
+  { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos comuns ${10 * nv}% mais rápidos.` },
   { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 1, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
   { id: "avarentos", nome: "Portais Avarentos", max: 1, pts: 1, txt: () => "Os portais não oferecem Cura total nem Ovo Raro." },
   { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 1, txt: () => "2 cartas por tela de nível em vez de 3." },
@@ -36,9 +43,9 @@ export const JURAMENTOS = [
     txt: () => "Os Guardiões da Era entram na 2ª fase aos 70% da vida (não aos 50%)."
   }
 ];
-/** Essência a mais por ponto de Ira, e até quantos pontos ela rende */
+/** Essência a mais por ponto de Ira; o teto de pontos é a Mesa inteira (todos os juramentos no máximo) */
 export const IRA_BONUS = 0.1,
-  IRA_TETO_PTS = 15;
+  IRA_TETO_PTS = JURAMENTOS.reduce((t, j) => t + j.max * j.pts, 0);
 /** teto do prêmio somado: Jornada vencida (×1,5) vezes a Ira não passa disto */
 export const IRA_TETO_ESS = 3;
 /** teto de cada modificador de inimigo somando Ira, Presságio e Cartas Proibidas (a parte da Ira é a que cede) */
@@ -71,15 +78,22 @@ export function comecarIra() {
   R.ira = { sel, pts };
   ajustarIra();
 }
+/** quanto os juramentos de inimigo pesam em cada mapa: leves no começo (a equipe ainda é pequena e a Ira dobrava as mortes nos
+ * mapas 1-2), inteiros no meio, mais fortes no fim da Jornada (a vida mínima nos mapas 7-9 ficava em 70%) e pela metade no Abismo */
+export function rampaIra() {
+  const p = R.profundidade;
+  if (p >= JORNADA || R.ciclo > 0) return 0.5;
+  return p <= 1 ? 0.5 : p === 2 ? 0.75 : p <= 5 ? 1 : 1.3;
+}
 // parte da Ira em R.mods: refeita no começo de cada mapa e depois de cada somarMods (Presságio, Carta Proibida), sempre pela
 // diferença entre o que ela deve valer agora e o que já pôs. Chamar de novo não muda nada (vale também para a run continuada)
 export function ajustarIra() {
   if (!R || !R.ira) return;
   const quer = {},
-    abismo = R.profundidade >= JORNADA || R.ciclo > 0;
+    f = rampaIra();
   for (const j of JURAMENTOS) {
     const nv = R.ira.sel[j.id] || 0;
-    if (nv && j.mods) for (const k in j.mods) quer[k] = (quer[k] || 0) + j.mods[k] * nv * (abismo ? 0.5 : 1);
+    if (nv && j.mods) for (const k in j.mods) quer[k] = (quer[k] || 0) + j.mods[k] * nv * f;
   }
   R.mods = R.mods || {};
   const ja = (R.iraAplic = R.iraAplic || {});
@@ -94,11 +108,21 @@ export function ajustarIra() {
     ja[k] = alvo;
   }
 }
+/** multiplicador de Essência da Ira: na queda, e com a Jornada vencida (aí o total com o +50% para em ×3) */
+export function multIraDe(pts, venceu) {
+  return Math.min(1 + IRA_BONUS * Math.min(pts, IRA_TETO_PTS), IRA_TETO_ESS / (venceu ? 1.5 : 1));
+}
 /** multiplicador de Essência do fim da run (1 sem Ira) */
 export function multIra() {
   if (!R || !R.ira || !R.ira.pts) return 1;
-  const base = R.vitoria || R.abismo ? 1.5 : 1;
-  return Math.min(1 + IRA_BONUS * Math.min(R.ira.pts, IRA_TETO_PTS), IRA_TETO_ESS / base);
+  return multIraDe(R.ira.pts, !!(R.vitoria || R.abismo));
+}
+/** run de teste do moderador: não leva os juramentos da Mesa */
+export function desfazerIra() {
+  if (!R || !R.ira) return;
+  for (const k in R.iraAplic || {}) if (R.mods) R.mods[k] = (R.mods[k] || 0) - R.iraAplic[k];
+  delete R.ira;
+  delete R.iraAplic;
 }
 const num = x =>
   x
@@ -147,14 +171,13 @@ export function telaMesa(voltar) {
   const sel = selMesa();
   mostrarCartas(
     "Mesa dos Juramentos",
-    `Cada juramento deixa a run mais difícil. Cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim (até ${IRA_TETO_PTS} pontos). No Abismo os juramentos de inimigo valem pela metade.`,
+    `Cada juramento deixa a run mais difícil. Cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair e até ×${num(multIraDe(IRA_TETO_PTS, true))} numa Jornada vencida (teto ×${IRA_TETO_ESS} junto com o +50%). Os juramentos de inimigo crescem mapa a mapa (metade nos mapas 1-2, mais forte nos mapas 7-9), valem a metade no Abismo e param num teto junto com o Presságio e as Cartas Proibidas.`,
     []
   );
   const box = $("cartas");
   box.className = "cartas mesa-ira";
   const render = () => {
-    const pts = pontosIra(sel),
-      mult = 1 + IRA_BONUS * Math.min(pts, IRA_TETO_PTS);
+    const pts = pontosIra(sel);
     const linhas = JURAMENTOS.map(j => {
       const nv = Math.min(j.max, sel[j.id] || 0);
       let pips = "";
@@ -163,7 +186,6 @@ export function telaMesa(voltar) {
         <button class="ira-menos" aria-label="Menos ${j.nome}"${nv ? "" : " disabled"}>−</button>
         <div class="ira-nome"><b>${j.nome}</b><small>${j.txt(nv || 1)}</small></div>
         <span class="ira-pips">${pips}</span>
-        <span class="ira-pts">${j.pts}/nível</span>
         <button class="ira-mais" aria-label="Mais ${j.nome}"${nv < j.max ? "" : " disabled"}>+</button>
       </div>`;
     }).join("");
@@ -172,7 +194,7 @@ export function telaMesa(voltar) {
         .filter((id, i) => i < Math.ceil(JORNADA / 3) || rec[id])
         .map(id => `<span>${D.eras[id].guardiao}: <b>${rec[id] || 0}</b></span>`)
         .join("");
-    box.innerHTML = `${linhas}<div class="ira-total"><b>Ira ${pts}</b> · Essência ×${num(mult)}</div><div class="ira-recordes"><small>Recorde de Ira vencida por Guardião</small>${recs}</div>`;
+    box.innerHTML = `${linhas}<div class="ira-recordes"><small>Recorde de Ira vencida por Guardião</small>${recs}</div>`;
     box.querySelectorAll(".ira-linha").forEach(el => {
       const id = el.dataset.id,
         j = JURAMENTOS.find(x => x.id === id);
@@ -189,7 +211,8 @@ export function telaMesa(voltar) {
       };
     });
     const rod = $("cartasRodape");
-    rod.innerHTML = "";
+    // total e Jurar ficam no rodapé, à vista (em 900×600 a linha do total ficava abaixo da dobra)
+    rod.innerHTML = `<div class="ira-total"><b>Ira ${pts}</b> · Essência ×${num(multIraDe(pts, false))} se cair · ×${num(multIraDe(pts, true) * 1.5)} com a Jornada vencida</div>`;
     const ok = document.createElement("button");
     ok.className = "botao";
     ok.textContent = pts ? `Jurar (Ira ${pts})` : "Voltar sem juramentos";

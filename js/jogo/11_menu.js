@@ -69,7 +69,7 @@ import { passo } from "./06_loop.js";
 import { checarGlobais, metaConq, telaConquistas } from "./08e_conquistas.js";
 import { metaDeuses, telaInvocador } from "./08f_lendas.js";
 import { aplicarArteUI, UI_ARQ } from "./08h_interface.js";
-import { botaoMesa } from "./08k_ira.js";
+import { botaoMesa, desfazerIra } from "./08k_ira.js";
 import { desenharEquipe, toast } from "./10_desenho.js";
 // ================================================================ menu, Pacto, pausa
 export function pausar() {
@@ -423,6 +423,7 @@ export function comecarTeste(pacto, equipe, lenda) {
   $("telaMenu").classList.remove("ativa");
   novaRun(pacto, equipe[0].id);
   R.teste = true;
+  desfazerIra(); // a run de teste não leva os juramentos da Mesa
   equipe.forEach((m, i) => {
     const s = R.selos[i];
     s.mon = { id: m.id, rar: m.rar || "comum", ramo: m.ramo ?? null };

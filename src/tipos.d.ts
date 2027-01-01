@@ -1111,6 +1111,7 @@ interface OpcoesCartas {
   /** cartas entram viradas e se revelam */ revelar?: boolean;
   /** título como carimbo (tela de nível) */ carimbo?: boolean;
   /** tela de fim de run: placar que rola e botões presos no rodapé */ fim?: boolean;
+  /** menu de pausa (espaçamento compacto no celular deitado) */ pausa?: boolean;
 }
 
 /** uma carta das telas de escolha (mostrarCartas) */

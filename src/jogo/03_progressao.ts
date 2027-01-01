@@ -199,6 +199,7 @@ export function mostrarCartas(titulo: string, sub: string, cartas: Carta[], op: 
       h.classList.add("carimbo");
     }
     $("telaCartas")!.classList.toggle("fim", !!op.fim);
+    $("telaCartas")!.classList.toggle("pausa", !!op.pausa);
   }
   $("cartasSub").innerHTML = sub || "";
   const box = $("cartas")!;

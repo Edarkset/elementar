@@ -75,91 +75,96 @@ export function pausar() {
   if (!J) return;
   defPausado(true);
   gravarSePendente(); // pausa é hora boa para gravar o que ficou pendente no combate
-  mostrarCartas("Pausado", `${rotuloMapa()} · Aliança: ${R.pacto.map(NOME_EL).join(", ")}`, [
-    {
-      titulo: "Continuar",
-      texto: "Voltar ao mapa.",
-      acao: () => {
-        defPausado(false);
-      }
-    },
-    {
-      titulo: "Ver equipe e sinergias",
-      manter: true,
-      texto:
-        (SIN.chips.join(" · ") || "Nenhuma sinergia ativa ainda.") +
-        "<br>" +
-        ativos()
-          .map(
-            s =>
-              `${nomeForma(s)} (nv ${s.nivel}): ${NOME_EL(elementoDe(s))}, ${D.classes[L(s).classe].nome}${classeExtraDe(s) ? " + " + D.classes[classeExtraDe(s)].nome : ""}, ${D.linhagens[linhagemDe(s)].nome}. ${resumoPoderes(s)}`
-          )
-          .join("<br>"),
-      acao: () => pausar()
-    },
-    {
-      titulo: `Escolha rápida: ${META.escolhaRapida ? "ligada" : "desligada"}`,
-      texto: "Ligada: em metade dos níveis a melhor carta entra sozinha (menos interrupções).",
-      manter: true,
-      acao: () => {
-        META.escolhaRapida = !META.escolhaRapida;
-        gravar();
-        pausar();
-      }
-    },
-    {
-      titulo: `Som: ${META.som && META.som.mudo ? "desligado" : "ligado"}`,
-      texto: "Toque para ligar ou desligar os efeitos sonoros.",
-      manter: true,
-      acao: () => {
-        META.som = META.som || {};
-        META.som.mudo = !META.som.mudo;
-        gravar();
-        somLigar();
-        som("ding");
-        pausar();
-      }
-    },
-    {
-      // acessibilidade: todos os efeitos reduzidos (começa reduzido se o sistema pede menos movimento)
-      titulo: `Efeitos: ${efeitosReduzidos() ? "reduzidos" : "normais"}`,
-      texto:
-        "Reduzidos: quase sem tremor, clarões e brilhos fracos, letreiros e animações calmos (ajuda contra enjoo e fotossensibilidade).",
-      manter: true,
-      acao: () => {
-        META.efReduzidos = !efeitosReduzidos();
-        document.body.classList.toggle("efReduzidos", META.efReduzidos);
-        gravar();
-        pausar();
-      }
-    },
-    ...(TOQUE && typeof navigator.vibrate === "function"
-      ? [
-          {
-            titulo: `Vibração: ${META.vibrar === false ? "desligada" : "ligada"}`,
-            texto: "Vibra nas sequências, Detonações e prêmios (nunca a cada golpe).",
-            manter: true,
-            acao: () => {
-              META.vibrar = META.vibrar === false;
-              gravar();
-              pausar();
+  mostrarCartas(
+    "Pausado",
+    `${rotuloMapa()} · Aliança: ${R.pacto.map(NOME_EL).join(", ")}`,
+    [
+      {
+        titulo: "Continuar",
+        texto: "Voltar ao mapa.",
+        acao: () => {
+          defPausado(false);
+        }
+      },
+      {
+        titulo: "Ver equipe e sinergias",
+        manter: true,
+        texto:
+          (SIN.chips.join(" · ") || "Nenhuma sinergia ativa ainda.") +
+          "<br>" +
+          ativos()
+            .map(
+              s =>
+                `${nomeForma(s)} (nv ${s.nivel}): ${NOME_EL(elementoDe(s))}, ${D.classes[L(s).classe].nome}${classeExtraDe(s) ? " + " + D.classes[classeExtraDe(s)].nome : ""}, ${D.linhagens[linhagemDe(s)].nome}. ${resumoPoderes(s)}`
+            )
+            .join("<br>"),
+        acao: () => pausar()
+      },
+      {
+        titulo: `Escolha rápida: ${META.escolhaRapida ? "ligada" : "desligada"}`,
+        texto: "Ligada: em metade dos níveis a melhor carta entra sozinha (menos interrupções).",
+        manter: true,
+        acao: () => {
+          META.escolhaRapida = !META.escolhaRapida;
+          gravar();
+          pausar();
+        }
+      },
+      {
+        titulo: `Som: ${META.som && META.som.mudo ? "desligado" : "ligado"}`,
+        texto: "Toque para ligar ou desligar os efeitos sonoros.",
+        manter: true,
+        acao: () => {
+          META.som = META.som || {};
+          META.som.mudo = !META.som.mudo;
+          gravar();
+          somLigar();
+          som("ding");
+          pausar();
+        }
+      },
+      {
+        // acessibilidade: todos os efeitos reduzidos (começa reduzido se o sistema pede menos movimento)
+        titulo: `Efeitos: ${efeitosReduzidos() ? "reduzidos" : "normais"}`,
+        // cabe em 1 linha no celular deitado (senão "Sair e salvar" some da pausa)
+        texto: "Menos tremor, clarões e animação (contra enjoo).",
+        manter: true,
+        acao: () => {
+          META.efReduzidos = !efeitosReduzidos();
+          document.body.classList.toggle("efReduzidos", META.efReduzidos);
+          gravar();
+          pausar();
+        }
+      },
+      ...(TOQUE && typeof navigator.vibrate === "function"
+        ? [
+            {
+              titulo: `Vibração: ${META.vibrar === false ? "desligada" : "ligada"}`,
+              texto: "Vibra nas sequências, Detonações e prêmios (nunca a cada golpe).",
+              manter: true,
+              acao: () => {
+                META.vibrar = META.vibrar === false;
+                gravar();
+                pausar();
+              }
             }
-          }
-        ]
-      : []),
-    ...(MODERADOR_DISPONIVEL && META.moderador
-      ? [{ titulo: "Ferramentas de teste", texto: "Níveis, evolução, chefe, invencível...", manter: true, acao: () => telaFerramentas() }]
-      : []),
-    {
-      titulo: "Sair e salvar",
-      texto: "A run recomeça do início deste mapa.",
-      acao: () => {
-        defRodando(false);
-        gravar();
-        menu();
+          ]
+        : []),
+      ...(MODERADOR_DISPONIVEL && META.moderador
+        ? [{ titulo: "Ferramentas de teste", texto: "Níveis, evolução, chefe, invencível...", manter: true, acao: () => telaFerramentas() }]
+        : []),
+      {
+        titulo: "Sair e salvar",
+        texto: "A run recomeça do início deste mapa.",
+        acao: () => {
+          defRodando(false);
+          gravar();
+          menu();
+        }
       }
-    }
-  ]);
+    ],
+    { pausa: true }
+  );
 }
 export function menu() {
   defRodando(false);

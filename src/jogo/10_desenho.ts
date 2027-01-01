@@ -65,7 +65,7 @@ import { desenharAltar } from "./08c_eventos.js";
 import { desenharConquista } from "./08e_conquistas.js";
 import { contornoHeroi, desenharLenda, LENDA, luzPesHeroi } from "./08f_lendas.js";
 import { desenharLuzAmbiente, desenharMapaLuz, luzFlash, nivelEscuro, sombraProjetada } from "./08g_luz.js";
-import { desenharCadaveres, desenharFalas, desenharInimigo } from "./09_criaturas.js";
+import { desenharCadaveres, desenharFalas, desenharInimigo, fimSombrasInimigos, sombrasInimigos } from "./09_criaturas.js";
 import {
   desenharBala,
   desenharBarraChefe,
@@ -336,6 +336,7 @@ export function desenhar(dt: number) {
   desenharAltar(ox, oy);
   const fila: { y: number; f: () => unknown }[] = [];
   desenharCenaObjetos(ox, oy, fila);
+  sombrasInimigos(ox, oy, P); // sombras de toda a horda num passe só, no chão, antes dos corpos
   for (const e of J.inimigos) fila.push({ y: e.y + (e.tam || 8) * 0.63 - (e.z || 0) * 0, f: () => desenharInimigo(e, ox, oy, P) });
   for (const c of J.crias) fila.push({ y: c.y + 2, f: () => desenharCria(c, ox, oy) }); // servos entram na ordem de profundidade (antes ficavam embaixo de tudo)
   for (const f of J.fantasmas) {
@@ -369,6 +370,7 @@ export function desenhar(dt: number) {
     it.f();
   }
   lg.globalAlpha = 1;
+  fimSombrasInimigos();
   desenharVfx(ox, oy, "frente");
   desenharColunaNivel(ox, oy);
   desenharFauna(ox, oy, "ar");
@@ -1076,6 +1078,8 @@ export function hud() {
     J.pulsoXp -= 0.24;
     $("barXp").parentElement.classList.toggle("pulso", J.pulsoXp > 0);
   }
+  // nível guardado (espera entre telas nos mapas 1-3): a barra fica dourada até a tela abrir, para não pegar de surpresa
+  $("barXp")!.parentElement!.classList.toggle("guardado", J.niveisPend > 0);
   $("ultFill").style.height = `${J.desp > 0 ? (J.desp / D.despertar.duracao_seg) * 100 : J.ult}%`;
   $("btnUlt").classList.toggle("pronto", J.ult >= 100 && J.desp <= 0);
   {
@@ -1119,6 +1123,8 @@ export function hud() {
         cb.classList.add("pop");
       }
     }
+    // relógio do combo: a linha embaixo encolhe até zerar (a janela de 2,5 s fica visível)
+    if (J.combo >= 5) cb!.style.setProperty("--t", (Math.max(0, J.comboT) / D.combo.janela_seg).toFixed(2));
   } else cb.classList.remove("vis");
   comboAnt = J.combo;
   R.selos.forEach((s, i) => {

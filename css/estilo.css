@@ -26,6 +26,7 @@ canvas.mini{image-rendering:pixelated}
 .combo{position:absolute; left:0; right:0; top:96px; text-align:center; pointer-events:none; color:#fff3c4; font-size:28px; font-weight:600;
   text-shadow:2px 2px 0 #120f1c, 0 0 12px rgba(214,171,79,.6); opacity:0; transition:opacity .2s}
 .combo.vis{opacity:1} .combo small{display:block; font-size:12px; font-weight:400; color:var(--pergaminho)} .combo .cadeia{display:block; font-size:14px; font-weight:700; color:#ffd08a; margin-top:2px}
+.combo[style*="--t"]::after{content:""; display:block; height:2px; margin:3px auto 0; width:calc(var(--t,0) * 72px); background:currentColor; border-radius:1px; opacity:.8}
 .combo.pop{animation:pop .25s} @keyframes pop{from{transform:scale(1.5)} to{transform:scale(1)}}
 .hud-base{position:absolute; left:0; right:0; bottom:0; padding:0 10px 10px; display:flex; align-items:flex-end; gap:8px; pointer-events:none}
 .coluna-esq{flex:1; display:flex; flex-direction:column; gap:6px}
@@ -138,6 +139,7 @@ canvas.mini{image-rendering:pixelated}
 .barra{border-radius:4px; overflow:hidden} .barra.vida > i{background:linear-gradient(180deg,#ff7a6a,#c8473b 60%,#8a2a26)} .barra.xp > i{background:linear-gradient(180deg,#7fe8c0,#46b08f 60%,#2a7a60)}
 .circ{box-shadow:0 3px 10px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12)}
 .toast{border-radius:8px; background:linear-gradient(180deg,rgba(32,28,58,.94),rgba(16,13,30,.94)); box-shadow:0 6px 20px rgba(0,0,0,.5), 0 0 14px rgba(214,171,79,.2)}
+.carta.segura{animation:cartaEntra .5s cubic-bezier(.2,1.5,.4,1) both; animation-delay:calc(var(--i,0) * 45ms + 300ms)}
 @media (prefers-reduced-motion: reduce){ .painel,.carta{animation:none} .r-lendario::before{animation:none} }
 .carta:focus-visible{outline:2px solid #ffe6a6; outline-offset:2px}
 .cartas.grade .carta{flex-direction:column; text-align:center; gap:6px; padding:10px 8px}
@@ -247,6 +249,10 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
   animation:evoFaisca var(--t) 1.9s cubic-bezier(.1,.8,.3,1) forwards}
 @keyframes evoFaisca{0%{opacity:1; transform:rotate(var(--a)) translateX(10px) scale(1.4)} 100%{opacity:0; transform:rotate(var(--a)) translateX(var(--d)) scale(.3)}}
 .cine.evolucao .cine-texto{animation-delay:2.05s}
+/* forma já vista: a mesma troca de silhuetas em menos da metade do tempo */
+.cine.rapida .cine-evo .velho{animation-duration:.8s} .cine.rapida .cine-evo .novo{animation:evoNovo .8s linear forwards, evoRevela .45s .82s cubic-bezier(.2,1.6,.4,1) forwards}
+.cine.rapida .evo-aura{animation-duration:.8s} .cine.rapida .cine-clarao{animation-delay:.7s} .cine.rapida .evo-faiscas i{animation-delay:.8s}
+.cine.rapida.evolucao .cine-texto{animation-delay:.6s}
 @keyframes evoSaiAntigo{0%{filter:none; transform:scale(1)} 60%{filter:brightness(0) invert(1) drop-shadow(0 0 20px #fff); transform:scale(1.08)} 80%{filter:brightness(0) invert(1); transform:scale(.9)} 100%{opacity:0; filter:brightness(0) invert(1); transform:scale(1.25)}}
 @keyframes evoEntraAntigo{0%{opacity:0; filter:brightness(0) invert(1); transform:scale(.6)} 50%{opacity:1; filter:brightness(0) invert(1) drop-shadow(0 0 30px #fff)} 100%{opacity:1; filter:drop-shadow(0 0 18px rgba(255,240,200,.6)); transform:scale(1)}}
 .cine-texto{position:relative; text-align:center; display:flex; flex-direction:column; gap:4px; padding:0 18px; opacity:0; animation:textoSobe .5s 1.2s ease-out forwards}
@@ -301,6 +307,7 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 @keyframes brilhoPulsa{from{opacity:.55} to{opacity:1}}
 @media (prefers-reduced-motion: reduce){ .paralaxe .cam{animation:none!important} }
 /* telas com fundo pintado (Santuário, fim de run) */
+#telaCartas{z-index:6} /* acima do "Nível N!" que pula na tela */
 #telaCartas.com-fundo{background-size:cover; background-position:center}
 /* celular em pé: painel do menu mais baixo e compacto, para a cena em camadas aparecer */
 @media (max-width:520px) and (orientation:portrait){
@@ -423,6 +430,7 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .barra.xp > i::after{content:""; position:absolute; inset:0; background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent); background-size:40% 100%; background-repeat:no-repeat; animation:brilhoXp 1.8s linear infinite}
 @keyframes brilhoXp{from{background-position:-40% 0} to{background-position:140% 0}}
 .barra.xp.pulso{box-shadow:0 0 10px rgba(127,232,192,.9)}
+.barra.xp.guardado{box-shadow:0 0 10px #ffd34a} .barra.xp.guardado > i{background:linear-gradient(180deg,#ffe58a,#e0b040 60%,#a07818)}
 @media (prefers-reduced-motion: reduce){ .nivel-pop.vis{animation-duration:.01s} .barra.xp > i::after{animation:none} }
 
 /* bolinhas do nível do poder nas cartas: cheias (já tem), brilhando (o que a carta dá) e vazias */

@@ -154,8 +154,9 @@ export function som(nome, x) {
       somNota(2093, 0.16, "square", 0.05 * v, 0.06);
       break;
     case "gema": {
+      // sobe uma nota a cada 2 cristais: um ímã de 200 cristais ainda sobe a escala inteira em vez de ficar na nota mais alta
       const ESC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],
-        n = Math.min(ESC.length - 1, x || 0),
+        n = Math.min(ESC.length - 1, Math.floor((x || 0) / 2)),
         f = 880 * Math.pow(2, ESC[n] / 12);
       somNota(f, 0.07, "sine", 0.045 * v);
       somNota(f * 2, 0.05, "triangle", 0.015 * v, 0.01);
@@ -195,8 +196,10 @@ export function som(nome, x) {
       somRuido(0.05, 0.05 * v, 0, 1600 * (0.94 + Math.random() * 0.12)); // tom variando ±6%: não cansa o ouvido
       break;
     case "abate": {
-      // "pop" do abate, mais grave para inimigo grande (x = tamanho); tom levemente variado
-      const f = (x && x > 1 ? 420 : 640) * (0.95 + Math.random() * 0.1);
+      // "pop" do abate, mais grave para inimigo grande (x = tamanho). O tom sobe com a sequência de abates (até uma quinta
+      // na Aniquilação): entre um degrau da Sequência e o próximo, o ouvido sente a onda crescendo
+      const nSeq = J && J.janelaAbates ? Math.min(40, J.janelaAbates.length) : 0,
+        f = (x && x > 1 ? 420 : 640) * Math.pow(2, ((nSeq / 40) * 7) / 12) * (0.98 + Math.random() * 0.04);
       somNota(f, 0.06, "triangle", 0.035 * v, 0, f * 0.6);
       break;
     }
@@ -207,6 +210,14 @@ export function som(nome, x) {
       somNota(880, 0.08, "square", 0.06 * v, 0, 1760);
       somRuido(0.06, 0.08 * v, 0, 3000);
       break;
+    case "degrau": {
+      // escada do cassino: cada passo (casa do baú que para, anel da Detonação, balanço do selo) uma nota acima na pentatônica
+      const E = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],
+        f = 523 * Math.pow(2, E[Math.max(0, Math.min(10, x || 0))] / 12);
+      somNota(f, 0.12, "triangle", 0.08 * v);
+      somNota(f * 1.5, 0.18, "sine", 0.035 * v, 0.03);
+      break;
+    }
     case "combo":
       [659, 880, 1175].forEach((f, i) => somNota(f, 0.18, "square", 0.06 * v, i * 0.05));
       break;

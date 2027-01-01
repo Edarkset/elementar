@@ -162,6 +162,40 @@ export function sombraProjetada(spr: HTMLCanvasElement, x: number, yPe: number, 
   lg.restore();
   lg.globalAlpha = a0;
 }
+/** para o passe de sombras em lote: a escuridão do quadro, ou null quando não há sombra projetada (aparelho lento, simulação) */
+export function sombraProjetadaPrep() {
+  if (QUAL === 0 || SIM.ativo) return null;
+  return { A: nivelEscuro() };
+}
+/** a mesma sombra projetada, sem salvar/restaurar o pincel: monta a transformação a partir da base T0 do quadro */
+export function sombraProjetadaLote(
+  T0: DOMMatrix,
+  p: { A: number },
+  spr: HTMLCanvasElement,
+  x: number,
+  yPe: number,
+  w: number,
+  h: number,
+  virar: boolean,
+  forca: number,
+  a0: number
+) {
+  const a = (0.36 - p.A * 0.3) * (forca || 1);
+  if (a < 0.03 || !spr) return;
+  const sil = silhueta(spr, "#05030a"),
+    s = virar ? -1 : 1;
+  // T0 · translação(x, yPe) · inclinação [1 0 −0,55 −0,36] · espelho(s)
+  lg.setTransform(
+    T0.a * s,
+    T0.b * s,
+    -0.55 * T0.a - 0.36 * T0.c,
+    -0.55 * T0.b - 0.36 * T0.d,
+    T0.a * x + T0.c * yPe + T0.e,
+    T0.b * x + T0.d * yPe + T0.f
+  );
+  lg.globalAlpha = a0 * a;
+  lg.drawImage(sil, -w / 2, (-(spr._pe || spr.height) * h) / spr.height, w, h);
+}
 // tom ambiente: multiplica a cena pela cor da luz do universo; perto do fim do mapa caminha para o crepúsculo
 export function desenharLuzAmbiente(ox: number, oy: number) {
   const u = UNIV[R.universo];

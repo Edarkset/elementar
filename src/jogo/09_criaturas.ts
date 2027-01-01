@@ -23,7 +23,20 @@ import {
   VH,
   VW
 } from "./01_nucleo.js";
-import { anel, danoSimples, DIF, dificuldade, morrer, particulas, raio, sombraContato, spawnInimigo, texto, tremor } from "./02_combate.js";
+import {
+  anel,
+  danoSimples,
+  DIF,
+  dificuldade,
+  morrer,
+  particulas,
+  raio,
+  sombraContato,
+  sombraContatoLote,
+  spawnInimigo,
+  texto,
+  tremor
+} from "./02_combate.js";
 import { aplicarElementoNoSolo, CEL, frio, mudarSolo, soloEm } from "./04_ambiente.js";
 import { fatiarFolha, quadroAnim } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
@@ -32,7 +45,7 @@ import { silhueta, silhuetaMundo } from "./07b_cenario_desenho.js";
 import { celulaArte, desenharSprite, folhaArte, folhaU } from "./07c_cenario_arte.js";
 import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
-import { sombraProjetada } from "./08g_luz.js";
+import { sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
 import { bala, criarProp, feriJogador, perigo } from "./09b_chefes.js";
 import { MULTIDAO } from "./10_desenho.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
@@ -1608,17 +1621,41 @@ export function poseDe(e: Inimigo) {
   if (e.piscaT > 0) return "pisca";
   return "anda";
 }
-export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
+// geometria do inimigo no quadro (sprite, tamanho, altura, balanço, transparência): calculada uma vez por quadro e usada
+// pelo passe de sombras e pelo corpo. Só leitura: nada aqui muda o estado do inimigo nem sorteia.
+type GeoIni = {
+  x: number;
+  y: number;
+  d: NonNullable<Inimigo["def"]>;
+  pose: string;
+  q: number;
+  voa: boolean;
+  spr: HTMLCanvasElement;
+  w: number;
+  h: number;
+  z: number;
+  sx: number;
+  sy: number;
+  dx: number;
+  sombraW: number;
+  rim: string | null;
+  clip: number;
+  a: number;
+  a2: number;
+  virar: boolean;
+};
+let quadroGeo = 0,
+  SOMBRAS_EM_LOTE = false;
+function geoInimigo(e: Inimigo, ox: number, oy: number, P: Ponto): GeoIni | null {
   const x = e.x - ox,
     y = e.y - oy;
-  if (x < -40 || y < -50 || x > VW + 40 || y > VH + 40) return;
+  if (x < -40 || y < -50 || x > VW + 40 || y > VH + 40) return null;
   const d = e.def;
-  if (!d) {
-    return false;
-  }
+  if (!d) return null;
+  let a = 1;
   if (e.oculto && !e.mergulho) {
-    if (e.revoada) return;
-    lg.globalAlpha = 0.15;
+    if (e.revoada) return null;
+    a = 0.15;
   }
   const pose = poseDe(e),
     q = Math.floor(e.passo || 0) % 4,
@@ -1659,14 +1696,69 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
   if (e.giro > 0) sx = Math.cos(J.t * 18);
   const sombraW = Math.max(4, w * 0.55 * (voa ? 0.7 : 1)),
     rim = contornoLeitura(spr);
-  sombraContato(x, y + h * 0.32, sombraW * 1.1, rim ? 0.55 : 0.45);
   // nascendo: sobe do chão (ou desce do céu, se voa)
   let clip = 1;
   if (e.surgindo > 0) {
     clip = 1 - e.surgindo / 0.45;
     if (voa) z += e.surgindo * 60;
-    else if (Math.random() < 0.3) particulas(e.x, e.y + 3, "#a89878", 1, 25);
   }
+  let a2 = a;
+  if (e.oculta) a2 = 0.3;
+  if ((flut && d.corpo === "espectro") || e.eco) a2 = Math.min(a2, 0.82);
+  if (e.clone) a2 = Math.min(a2, 0.6 + 0.2 * Math.sin(J.t * 9));
+  if (e.congela > 0) a2 *= 0.75;
+  return { x, y, d, pose, q, voa, spr, w, h, z, sx, sy, dx, sombraW, rim, clip, a, a2, virar: e.x > P.x };
+}
+// sombras de todos os inimigos num passe só, no chão, antes dos corpos. Antes cada inimigo trocava a suavização e
+// salvava/restaurava o pincel duas vezes no meio da fila: com a horda cheia era ~40% do custo dos inimigos.
+// A sombra fica embaixo de todos os corpos, como chão de verdade. Só desenho: nada aqui roda na simulação.
+export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
+  quadroGeo++;
+  SOMBRAS_EM_LOTE = true;
+  const lista: [Inimigo, GeoIni][] = [];
+  for (const e of J.inimigos) {
+    const g = geoInimigo(e, ox, oy, P);
+    e._g = g;
+    e._gq = quadroGeo;
+    if (g) lista.push([e, g]);
+  }
+  const suave = lg.imageSmoothingEnabled;
+  lg.imageSmoothingEnabled = true;
+  lg.globalAlpha = 1;
+  for (const [, g] of lista) sombraContatoLote(g.x, g.y + g.h * 0.32, g.sombraW * 1.1, (g.rim ? 0.55 : 0.45) * g.a);
+  lg.imageSmoothingEnabled = suave;
+  const T0 = lg.getTransform(),
+    somb = sombraProjetadaPrep();
+  if (somb)
+    for (const [e, g] of lista) {
+      if (g.z >= 2 || e.oculta || e.cavando || g.clip < 1) continue;
+      sombraProjetadaLote(
+        T0,
+        somb,
+        g.spr,
+        g.x + g.dx,
+        g.y + g.h * 0.35 + g.h * (1 - (g.spr.base || 1)),
+        g.w,
+        g.h,
+        g.virar,
+        e.chefe || e.mini ? 1 : 0.85,
+        g.a2
+      );
+    }
+  lg.setTransform(T0);
+  lg.globalAlpha = 1;
+}
+export function fimSombrasInimigos() {
+  SOMBRAS_EM_LOTE = false;
+}
+export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
+  const g = e._gq === quadroGeo && SOMBRAS_EM_LOTE ? (e._g as GeoIni | null) : geoInimigo(e, ox, oy, P);
+  if (!g) return;
+  const { x, y, d, pose, q, voa, spr, w, h, sx, sy, rim, clip, virar } = g;
+  let { z, dx } = g;
+  lg.globalAlpha = g.a;
+  if (!SOMBRAS_EM_LOTE) sombraContato(x, y + h * 0.32, g.sombraW * 1.1, rim ? 0.55 : 0.45);
+  if (e.surgindo > 0 && !voa && Math.random() < 0.3) particulas(e.x, e.y + 3, "#a89878", 1, 25);
   if (e.cavando) {
     lg.fillStyle = "#6a5038";
     lg.beginPath();
@@ -1677,13 +1769,9 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
     lg.globalAlpha = 1;
     return true;
   }
-  if (e.oculta) lg.globalAlpha = 0.3;
-  if ((flut && d.corpo === "espectro") || e.eco) lg.globalAlpha = Math.min(lg.globalAlpha, 0.82);
-  if (e.clone) lg.globalAlpha = Math.min(lg.globalAlpha, 0.6 + 0.2 * Math.sin(J.t * 9));
-  if (e.congela > 0) lg.globalAlpha *= 0.75;
-  const virar = e.x > P.x ? true : false,
-    img = e.flash > 0 ? branco(spr) : spr;
-  if (z < 2 && !e.oculta && clip >= 1)
+  lg.globalAlpha = g.a2;
+  const img = e.flash > 0 ? branco(spr) : spr;
+  if (!SOMBRAS_EM_LOTE && z < 2 && !e.oculta && clip >= 1)
     sombraProjetada(spr, x + dx, y + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, e.chefe || e.mini ? 1 : 0.85);
   if (e.rx || e.ry) {
     dx += e.rx;

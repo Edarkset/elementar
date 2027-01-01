@@ -53,6 +53,7 @@ import {
   spawnInimigo,
   texto,
   tremor,
+  vibrar,
   xpPara
 } from "./02_combate.js";
 import {
@@ -94,6 +95,25 @@ export const teclas = new Set();
 export let toque: { ox: number; oy: number; x: number; y: number; id: number } | null = null,
   ultimoToque = 0;
 addEventListener("pointerdown", () => pularAbertura());
+// cena (evolução, chefe) ou baú na frente: Enter, espaço e Esc agem nela. Antes a tela de cartas, escondida por baixo,
+// continuava com o foco e a tecla (ou o A do controle) escolhia uma carta que o jogador nem tinha visto.
+function telaNaFrente(): HTMLElement | null {
+  if (CINE.ativa) return $("cine");
+  const b = $("bau");
+  return b && b.classList.contains("vis") ? b : null;
+}
+addEventListener(
+  "keydown",
+  e => {
+    const alvo = telaNaFrente();
+    if (alvo && (e.key === "Enter" || e.key === " " || e.key === "Escape")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) alvo.click();
+    }
+  },
+  true
+);
 addEventListener("keydown", e => {
   pularAbertura();
   const k = e.key.toLowerCase();
@@ -264,6 +284,12 @@ function lerControle(dt: number) {
     novo = (i: number) => bt[i] && !padAnt[i];
   const ax = gp.axes[0] || 0,
     ay = gp.axes[1] || 0;
+  const frente = telaNaFrente();
+  if (frente) {
+    if (novo(0) || novo(1)) frente.click(); // A ou B: passa a cena, acelera ou coleta o baú
+    padAnt = bt;
+    return;
+  }
   const telas = botoesTela().length > 0;
   if (telas) {
     // direcional ou analógico movem o foco (com repetição ao segurar)
@@ -302,10 +328,18 @@ function lerControle(dt: number) {
   }
   padAnt = bt;
 }
+// taxa da tela medida pelo próprio navegador (intervalo médio entre chamadas): 60 e 90 Hz desenham todos os quadros;
+// telas rápidas (100 Hz ou mais) desenham um sim, outro não (120 → 60, 144 → 72). Antes o corte fixo em 15,5 ms
+// derrubava as telas de 90 Hz (muitos Android, Steam Deck OLED) para 45 quadros, com tremida.
+let periodoTela = 16.7,
+  ultimoRaf = 0;
 export function passo(t: number) {
   requestAnimationFrame(passo);
+  const dRaf = t - ultimoRaf;
+  ultimoRaf = t;
+  if (dRaf > 2 && dRaf < 50) periodoTela = periodoTela * 0.9 + dRaf * 0.1;
   if (document.hidden) return;
-  if (t - ultimoQuadro < 15.5) return;
+  if (periodoTela < 10 && t - ultimoQuadro < periodoTela * 1.5) return;
   const intervalo = t - ultimoQuadro;
   ultimoQuadro = t;
   let dt = Math.min(0.05, (t - ultimoT) / 1000 || 0);
@@ -385,7 +419,14 @@ function passoRelogios(dt: number): boolean {
   if (J.comb > 0) J.comb -= dt;
   if (J.comboT > 0) {
     J.comboT -= dt;
-    if (J.comboT <= 0) J.combo = 0;
+    if (J.comboT <= 0) {
+      // quase-lá: o combo caiu a menos de 20% do próximo Frenesi; o jogador vê quanto faltou
+      if (!SIM.ativo) {
+        const m = (D.combo.marcos as number[]).find(m => m > J.combo);
+        if (m && J.combo >= m * 0.8) texto(J.jogador.x, J.jogador.y - 26, `Faltaram ${m - J.combo} para o Frenesi ${m}!`, "#ff9a7a", 13);
+      }
+      J.combo = 0;
+    }
   }
   if (J.desp > 0) {
     J.desp -= dt;
@@ -524,6 +565,17 @@ function passoSurgimentos(dt: number) {
     }
   } else if (J.portalEm != null) {
     J.portalEm -= dt / (J.lento > 0 ? 0.3 : 1);
+    // tudo recolhido (cristais, moedas, ovo do chefe, baús): o portal abre logo, em vez de ~4 s de campo vazio em todo mapa
+    if (
+      !SIM.ativo &&
+      J.portalEm > 0.5 &&
+      J.portalEm < 4.5 &&
+      !J.gemas.length &&
+      !(J.moedas || []).length &&
+      !J.ovosMapa.length &&
+      !(J.baus || []).length
+    )
+      J.portalEm = 0.5;
     if (J.portalEm <= 0) {
       J.portalEm = null;
       if (R.profundidade >= JORNADA && !R.abismo && !SIM.ativo)
@@ -1093,6 +1145,10 @@ function passoParticulas(dt: number) {
 }
 /** vida zerada: Ovo de Koschei, Lenda, Ankh e Segunda Chance levantam a equipe; sem nenhum, a run acaba. Devolve false se o mapa acabou no meio do quadro. */
 function passoVidaZerada(dt: number, P: Ponto): boolean {
+  if (J.caindo) {
+    J.vida = 0; // caindo: nenhuma cura no meio da queda desfaz a derrota já marcada
+    return true;
+  }
   if (J.vida <= 0 && temRel("Ovo de Koschei") && !J.koschei) {
     J.koschei = true;
     J.vida = 1;
@@ -1139,6 +1195,19 @@ function passoVidaZerada(dt: number, P: Ponto): boolean {
       anel(P.x, P.y, 60, "#ffd34a", 0.8);
       tremor(8);
       toast("Segunda Chance: a equipe se levanta!");
+    } else if (!SIM.ativo) {
+      // a queda: um instante em câmera lenta (tremor, tela escura, vibração) antes da tela de fim, em vez do corte seco
+      if (!J.caindo) {
+        J.caindo = true;
+        J.lento = Math.max(J.lento || 0, 1);
+        J.invuln = 9;
+        tremor(10);
+        vibrar([60, 40, 160]);
+        som("dano");
+        J.flash = { vida: 0.9, cor: "#200008" };
+        agendar(0.27, () => J && rodando && derrota());
+      }
+      J.vida = 0;
     } else {
       derrota();
       return false;
@@ -1199,7 +1268,13 @@ export function ganharXp(v: number) {
   }
   // mapas 1-3: no mínimo 12 s de ação entre uma tela de nível e a próxima (os níveis acumulados abrem em sequência
   // depois, então o número de escolhas não muda). Antes o novato via uma tela a cada ~14 s: mais menu que ação
-  if (J.niveisPend > 0 && !pausado && !J.nivelAgendado && (R.profundidade > 2 || J.chefeVivo || J.t - (J.tFimNivel ?? -99) >= 12)) {
+  if (
+    J.niveisPend > 0 &&
+    !pausado &&
+    !J.nivelAgendado &&
+    !J.caindo &&
+    (R.profundidade > 2 || J.chefeVivo || J.t - (J.tFimNivel ?? -99) >= 12)
+  ) {
     J.nivelAgendado = true;
     agendar(0.15, () => {
       J.nivelAgendado = false;

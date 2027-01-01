@@ -852,7 +852,7 @@ export function texto(x, y, t, cor, tam) {
 }
 // sombra de contato: elipse com borda macia (imagem pronta, escalada), mais escura no centro
 export let SOMBRA_IMG = null;
-export function sombraContato(x, y, w, a) {
+function imgSombra() {
   if (!SOMBRA_IMG) {
     SOMBRA_IMG = document.createElement("canvas");
     SOMBRA_IMG.width = 64;
@@ -866,14 +866,24 @@ export function sombraContato(x, y, w, a) {
     g.fillRect(0, 0, 64, 64);
     SOMBRA_IMG._suave = true;
   }
-  const h = Math.max(1.6, w * 0.38),
+  return SOMBRA_IMG;
+}
+export function sombraContato(x, y, w, a) {
+  const img = imgSombra(),
+    h = Math.max(1.6, w * 0.38),
     a0 = lg.globalAlpha;
   lg.globalAlpha = a0 * a;
   const suave = lg.imageSmoothingEnabled;
   lg.imageSmoothingEnabled = true;
-  lg.drawImage(SOMBRA_IMG, x - w / 2, y - h / 2, w, h);
+  lg.drawImage(img, x - w / 2, y - h / 2, w, h);
   lg.imageSmoothingEnabled = suave;
   lg.globalAlpha = a0;
+}
+/** a mesma sombra, para desenhar muitas seguidas: quem chama liga a suavização uma vez, antes, e deixa globalAlpha em 1 */
+export function sombraContatoLote(x, y, w, a) {
+  const h = Math.max(1.6, w * 0.38);
+  lg.globalAlpha = a;
+  lg.drawImage(imgSombra(), x - w / 2, y - h / 2, w, h);
 }
 // faísca de impacto: clarão branco no ponto do golpe, riscos que saem na cor do elemento e um anel fino (crítico maior).
 // No máximo uma a cada 0,07 s por inimigo, para não virar borrão quando muitos golpes acertam juntos.

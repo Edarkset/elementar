@@ -78,7 +78,6 @@ import {
   novaRun
 } from "./01_nucleo.js";
 import {
-  reacoesNaCadeia,
   anel,
   cartaProibida,
   curar,
@@ -86,11 +85,13 @@ import {
   dicaVantagem,
   DIF,
   dificuldade,
+  efeitosReduzidos,
   emArea,
   ferir,
   HAB,
   iniciarMapa,
   itemUtil,
+  JORNADA,
   maisProximo,
   MOD,
   morrer,
@@ -98,10 +99,10 @@ import {
   particulas,
   pontoDenso,
   raio,
+  reacoesNaCadeia,
+  rotuloMapa,
   texto,
   tremor,
-  JORNADA,
-  rotuloMapa,
   vibrar,
   xpPara
 } from "./02_combate.js";
@@ -137,11 +138,11 @@ export function checarEvolucao(s, antes) {
   const depois = estBase(s);
   if (depois > antes) {
     if (depois === 2) diaria("evolucoes");
-    registrarDex(s.mon.id, depois, s.mon.ramo, s.mon.rar);
+    const nova = registrarDex(s.mon.id, depois, s.mon.ramo, s.mon.rar);
     R.st.evolucoes[depois]++;
     efeitoEvolucao(s);
     som("evolucao");
-    cenaEvolucao(s, antes, depois);
+    cenaEvolucao(s, antes, depois, nova);
     calcularSinergia();
     desenharEquipe();
   }
@@ -206,7 +207,10 @@ export function mostrarCartas(titulo, sub, cartas, op = {}) {
   cartas.forEach((c, ci) => {
     const b = document.createElement("button");
     b.className = "carta r-" + (c.raridade || "comum");
-    b.style.setProperty("--i", String(Math.min(ci, 10)));
+    // tela de nível: a carta dourada ou Lendária entra por último, um instante depois das outras (o momento do prêmio)
+    const segura = !!op.revelar && (c.classe === "dourada" || c.raridade === "lendario");
+    b.style.setProperty("--i", String(segura ? Math.min(cartas.length + 2, 12) : Math.min(ci, 10)));
+    if (segura) b.classList.add("segura");
     if (c.desab) b.disabled = true;
     if (c.classe) b.classList.add(c.classe);
     if (c.banir) b.classList.add("banivel");
@@ -419,6 +423,8 @@ export function proximaEscolha() {
     return abrirNivel();
   }
   if (J) J.tFimNivel = J.t;
+  // volta ao jogo em câmera lenta por um instante: a horda que estava congelada em volta não acerta no mesmo quadro
+  if (J && !SIM.ativo) J.lento = Math.max(J.lento || 0, 0.3);
   fechar();
   defPausado(false);
   calcularSinergia();
@@ -733,18 +739,27 @@ export function abrirNivel(semAuto) {
   if (ct) cartas.push(ct);
   const cl = cartaLenda();
   if (cl) cartas.push(cl);
-  if (cartas.some(c => c.raridade === "lendario")) som("ding");
+  // o som da carta especial toca quando ela aparece (ela entra por último), não antes
+  if (!SIM.ativo && cartas.some(c => c.raridade === "lendario" || c.classe === "dourada"))
+    setTimeout(
+      () => som(cartas.some(c => c.raridade === "lendario") ? "jackpot" : "ding"),
+      (Math.min(cartas.length + 2, 12) * 45 + 420) | 0
+    );
   // ritmo: em nível ímpar sem carta especial, a melhor carta entra sozinha (metade das interrupções; a força da equipe é a mesma)
   // "especial" = veio Talismã, Lenda ou Elo além das sorteadas: aí o jogador escolhe (antes era sempre falso e essas cartas sumiam)
   const RANK = { comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4 },
     especial = cartas.length > sorteadas.length;
   // toda carta é escolhida pelo jogador; a Escolha rápida (opcional) devolve a carta automática em nível ímpar
-  if (J.nivel % 2 === 1 && !especial && sorteadas.length && META.escolhaRapida && !semAuto) {
+  // número desta tela: com níveis na fila, cada tela mostra o seu (antes as três diziam "Nível 9"), e a Escolha rápida
+  // alterna tela a tela em vez de pegar todas ou nenhuma da fila
+  const nvTela = Math.max(1, J.nivel - (J.niveisPend || 0)),
+    resta = J.niveisPend || 0;
+  if (nvTela % 2 === 1 && !especial && sorteadas.length && META.escolhaRapida && !semAuto) {
     const c = cartas
       .slice(0, sorteadas.length)
       .sort((a, b) => +(b.classe === "dourada") - +(a.classe === "dourada") || (RANK[b.raridade] || 0) - (RANK[a.raridade] || 0))[0];
-    if (!SIM.ativo) texto(J.jogador.x, J.jogador.y - 30, `Nível ${J.nivel}: ${c.titulo}`, "#ffe6a6", 13);
-    relatorioEscolha(`Nível ${J.nivel} (automática)`, c.titulo);
+    if (!SIM.ativo) texto(J.jogador.x, J.jogador.y - 30, `Nível ${nvTela}: ${c.titulo}`, "#ffe6a6", 13);
+    relatorioEscolha(`Nível ${nvTela} (automática)`, c.titulo);
     c.acao();
     return;
   }
@@ -752,7 +767,9 @@ export function abrirNivel(semAuto) {
     const cp = cartaProibida();
     if (cp) cartas.push(cp);
   }
-  mostrarCartas(`Nível ${J.nivel}`, "Escolha uma carta.", cartas, { revelar: true });
+  mostrarCartas(`Nível ${nvTela}`, resta ? `Escolha uma carta · mais ${resta} em seguida` : "Escolha uma carta.", cartas, {
+    revelar: true
+  });
   if (R.rerolagens > 0) {
     const b = document.createElement("button");
     b.className = "botao sec";
@@ -1202,8 +1219,9 @@ export const FORMAS_TOTAL = () => D.linhas.length * 8;
 export function celulaForma(e, ramo) {
   return e <= 1 ? e : e === 2 ? 2 + (ramo ?? 0) : 5 + (ramo ?? 0);
 }
+/** marca a forma no Bestiário; devolve true se ela era nova (a cena de evolução completa só toca para forma nova) */
 export function registrarDex(id, e, ramo, rar) {
-  if (SIM.ativo && !SIM.dex) return;
+  if (SIM.ativo && !SIM.dex) return false;
   META.dex = META.dex || {};
   const d = META.dex[id] || (META.dex[id] = { f: 0, r: [] });
   const c = celulaForma(e, ramo);
@@ -1230,6 +1248,7 @@ export function registrarDex(id, e, ramo, rar) {
     if (!SIM.ativo) toast(`<b>Bestiário: ${tot} formas descobertas!</b><br><small>+${ganho} de Essência</small>`);
   }
   if (!SIM.ativo) gravar();
+  return novo;
 }
 export function formasVistas() {
   let n = 0;
@@ -1353,6 +1372,8 @@ export function tentarCaptura(f) {
   f.vida = 99;
   particulas(x0, y0, "#fff3c4", 10, 60);
   tremor(2);
+  // os três balanços do sigilo sobem a escala (o "vai, vai, vai..." da captura); som() já é mudo na simulação
+  if (!SIM.ativo) [0.35, 0.65, 0.95].forEach((t, i) => agendar(t, () => som("degrau", i * 2)));
   vfx({
     max: 1.5,
     desenhar(ox, oy, q) {
@@ -1527,7 +1548,7 @@ export function imgDe(spr) {
     return "";
   }
 }
-export function cenaEvolucao(s, antes, depois) {
+export function cenaEvolucao(s, antes, depois, nova = true) {
   if (SIM.ativo || !J) return;
   const q = (e, r) => {
     const f = quadrosForma(s.mon.id, e, r, s.mon.rar);
@@ -1554,8 +1575,9 @@ export function cenaEvolucao(s, antes, depois) {
   cenaTocar(
     `<div class="cine-raios" style="--cor:${cor}"></div><div class="cine-evo" style="--cor:${cor}"><div class="evo-aura"></div><img class="velho" src="${url(velho)}" alt=""><img class="novo" src="${url(novo)}" alt=""><div class="evo-faiscas">${faiscas}</div></div><div class="cine-clarao"></div>
     <div class="cine-texto"><small>Evoluiu para ${etapa}!</small><b style="color:${cor}">${nomeForma(s)}</b>${depois === 3 && ramoObj(s) ? `<i>${ramoObj(s).ultimate}</i>` : ""}</div>`,
-    "evolucao",
-    3600
+    // forma já vista: a mesma cena em versão curta (1,7 s; 1,4 s se há outra cena na fila). A primeira vez segue inteira (3,6 s)
+    nova ? "evolucao" : "evolucao rapida",
+    nova ? 3600 : CINE.fila && CINE.fila.length ? 1400 : 1700
   );
   som("ding");
 }
@@ -1964,13 +1986,20 @@ export function abrirBau(b) {
     som("abrir");
     chuvaMoedas(tela, ouro ? 40 : 22);
   }, 900);
+  // tocar no baú (ou Enter, ou A no controle) enquanto as casas giram faz todas pararem logo, em sequência;
+  // com tudo parado, coleta. Quem quer o suspense espera; quem está com pressa não fica preso 5 s.
+  const acelerar = [];
   casas.forEach((c, i) => {
     let atraso = 60;
     // gacha: casa com prêmio épico/lendário gira mais e pulsa na cor da raridade antes de parar (o suspense é o prêmio)
     const rarI = premios[i].rar,
       raro = rarI === "lendario" ? 2 : rarI === "epico" ? 1 : 0,
-      fim = 1500 + i * 480 + (premios.length === 5 && i === 4 ? 600 : 0) + raro * 450,
       t0 = performance.now();
+    let fim = 1500 + i * 480 + (premios.length === 5 && i === 4 ? 600 : 0) + raro * 450;
+    acelerar.push(() => {
+      // o raro ainda segura um pouco mais: a pressa encurta o giro, não apaga o momento do prêmio bom
+      fim = Math.min(fim, performance.now() - t0 + 150 + i * 140 + raro * 260);
+    });
     const girar = () => {
       if (!tela.isConnected) return;
       const passou = performance.now() - t0;
@@ -1979,7 +2008,8 @@ export function abrirBau(b) {
         c.classList.remove("suspense");
         c.classList.add("parou", "r-" + premios[i].rar);
         vibrar(raro === 2 ? [40, 40, 120] : raro ? [30, 30, 60] : 10);
-        som(premios[i].rar === "lendario" ? "jackpot" : "ding");
+        if (premios[i].rar === "lendario") som("jackpot");
+        else som("degrau", i * 2 + raro * 3); // cada casa que para sobe um degrau na escala
         tela.classList.remove("treme");
         void tela.offsetWidth;
         tela.classList.add("treme");
@@ -1999,7 +2029,9 @@ export function abrirBau(b) {
         return;
       }
       if (passou > 900) {
-        mostrar(c, { icone: escolha(todos), texto: "" });
+        // quase-lá: nos últimos giros de uma casa comum, a estrela (ícone do prêmio bom) passa por ela de vez em quando
+        const quase = !raro && passou > fim - 2.2 * atraso && Math.random() < 0.35;
+        mostrar(c, { icone: quase ? "estrela" : escolha(todos), texto: "" });
         som("tic");
         c.classList.toggle("pisca");
       }
@@ -2012,8 +2044,10 @@ export function abrirBau(b) {
     };
     setTimeout(girar, 60);
   });
-  tela.querySelector(".bau-coletar").onclick = () => {
-    if (!tela.classList.contains("pronto")) return;
+  let coletado = false;
+  const coletar = () => {
+    if (!tela.classList.contains("pronto") || coletado) return;
+    coletado = true;
     premios.forEach(p => p.aplicar());
     tela.classList.remove("vis");
     setTimeout(() => {
@@ -2022,6 +2056,14 @@ export function abrirBau(b) {
     defPausado(false);
     som("moeda");
     if (filaRamo.length || filaEsp.length || (J && J.niveisPend > 0)) proximaEscolha();
+  };
+  tela.querySelector(".bau-coletar").onclick = ev => {
+    ev.stopPropagation();
+    coletar();
+  };
+  tela.onclick = () => {
+    if (tela.classList.contains("pronto")) coletar();
+    else acelerar.forEach(f => f());
   };
 }
 export function chuvaMoedas(el, n) {
@@ -2508,7 +2550,7 @@ export function derrota() {
       : "";
   mostrarCartas(
     R.vitoria ? "Vitória!" : R.abismo ? "O Abismo venceu" : recorde ? "Novo recorde!" : "A equipe caiu",
-    `${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`} · Abates: ${R.abates} · Maior combo: ${J.comboMax}<br>Essência ganha: <b>+${ess}</b> (total ${META.essencia}). ${dica}${txtMis}${resumoRun()}`,
+    `${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`} · Abates: ${R.abates} · Maior combo: ${J.comboMax}<br>Essência ganha: <b class="conta-ess" data-v="${ess}">+${ess}</b> (total ${META.essencia}). ${dica}${txtMis}${resumoRun()}`,
     [
       // "só mais uma" em 1 toque: a mesma Aliança, direto na escolha do monstro inicial
       {
@@ -2555,6 +2597,23 @@ export function derrota() {
     ],
     { fundo: recorde || R.vitoria || R.abismo ? "ui__vitoria" : "ui__derrota" }
   );
+  // a Essência ganha sobe contando de 0 até o total (700 ms), com o tilintar das moedas: o prêmio da run se sente
+  const ce = document.querySelector(".conta-ess");
+  if (ce && ess > 0 && !efeitosReduzidos()) {
+    const t0 = performance.now();
+    const passo = () => {
+      if (!ce.isConnected) return;
+      const k = Math.min(1, (performance.now() - t0) / 700),
+        v = Math.round(ess * (1 - Math.pow(1 - k, 3)));
+      ce.textContent = "+" + v;
+      if (k < 1) {
+        som("moeda");
+        requestAnimationFrame(passo);
+      }
+    };
+    ce.textContent = "+0";
+    setTimeout(passo, 350);
+  }
 }
 // ================================================================ especial individual (escolhido pelo jogador, dispara sozinho)
 export function recargaEspecial(s) {
@@ -2782,7 +2841,12 @@ export function usarCombinado() {
   // Só fora da simulação (a pausa muda a linha do tempo do robô)
   if (!SIM.ativo && nCad) {
     parar(0.18 + 0.05 * nCad);
-    for (let i = 0; i < nCad; i++) agendar(0.08 * (i + 1), () => J && anel(P.x, P.y, 70 + 35 * i, i === 2 ? "#ffffff" : "#ffd08a", 0.5));
+    for (let i = 0; i < nCad; i++)
+      agendar(0.08 * (i + 1), () => {
+        if (!J) return;
+        anel(P.x, P.y, 70 + 35 * i, i === 2 ? "#ffffff" : "#ffd08a", 0.5);
+        som("degrau", 3 + i * 3); // cada anel da Detonação sobe um degrau na escala
+      });
     luzFlash(P.x, P.y, "#ffd08a", 120 + 40 * nCad, 0.6);
     if (nCad >= 3) som("jackpot");
   }

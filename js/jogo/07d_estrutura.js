@@ -1007,6 +1007,8 @@ export function desenharFauna(ox, oy, camada) {
 // ---------------------------------------------------------------- cena de abertura: a arte-conceito do reino como cena de cinema
 // faixas de cinema, câmera lenta, raios de luz e brasas na cor do elemento, título letra a letra e saída em íris revelando o mapa.
 // O HUD e o aviso do mapa só aparecem quando ela termina. Se a arte ainda está chegando, espera até 2,5 s com a tela escura.
+// reino já visto nesta sessão: a abertura começa do meio (título já escrito, saída em íris), ~2 s em vez de 4,6 s
+const REINOS_VISTOS = new Set();
 export function iniciarAbertura() {
   const u = UNIV[R.universo];
   if (!u || SIM.ativo) return;
@@ -1015,7 +1017,9 @@ export function iniciarAbertura() {
   const r = semente(u.id + "intro"),
     motes = [];
   for (let i = 0; i < 46; i++) motes.push({ x: r(), y: r(), v: 0.03 + r() * 0.08, a: r() * 6.28, s: 0.6 + r() * 1.8, b: 0.3 + r() * 0.7 });
-  J.intro = { t: 0, dur: 4.6, img, u, espera: 0, motes, depois: [], cor: COR[u.elemento] || "#ffd890" };
+  const visto = REINOS_VISTOS.has(u.id);
+  REINOS_VISTOS.add(u.id);
+  J.intro = { t: visto ? 2.4 : 0, dur: 4.6, img, u, espera: 0, motes, depois: [], cor: COR[u.elemento] || "#ffd890" };
   $("hud").style.display = "none";
   $("hudBase").style.display = "none";
 }

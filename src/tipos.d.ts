@@ -869,6 +869,8 @@ interface Mapa {
   tExec?: number;
   /** o chip "Horda furiosa" está à mostra */
   furiosa?: boolean;
+  /** vida zerou sem nada que levante: a queda em câmera lenta está tocando antes da tela de fim */
+  caindo?: boolean;
   // listas
   inimigos: Inimigo[];
   proj: Projetil[];

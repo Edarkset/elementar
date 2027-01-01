@@ -32,3 +32,20 @@ Cuidados com a régua:
 | Telas de nível por Jornada vencida | 45–60 |
 
 Origem: validador de game design do estudo de 12/2026, que usou teoria das escolhas significativas, curva de poder contra ameaça e flow.
+
+## Ira dos Reinos (medida de 01/2027)
+
+Juramentos da Mesa (`src/jogo/08k_ira.ts`) medidos com `--ira '{"id":nível}'`, 48 sementes pareadas, 9 mapas.
+Vitória = chegar ao fim do mapa 9. Base sem Ira: acaso 44% · critério 67%.
+
+| Cenário | Ira | Acaso (Δ vitória · Δ mapas) | Critério (Δ vitória · Δ mapas) |
+|---|---|---|---|
+| Horda Voraz 1 (só horda +15%) | 1 | −4 · −0,52 | **+10** · +0,75 (mais abates = mais XP: virou ganho) |
+| Horda Voraz 1 (horda +15%, XP −10%) | 1 | −6 · −1,00 | −2 · −0,48 |
+| Couro Grosso 1 | 1 | +6 · −0,56 | +4 · +0,23 |
+| Ferida Aberta 1 | 1 | −8 · −1,15 | −2 · +0,15 |
+| Escolha Estreita | 1 | 0 · 0,00 | +6 · +0,46 |
+| Combo (Horda, Couro, Passo, Ferida, Portais, nível 1) | 5 | 0 · −0,77 | **−21** · −1,15 (14 × 4 discordantes) |
+
+Com 48 partidas a diferença de uma condição isolada no nível 1 fica no ruído (±7 pontos); o combo é a régua.
+No combo de Ira 5 a escolha deixa de importar (critério − acaso: +2 pontos) e as mortes nos mapas 1–2 sobem para 17–19%.

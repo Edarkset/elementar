@@ -27,7 +27,7 @@ export const JURAMENTOS = [
   { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos ${10 * nv}% mais rápidos.` },
   { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 1, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
   { id: "avarentos", nome: "Portais Avarentos", max: 1, pts: 1, txt: () => "Os portais não oferecem Cura total nem Ovo Raro." },
-  { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 2, txt: () => "2 cartas por tela de nível em vez de 3." },
+  { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 1, txt: () => "2 cartas por tela de nível em vez de 3." },
   {
     id: "furia",
     nome: "Fúria do Guardião",

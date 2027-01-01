@@ -17,7 +17,9 @@ export interface Juramento {
   nome: string;
   /** nível máximo */
   max: number;
-  /** pontos de Ira por nível (calibrados pelo robô: cada ponto tira de 3 a 5 pontos de vitória do robô com critério) */
+  /** pontos de Ira por nível. Calibrados pelo robô (48 sementes, 9 mapas, docs/METAS.md): o combo de Ira 5 (um nível de Horda,
+   * Couro, Passo, Ferida e Portais) tirou 21 pontos de vitória do robô com critério (67% → 46%), ~4 por ponto. Isolados, no
+   * nível 1, os efeitos ficam dentro do ruído de 48 partidas; a Escolha Estreita não mostrou efeito e vale 1, não 2 */
   pts: number;
   /** modificadores de R.mods por nível */
   mods?: Record<string, number>;
@@ -38,7 +40,7 @@ export const JURAMENTOS: Juramento[] = [
   { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos ${10 * nv}% mais rápidos.` },
   { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 1, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
   { id: "avarentos", nome: "Portais Avarentos", max: 1, pts: 1, txt: () => "Os portais não oferecem Cura total nem Ovo Raro." },
-  { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 2, txt: () => "2 cartas por tela de nível em vez de 3." },
+  { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 1, txt: () => "2 cartas por tela de nível em vez de 3." },
   {
     id: "furia",
     nome: "Fúria do Guardião",

@@ -1,0 +1,1136 @@
+// GERADO por "npm run compilar" a partir de src/jogo/08l_cenario_vivo.ts. Edite o .ts, não este arquivo.
+// Elementar · cenário vivo: relevo do chão, pé dos objetos, elemento onde tem elemento e marcas que os golpes deixam no chão
+// Tudo aqui é só desenho: nada muda a simulação (nenhum sorteio de Math.random, nenhum estado do mapa é escrito) e nada roda
+// com SIM.ativo. QUAL 0 desliga tudo; QUAL 1 usa a versão leve; "Efeitos reduzidos" tira tremulação e relâmpago ao longe.
+//
+//   1) relevo: um mapa de normais tirado do próprio piso (altura pela luminância), aceso pela direção do sol/lua das sombras e
+//      assado UMA vez por piso, fora do quadro; o piso com relevo substitui o piso no padrão repetido (custo zero por quadro)
+//   2) pé dos objetos: oclusão (AO) apertada onde o objeto toca o chão, por baixo da sombra de contato e da sombra orientada
+//   3) elemento: chama viva nas tochas e braseiros (a própria chama da arte tremula), brasas raras, brilho frio que cintila no
+//      gelo e na neve, brilho e reflexo das luzes na água, relâmpago que acende o chão por um instante
+//   4) interações: fogo perto de gelo solta vapor e gotas e o gelo "derrete" (encolhe, fica molhado e volta devagar); raio deixa
+//      marca chamuscada, fogo deixa chão queimado com brasas, gelo deixa geada que derrete. Decalques com teto, num canvas só
+import "./08k_ira.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
+import { baseHi, J, lg, R, SIM, UNIV, VH, VW } from "./01_nucleo.js";
+import { efeitosReduzidos } from "./02_combate.js";
+import { CEL, frio, hash2, pontilhar, soloNatural } from "./04_ambiente.js";
+import { QUAL } from "./06_loop.js";
+import { bolhaCor } from "./07_cenario.js";
+import { silhueta } from "./07b_cenario_desenho.js";
+import { dirSol } from "./08g_luz.js";
+import { chao } from "./10_desenho.js";
+// ================================================================ relógio visual (segue o relógio do mapa: pausa para junto)
+let carimbosProntos = false;
+function assarCarimbos() {
+  texturaAO();
+  for (let k = 0; k < 5; k++) for (let v = 0; v < 3; v++) carimbo(k, v);
+  for (let v = 0; v < 3; v++) carimboLuz(v);
+}
+let vivoJ = null,
+  vivoT = 0,
+  vivoDt = 0,
+  vivoQuadro = -1;
+/** desliga o módulo inteiro (medida de custo e comparação antes/depois no modo de teste) */
+export let vivoDesligado = false;
+export function defVivoDesligado(v) {
+  vivoDesligado = v;
+}
+function ligado() {
+  return !SIM.ativo && !vivoDesligado && QUAL > 0 && !!J && !!J.cena;
+}
+/** avança o estado visual uma vez por quadro (chamado por qualquer passe de desenho deste módulo) */
+function passoVivo() {
+  if (!carimbosProntos) {
+    // carimbos das marcas e textura do pé: assados de uma vez, fora do quadro (nada de canvas novo no meio da luta)
+    carimbosProntos = true;
+    setTimeout(assarCarimbos, 0);
+  }
+  if (vivoJ !== J) {
+    vivoJ = J;
+    vivoT = J.t;
+    limparVivo();
+  }
+  if (vivoQuadro === J.t) return;
+  vivoQuadro = J.t;
+  vivoDt = Math.max(0, Math.min(0.1, J.t - vivoT));
+  vivoT = J.t;
+  if (vivoDt > 0) atualizarVivo(vivoDt);
+}
+function limparVivo() {
+  nDec = 0;
+  decSujo = true;
+  nPart = 0;
+  DERRETE.length = 0;
+  raiosVistos = new WeakSet();
+  luzRaio.t = -9;
+  tRelampLonge = 6;
+  pulsoLonge = -9;
+}
+function piso() {
+  return chao;
+}
+const RELEVO = new Map();
+const RELEVO_MAX = 2;
+let relevoFila = null;
+/** o piso que o padrão repetido deve usar: com relevo (pronto) ou o original */
+export function pisoRelevo(cv) {
+  if (!cv || SIM.ativo || vivoDesligado || QUAL === 0 || !cv.width || cv.width > 2048) return cv;
+  const q = QUAL >= 2 ? 2 : 1;
+  let e = RELEVO.get(cv);
+  if (!e) {
+    e = [null, null, null];
+    RELEVO.set(cv, e);
+    while (RELEVO.size > RELEVO_MAX) {
+      const velho = RELEVO.keys().next().value;
+      if (velho === undefined || velho === cv) break;
+      RELEVO.delete(velho);
+    }
+  }
+  const pronto = e[q];
+  if (pronto) return pronto;
+  if (!relevoFila) {
+    relevoFila = { cv, q };
+    setTimeout(assarRelevo, 30);
+  }
+  return e[3 - q] || cv;
+}
+// caixa (média) separável que dá a volta na borda (o piso é repetido: a emenda continua sem costura)
+function caixa(src, dst, tmp, w, h, r) {
+  const n = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += src[o + ((k + w) % w)];
+    for (let x = 0; x < w; x++) {
+      tmp[o + x] = s / n;
+      s += src[o + ((x + r + 1) % w)] - src[o + ((x - r + w) % w)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += tmp[((k + h) % h) * w + x];
+    for (let y = 0; y < h; y++) {
+      dst[y * w + x] = s / n;
+      s += tmp[((y + r + 1) % h) * w + x] - tmp[((y - r + h) % h) * w + x];
+    }
+  }
+}
+function percentil(a, f) {
+  const amostra = [];
+  for (let i = 0; i < a.length; i += 13) amostra.push(Math.abs(a[i]));
+  amostra.sort((x, y) => x - y);
+  return amostra[Math.floor(amostra.length * f)] || 1e-3;
+}
+function assarRelevo() {
+  const job = relevoFila;
+  relevoFila = null;
+  if (!job) return;
+  const e = RELEVO.get(job.cv);
+  if (!e || e[job.q]) return;
+  const w = job.cv.width,
+    h = job.cv.height,
+    N = w * h;
+  let im;
+  try {
+    im = job.cv.getContext("2d").getImageData(0, 0, w, h);
+  } catch {
+    e[job.q] = job.cv; // piso sem leitura: fica o original
+    return;
+  }
+  const d = im.data,
+    L = new Float32Array(N),
+    hs = new Float32Array(N),
+    hb = new Float32Array(N),
+    t = new Float32Array(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) L[i] = (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114) / 255;
+  // escala do piso: 512 px cobrem ~220 px de mundo; o relevo é medido em pixels de mundo (o mesmo em piso de 1024)
+  const k = Math.max(1, Math.round(w / 512));
+  caixa(L, t, hb, w, h, k); // altura fina (duas passadas: quase gaussiana)
+  caixa(t, hs, hb, w, h, k);
+  caixa(hs, hb, t, w, h, 7 * k); // média larga (para a cavidade)
+  // direção da luz no chão: contrária ao deslocamento da sombra (a sombra cai para longe da luz)
+  const sol = dirSol(),
+    m = Math.hypot(sol.sx, sol.sy) || 1,
+    ux = sol.sx / m,
+    uy = sol.sy / m,
+    noite = !!((UNIV[R.universo] || {}).luz || {}).noite;
+  const sh = new Float32Array(N),
+    cav = t;
+  for (let y = 0; y < h; y++) {
+    const ym = ((y - k + h) % h) * w,
+      yp = ((y + k) % h) * w,
+      o = y * w;
+    for (let x = 0; x < w; x++) {
+      const gx = hs[o + ((x + k) % w)] - hs[o + ((x - k + w) % w)],
+        gy = hs[yp + x] - hs[ym + x];
+      sh[o + x] = -(gx * ux + gy * uy); // face virada para a luz: positivo
+      cav[o + x] = hs[o + x] - hb[o + x];
+    }
+  }
+  const esc = percentil(sh, 0.95),
+    escC = percentil(cav, 0.95),
+    forte = job.q >= 2,
+    A = (forte ? 0.15 : 0.09) * (noite ? 0.8 : 1),
+    B = forte ? 0.11 : 0.05;
+  // luz quente de dia, fria à noite, nas faces acesas (bem pouco: o relevo não pode mudar a cor do piso)
+  const tr = noite ? 0.96 : 1.04,
+    tb = noite ? 1.05 : 0.95;
+  for (let i = 0, j = 0; i < N; i++, j += 4) {
+    const s = Math.max(-1.4, Math.min(1.4, sh[i] / esc)) * A,
+      c0 = Math.max(-1.6, Math.min(1, cav[i] / escC)),
+      c = c0 < 0 ? c0 * B : c0 * B * 0.25,
+      f = 1 + s + c;
+    if (s > 0) {
+      const f2 = f * (1 + s * 0.6);
+      d[j] = d[j] * (f + (tr - 1) * s * 4);
+      d[j + 1] = d[j + 1] * (f + (f2 - f) * 0.3);
+      d[j + 2] = d[j + 2] * (f + (tb - 1) * s * 4);
+    } else {
+      d[j] *= f;
+      d[j + 1] *= f;
+      d[j + 2] *= f;
+    }
+  }
+  const c2 = document.createElement("canvas");
+  c2.width = w;
+  c2.height = h;
+  c2.getContext("2d").putImageData(im, 0, 0);
+  e[job.q] = c2;
+  const pc = piso();
+  if (pc && pc.cv === job.cv) pc.pat = null; // o padrão do piso é refeito com o relevo no próximo quadro
+}
+// ---------------------------------------------------------------- piso que brilha (lava, brasa): abre a escuridão e pulsa devagar
+// Os pixels quentes do piso (laranja claro) viram uma máscara pequena, borrada, assada uma vez. No mapa de luz (1/4 da tela) ela
+// fura a escuridão e pinta um pouco de laranja: a lava respira sem custo (o mapa de luz é pequeno e já é desenhado).
+const EMISSIVO = new Map();
+let emFila = null,
+  emPat = null,
+  emPatG = null,
+  emPatC = null;
+function emissivoDe(cv) {
+  if (EMISSIVO.has(cv)) return EMISSIVO.get(cv) || null;
+  if (!emFila) {
+    emFila = cv;
+    setTimeout(assarEmissivo, 60);
+  }
+  return null;
+}
+function assarEmissivo() {
+  const cv = emFila;
+  emFila = null;
+  if (!cv || EMISSIVO.has(cv)) return;
+  let out = null;
+  try {
+    const m = Math.max(32, Math.round(cv.width / 4)),
+      c = document.createElement("canvas");
+    c.width = c.height = m;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(cv, 0, 0, m, m);
+    const im = g.getImageData(0, 0, m, m),
+      d = im.data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i],
+        gg = d[i + 1],
+        b = d[i + 2],
+        q = r > 150 && r - b > 90 && gg > 50 ? Math.min(1, (r - 150) / 70) * Math.min(1, (r - b - 90) / 60) : 0;
+      if (q > 0.1) n++;
+      d[i] = 255;
+      d[i + 1] = 150;
+      d[i + 2] = 70;
+      d[i + 3] = Math.round(q * 255);
+    }
+    if (n > m * m * 0.006) {
+      g.putImageData(im, 0, 0);
+      // borra um pouco (metade do tamanho e de volta, suave): vira halo
+      const t = document.createElement("canvas");
+      t.width = t.height = m >> 1;
+      const gt = t.getContext("2d");
+      gt.imageSmoothingEnabled = true;
+      gt.drawImage(c, 0, 0, m >> 1, m >> 1);
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.6;
+      g.drawImage(t, 0, 0, m, m);
+      out = c;
+    }
+  } catch {
+    out = null;
+  }
+  EMISSIVO.set(cv, out);
+  while (EMISSIVO.size > 2) {
+    const velho = EMISSIVO.keys().next().value;
+    if (velho === undefined || velho === cv) break;
+    EMISSIVO.delete(velho);
+  }
+}
+/** no mapa de luz (08g_luz), depois das poças de luz: o piso quente fura a escuridão e tinge de laranja, respirando */
+export function emissivoNoMapaLuz(g, bx, by, k, w, h) {
+  const pc = piso();
+  if (!ligado() || !pc || !pc.cv || !pc.suave) return;
+  const m = emissivoDe(pc.cv);
+  if (!m) return;
+  if (!emPat || emPatG !== g || emPatC !== m) {
+    emPat = g.createPattern(m, "repeat");
+    emPatG = g;
+    emPatC = m;
+  }
+  if (!emPat) return;
+  const TC = pc.tam || pc.cv.width,
+    e = (TC * k) / m.width,
+    px = (((bx % TC) + TC) % TC) * k,
+    py = (((by % TC) + TC) % TC) * k,
+    resp = efeitosReduzidos() ? 0.6 : 0.6 + 0.22 * Math.sin(J.t * 1.6) + 0.08 * Math.sin(J.t * 3.7 + 1);
+  g.save();
+  g.translate(-px, -py);
+  g.scale(e, e);
+  g.fillStyle = emPat;
+  g.globalCompositeOperation = "destination-out";
+  g.globalAlpha = Math.min(1, resp);
+  g.fillRect(0, 0, (w + TC * k + 2) / e, (h + TC * k + 2) / e);
+  g.globalCompositeOperation = "source-over";
+  g.globalAlpha = resp * 0.3;
+  g.fillRect(0, 0, (w + TC * k + 2) / e, (h + TC * k + 2) / e);
+  g.restore();
+}
+// ================================================================ 2) pé dos objetos: oclusão onde o objeto toca o chão
+let AO = null;
+function texturaAO() {
+  if (AO) return AO;
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 32;
+  const g = c.getContext("2d"),
+    gr = g.createRadialGradient(32, 16, 0, 32, 16, 32);
+  gr.addColorStop(0, "rgba(6,4,10,.95)");
+  gr.addColorStop(0.35, "rgba(6,4,10,.7)");
+  gr.addColorStop(0.7, "rgba(6,4,10,.22)");
+  gr.addColorStop(1, "rgba(6,4,10,0)");
+  g.setTransform(1, 0, 0, 0.5, 0, 8);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  pontilhar(c, 2);
+  c._suave = true;
+  AO = c;
+  return c;
+}
+/** oclusão no pé (antes do desenho do objeto): elipse apertada e escura, menor que a sombra de contato */
+export function aoPe(xc, yPe, w, forca) {
+  if (!ligado()) return;
+  const larg = Math.max(6, w * 0.78),
+    alt = Math.max(2.2, larg * 0.2),
+    a0 = lg.globalAlpha;
+  lg.globalAlpha = a0 * (QUAL >= 2 ? 0.42 : 0.3) * forca;
+  lg.drawImage(texturaAO(), xc - larg / 2, yPe - alt * 0.62, larg, alt);
+  lg.globalAlpha = a0;
+}
+const CHAMA = new WeakMap();
+// pixels quentes e claros da arte (chama, brasa, papel aceso da lanterna) viram uma máscara; o resto fica transparente
+function mascaraChama(spr) {
+  if (CHAMA.has(spr)) return CHAMA.get(spr) || null;
+  const b = baseHi(spr);
+  let out = null;
+  try {
+    const w = b.width,
+      h = b.height,
+      c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.drawImage(b, 0, 0);
+    const im = g.getImageData(0, 0, w, h),
+      d = im.data;
+    let n = 0,
+      sx = 0,
+      x0 = w,
+      y0 = h,
+      x1 = -1,
+      y1 = -1;
+    for (let y = 0, i = 0; y < h; y++)
+      for (let x = 0; x < w; x++, i += 4) {
+        const r = d[i],
+          gg = d[i + 1],
+          bb = d[i + 2],
+          a = d[i + 3];
+        // quente: vermelho alto, azul baixo, claro
+        const q = a > 40 && r > 190 && gg > 90 && r - bb > 90 ? Math.min(1, ((r + gg) / 2 - 140) / 90) : 0;
+        if (q <= 0.05) {
+          d[i + 3] = 0;
+          continue;
+        }
+        d[i + 3] = Math.round(255 * q);
+        n++;
+        sx += x;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    if (n > w * h * 0.004 && y1 > y0) {
+      g.putImageData(im, 0, 0);
+      c._suave = true;
+      out = { c, bx: x0 / w, by: y0 / h, bw: (x1 - x0 + 1) / w, bh: (y1 - y0 + 1) / h, cx: sx / n / w, topo: y0 / h, base: (y1 + 1) / h };
+    }
+  } catch {
+    out = null;
+  }
+  CHAMA.set(spr, out);
+  return out;
+}
+// onde fica a chama de cada tocha (para as brasas): guardado quando a tocha é desenhada
+const POS_CHAMA = new WeakMap();
+function tremula(x, fase) {
+  const t = J.t,
+    k = efeitosReduzidos() ? 0.3 : 1;
+  return k * (0.55 * Math.sin(t * 9.3 + fase) + 0.3 * Math.sin(t * 17.1 + x * 0.7) + 0.15 * Math.sin(t * 31 + fase * 2));
+}
+/** depois do desenho de um objeto do cenário: chama viva, brilho do gelo e gelo derretendo (x, y: canto do sprite na tela) */
+export function propVivo(p, spr, x, y, w, h, ox, oy) {
+  if (!ligado()) return;
+  passoVivo();
+  if (p.tipo === "luz" || p.queima > 0) {
+    const ch = p.tipo === "luz" ? mascaraChama(spr) : null;
+    if (ch) {
+      const fase = (p.x * 0.37 + p.y * 0.11) % 6.28,
+        f = tremula(p.x, fase),
+        estica = 1 + 0.07 * f,
+        vento = ((J.cena && J.cena.Wx) || 0) * 0.0025,
+        by = y + ch.base * h,
+        sx = ch.bx * spr.width,
+        sy = ch.by * spr.height,
+        sw = ch.bw * spr.width,
+        sh = ch.bh * spr.height,
+        dx = x + ch.bx * w,
+        dw = ch.bw * w,
+        dh = ch.bh * h * estica;
+      // a máscara está na resolução da versão nítida: recorte em coordenadas dela
+      const kx = ch.c.width / spr.width,
+        ky = ch.c.height / spr.height;
+      lg.save();
+      lg.globalCompositeOperation = "lighter";
+      lg.translate(dx + dw / 2, by);
+      lg.transform(1, 0, vento + 0.02 * f, 1, 0, 0);
+      lg.globalAlpha = (QUAL >= 2 ? 0.34 : 0.24) + 0.16 * f;
+      lg.drawImage(ch.c, sx * kx, sy * ky, sw * kx, sh * ky, -dw / 2, -dh, dw, dh);
+      // língua de cima: a mesma chama, mais estreita e mais alta, bem fraca (a ponta da chama "lambe" o ar)
+      if (QUAL >= 2) {
+        lg.globalAlpha = 0.12 + 0.1 * Math.max(0, f);
+        lg.drawImage(ch.c, sx * kx, sy * ky, sw * kx, sh * ky * 0.6, -dw * 0.35, -dh * 1.22, dw * 0.7, dh * 0.75);
+      }
+      lg.restore();
+      POS_CHAMA.set(p, { x: dx + dw / 2 + ox, y: y + ch.topo * h + oy + 1, t: J.t });
+    } else if (p.tipo === "luz") POS_CHAMA.set(p, { x: x + w / 2 + ox, y: y + h * 0.15 + oy, t: J.t });
+  }
+  const gelo = p.tipo === "gelo" || p.congela > 0;
+  if (gelo) {
+    // brilho frio que cintila de vez em quando: uma estrela de luz num ponto da metade de cima
+    const slot = Math.floor(J.t * 1.3 + hash2(Math.round(p.x), Math.round(p.y), 5) * 7),
+      hh = hash2(slot, Math.round(p.x) * 7 + Math.round(p.y), 11);
+    if (hh < (efeitosReduzidos() ? 0.12 : 0.3)) {
+      const q = (J.t * 1.3 + hash2(Math.round(p.x), Math.round(p.y), 5) * 7) % 1,
+        a = Math.sin(q * Math.PI);
+      if (a > 0.05) {
+        const px = Math.round(x + w * (0.25 + 0.5 * hash2(slot, 3, Math.round(p.x)))),
+          py = Math.round(y + h * (0.15 + 0.35 * hash2(slot, 9, Math.round(p.y))));
+        estrela(px, py, a, "#eef8ff");
+      }
+    }
+    const dv = derreteDe(p);
+    if (dv && dv.m > 0.02) {
+      // molhado: a silhueta em azul-claro somada, pulsando de leve, e uma faixa de brilho escorrendo
+      lg.save();
+      lg.globalCompositeOperation = "lighter";
+      lg.globalAlpha = Math.min(0.35, dv.m * 0.32) * (0.8 + 0.2 * Math.sin(J.t * 5 + p.x));
+      lg.drawImage(silhueta(spr, "#8fd0ff"), x, y, w, h);
+      lg.globalAlpha = Math.min(0.6, dv.m * 0.55);
+      lg.fillStyle = "#f2fbff";
+      const fx = Math.round(x + w * 0.3),
+        fy = Math.round(y + h * 0.2 + ((J.t * 6) % Math.max(2, h * 0.5)));
+      lg.fillRect(fx, fy, 1, 2);
+      lg.restore();
+    }
+  }
+}
+/** fator de altura do gelo derretendo (o gelo baixa um pouco e volta devagar) */
+export function alturaDerretendo(p) {
+  if (!ligado()) return 1;
+  const dv = derreteDe(p);
+  return dv ? 1 - 0.12 * Math.min(1, dv.m) : 1;
+}
+// estrela de brilho na grade do mundo: ponto claro e braços de 1 px quando o brilho está no auge
+function estrela(px, py, a, cor) {
+  const a0 = lg.globalAlpha,
+    op = lg.globalCompositeOperation;
+  lg.globalCompositeOperation = "lighter";
+  lg.fillStyle = cor;
+  lg.globalAlpha = Math.min(1, a);
+  lg.fillRect(px, py, 1, 1);
+  if (a > 0.55) {
+    lg.globalAlpha = (a - 0.55) * 1.6;
+    lg.fillRect(px - 1, py, 1, 1);
+    lg.fillRect(px + 1, py, 1, 1);
+    lg.fillRect(px, py - 1, 1, 1);
+    lg.fillRect(px, py + 1, 1, 1);
+    if (a > 0.85) {
+      lg.globalAlpha = (a - 0.85) * 2;
+      lg.fillRect(px - 2, py, 1, 1);
+      lg.fillRect(px + 2, py, 1, 1);
+      lg.fillRect(px, py - 2, 1, 1);
+      lg.fillRect(px, py + 2, 1, 1);
+    }
+  }
+  lg.globalAlpha = a0;
+  lg.globalCompositeOperation = op;
+}
+// ---------------------------------------------------------------- gelo que derrete (estado só visual, por objeto)
+const DERRETE = [];
+function derreteDe(p) {
+  for (const d of DERRETE) if (d.p === p) return d;
+  return null;
+}
+function esquentarGelo(p, q) {
+  let d = derreteDe(p);
+  if (!d) {
+    if (DERRETE.length >= 12) DERRETE.shift();
+    d = { p, m: 0 };
+    DERRETE.push(d);
+  }
+  d.m = Math.min(1.2, d.m + q);
+  for (let i = 0; i < 3; i++) novaPart(VAPOR, p.x + (i - 1) * 4, p.y - 2, 6 + i * 4);
+  novoDec(POCA, p.x, p.y + 4, 0.9 + Math.min(0.4, d.m * 0.3)); // a água do gelo escorre e empoça no pé
+}
+// ---------------------------------------------------------------- partículas próprias (vapor, gotas, brasas): teto fixo
+const VAPOR = 0,
+  GOTA = 1,
+  BRASA = 2,
+  ONDA = 3;
+const PARTS = [];
+let nPart = 0,
+  semPart = 0;
+const PART_MAX = 60;
+function novaPart(k, x, y, z) {
+  if (nPart >= PART_MAX) return;
+  let p = PARTS[nPart];
+  if (!p) p = PARTS[nPart] = { k: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, vida: 0, max: 0, f: 0 };
+  nPart++;
+  const h = hash2(++semPart, k, 29),
+    h2 = hash2(semPart, k, 31);
+  p.k = k;
+  p.x = x;
+  p.y = y;
+  p.z = z;
+  p.f = h * 6.28;
+  if (k === VAPOR) {
+    p.vx = (h - 0.5) * 6;
+    p.vz = 10 + h2 * 8;
+    p.max = p.vida = 0.9 + h2 * 0.7;
+  } else if (k === GOTA) {
+    p.vx = 0;
+    p.vz = 0;
+    p.max = p.vida = 2;
+  } else if (k === BRASA) {
+    p.vx = (h - 0.5) * 8;
+    p.vz = 12 + h2 * 10;
+    p.max = p.vida = 1 + h2 * 0.8;
+  } else {
+    p.vx = 0;
+    p.vz = 0;
+    p.max = p.vida = 0.45;
+  }
+}
+function atualizarParts(dt) {
+  for (let i = 0; i < nPart; i++) {
+    const p = PARTS[i];
+    p.vida -= dt;
+    if (p.k === GOTA) {
+      p.vz -= 160 * dt;
+      p.z += p.vz * dt;
+      if (p.z <= 0) {
+        p.z = 0;
+        p.k = ONDA;
+        p.max = p.vida = 0.45;
+      }
+    } else if (p.k === VAPOR || p.k === BRASA) {
+      const C = J.cena;
+      p.x += (p.vx + (C ? C.Wx * 0.12 : 0) + Math.sin(J.t * 3 + p.f) * 3) * dt;
+      p.z += p.vz * dt;
+      p.vz *= 1 - 0.6 * dt;
+    }
+    if (p.vida <= 0) {
+      // troca com o último (ordem não importa)
+      nPart--;
+      PARTS[i] = PARTS[nPart];
+      PARTS[nPart] = p;
+      i--;
+    }
+  }
+}
+// ---------------------------------------------------------------- relâmpago: acende o chão por um instante; relâmpago ao longe
+let raiosVistos = new WeakSet();
+const luzRaio = { x: 0, y: 0, t: -9 };
+let tRelampLonge = 6,
+  pulsoLonge = -9,
+  nLonge = 0;
+// relâmpago ao longe: até três pulsos espaçados de 0,36 s (menos de 3 por segundo), só fora dos "Efeitos reduzidos"
+function brilhoLonge() {
+  const q = J.t - pulsoLonge;
+  if (q < 0 || q > 0.9) return 0;
+  const P = [
+    [0, 0.09, 1],
+    [0.36, 0.06, 0.55],
+    [0.72, 0.12, 0.8]
+  ];
+  for (const [t0, d, a] of P) if (q >= t0 && q < t0 + d) return a * (1 - (q - t0) / d);
+  return 0;
+}
+/** luzes deste módulo entram na lista única de luzes do quadro (08g_luz chama) */
+export function luzesVivas(nova) {
+  if (!ligado()) return;
+  passoVivo();
+  const qr = J.t - luzRaio.t;
+  if (qr >= 0 && qr < 0.5) {
+    // relâmpago que caiu: o chão em volta clareia e apaga em meio segundo (dois picos fora dos "Efeitos reduzidos", 0,25 s entre eles)
+    const red = efeitosReduzidos(),
+      a = red
+        ? (1 - qr / 0.5) * 0.6
+        : qr < 0.12
+          ? 1 - qr / 0.12
+          : qr < 0.25
+            ? 0.25
+            : qr < 0.37
+              ? 0.7 * (1 - (qr - 0.25) / 0.12)
+              : 0.1 * (1 - qr);
+    if (a > 0.01) nova(luzRaio.x, luzRaio.y, 110, Math.min(0.9, a), "#d8e6ff", 60, 0.26 * a, 1.2 * a, 0.2 * a);
+  }
+  const lb = brilhoLonge();
+  if (lb > 0.01) {
+    const P = J.jogador;
+    nova(P.x - 140, P.y - 110, 320, 0.5 * lb, "#c8d8ff", 260, 0.2 * lb, 0);
+  }
+  // brasas do chão queimado: luzinhas laranja (poucas)
+  let nb = 0;
+  for (let i = 0; i < nDec && nb < 8; i++) {
+    const d = DEC[i];
+    if (d.k !== QUEIMA) continue;
+    const idade = J.t - d.t0;
+    if (idade > 2.6) continue;
+    nb++;
+    nova(d.x, d.y, 0, 0, "#ff7a30", 9, 0.22 * (1 - idade / 2.6), 0, 0.5);
+  }
+}
+// ---------------------------------------------------------------- brilho na água e na neve (grade do mundo)
+function brilhosChao(ox, oy) {
+  const C = J.cena;
+  if (C.kit.submerso) return;
+  const frioMapa = frio(),
+    noite = !!((UNIV[R.universo] || {}).luz || {}).noite,
+    red = efeitosReduzidos(),
+    c0 = Math.floor(ox / CEL),
+    c1 = Math.ceil((ox + VW) / CEL),
+    r0 = Math.floor(oy / CEL),
+    r1 = Math.ceil((oy + VH) / CEL),
+    dens = QUAL >= 2 ? 0.045 : 0.025,
+    vel = red ? 0.5 : 1;
+  let n = 0;
+  for (let cy = r0; cy <= r1; cy++)
+    for (let cx = c0; cx <= c1; cx++) {
+      const h = hash2(cx, cy, 101);
+      if (h > dens) continue;
+      const t = soloNatural(cx, cy),
+        agua = t === "agua",
+        gelo = t === "gelo" || (frioMapa && h < dens * 0.5);
+      if (!agua && !gelo) continue;
+      // cada ponto acende uma vez por ciclo, rápido (um brilho curto, não um pisca-pisca)
+      const per = agua ? 1.6 + h * 30 : 2.4 + h * 40,
+        q = (J.t * vel + hash2(cx, cy, 103) * per) % per,
+        dur = agua ? 0.5 : 0.7;
+      if (q > dur) continue;
+      const a = Math.sin((q / dur) * Math.PI) * (agua ? 0.75 : 0.85);
+      const px = cx * CEL + Math.floor(hash2(cx, cy, 107) * CEL) - ox,
+        py = cy * CEL + Math.floor(hash2(cx, cy, 109) * CEL) - oy;
+      if (agua) {
+        // brilho de sol na água: um risco horizontal curto que aparece e some
+        lg.globalCompositeOperation = "lighter";
+        lg.fillStyle = noite ? "#cfe0ff" : "#fffbe6";
+        lg.globalAlpha = a * (noite ? 0.6 : 0.8);
+        lg.fillRect(px - (a > 0.5 ? 1 : 0), py, a > 0.5 ? 3 : 1, 1);
+        lg.globalCompositeOperation = "source-over";
+      } else estrela(px, py, a, "#eef8ff");
+      if (++n > 40) return;
+    }
+}
+// reflexo planar das luzes na água: a tocha acesa perto da água deixa um risco de luz que ondula na superfície
+function reflexosAgua(ox, oy) {
+  const C = J.cena;
+  if (C.kit.submerso) return;
+  let n = 0;
+  for (const p of C.lista) {
+    if (p.morto || !(p.tipo === "luz" || p.queima > 0)) continue;
+    if (p.x < ox - 20 || p.x > ox + VW + 20 || p.y < oy - 40 || p.y > oy + VH + 40) continue;
+    for (let dy = 6; dy <= 30; dy += 8) {
+      const t = soloNatural(Math.floor(p.x / CEL), Math.floor((p.y + dy) / CEL));
+      if (t !== "agua") continue;
+      const on = Math.sin(J.t * 2.3 + p.x) * 1.2,
+        x = p.x - ox + on,
+        y = p.y + dy - oy + 8,
+        a = 0.22 + 0.06 * Math.sin(J.t * 7 + p.y);
+      lg.globalCompositeOperation = "lighter";
+      lg.globalAlpha = a;
+      lg.drawImage(bolhaCor(C, "#ffc880"), x - 4, y - 12, 8, 24);
+      lg.globalAlpha = a * 0.8;
+      lg.fillStyle = "#fff0c8";
+      for (let i = 0; i < 4; i++) {
+        const yy = Math.round(y - 8 + i * 4),
+          ww = 3 - (i % 2);
+        lg.fillRect(Math.round(x - ww / 2 + Math.sin(J.t * 5 + i * 1.7) * 1.2), yy, ww, 1);
+      }
+      lg.globalCompositeOperation = "source-over";
+      lg.globalAlpha = 1;
+      break;
+    }
+    if (++n > 6) break;
+  }
+}
+// ================================================================ 4) marcas no chão (decalques) e interações
+const QUEIMA = 0,
+  RAIO = 1,
+  GEADA = 2,
+  MOLHADO = 3,
+  POCA = 4;
+const DUR_DEC = [7, 6, 9, 6, 8];
+const DEC = [];
+const DEC_MAX = 40;
+let nDec = 0,
+  decSujo = true,
+  tUltDec = -9,
+  contaGolpe = 0;
+// carimbos: assados uma vez (3 variações por tipo), na grade do mundo (1 px = 1 px de mundo), já achatados no chão
+const CARIMBO = [];
+let CARIMBO_LUZ = [];
+function carimbo(k, v) {
+  if (!CARIMBO[k]) CARIMBO[k] = [];
+  let c = CARIMBO[k][v];
+  if (c) return c;
+  c = assarCarimbo(k, v, false);
+  CARIMBO[k][v] = c;
+  return c;
+}
+function carimboLuz(v) {
+  let c = CARIMBO_LUZ[v];
+  if (c) return c;
+  c = assarCarimbo(RAIO, v, true);
+  CARIMBO_LUZ[v] = c;
+  return c;
+}
+function assarCarimbo(k, v, luz) {
+  const R0 = k === RAIO ? 11 : k === GEADA ? 9 : k === POCA ? 9 : 7,
+    T = R0 * 2 + 1,
+    c = document.createElement("canvas");
+  c.width = c.height = T;
+  const g = c.getContext("2d"),
+    im = g.createImageData(T, T),
+    d = im.data,
+    sem = 211 + k * 17 + v * 5;
+  const pinta = (x, y, r, gg, b, a) => {
+    if (x < 0 || y < 0 || x >= T || y >= T) return;
+    const i = (y * T + x) * 4;
+    if (d[i + 3] / 255 >= a) return;
+    d[i] = r;
+    d[i + 1] = gg;
+    d[i + 2] = b;
+    d[i + 3] = Math.round(a * 255);
+  };
+  const disco = (r, gg, b, aMax, achata, rr) => {
+    for (let y = 0; y < T; y++)
+      for (let x = 0; x < T; x++) {
+        const dx = x - R0,
+          dy = (y - R0) / achata,
+          dd = Math.hypot(dx, dy) / rr + (hash2(x, y, sem) - 0.5) * 0.45 + 0.18 * Math.sin(Math.atan2(dy, dx) * 3 + v);
+        if (dd >= 1) continue;
+        // borda pontilhada (pixel art): perto da borda só alguns pixels ficam
+        if (dd > 0.72 && hash2(x, y, sem + 1) > (1 - dd) * 3.2) continue;
+        pinta(x, y, r, gg, b, aMax * Math.min(1, (1 - dd) * 2.2));
+      }
+  };
+  const risco = (ang, L, r, gg, b, a, ramo) => {
+    let x = R0,
+      y = R0,
+      an = ang;
+    for (let i = 0; i < L; i++) {
+      an += (hash2(i, Math.round(ang * 100), sem) - 0.5) * 0.9;
+      x += Math.cos(an);
+      y += Math.sin(an) * 0.7;
+      pinta(Math.round(x), Math.round(y), r, gg, b, a * (1 - (i / L) * 0.5));
+      if (ramo && i === Math.floor(L * 0.5)) {
+        let bx = x,
+          by = y;
+        const ba = an + (hash2(i, v, sem) > 0.5 ? 0.8 : -0.8);
+        for (let j = 0; j < L * 0.35; j++) {
+          bx += Math.cos(ba);
+          by += Math.sin(ba) * 0.7;
+          pinta(Math.round(bx), Math.round(by), r, gg, b, a * 0.7);
+        }
+      }
+    }
+  };
+  if (k === QUEIMA) {
+    disco(22, 14, 10, 0.55, 0.7, R0);
+    disco(10, 6, 4, 0.7, 0.7, R0 * 0.55);
+    for (let i = 0; i < 5; i++)
+      pinta(R0 - 4 + Math.floor(hash2(i, 1, sem) * 9), R0 - 2 + Math.floor(hash2(i, 2, sem) * 5), 90, 82, 74, 0.55);
+  } else if (k === RAIO) {
+    const n = 5 + v,
+      cor = luz ? [200, 226, 255] : [14, 14, 22];
+    if (!luz) {
+      disco(130, 126, 120, 0.24, 0.7, R0 * 0.75); // cinza da rocha vitrificada em volta: a marca lê também em piso escuro
+      disco(12, 10, 16, 0.72, 0.7, 4.5);
+    }
+    for (let i = 0; i < n; i++)
+      risco(
+        (i / n) * 6.283 + hash2(i, v, sem) * 0.8,
+        R0 - 1 - Math.floor(hash2(i, 5, sem) * 4),
+        cor[0],
+        cor[1],
+        cor[2],
+        luz ? 0.9 : 0.78,
+        true
+      );
+    if (luz) disco(230, 240, 255, 0.9, 0.7, 2.5);
+  } else if (k === GEADA) {
+    disco(214, 236, 250, 0.32, 0.7, R0);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.283 + v * 0.3;
+      let x = R0,
+        y = R0;
+      for (let j = 0; j < R0 - 1; j++) {
+        x += Math.cos(a);
+        y += Math.sin(a) * 0.7;
+        pinta(Math.round(x), Math.round(y), 240, 250, 255, 0.72 - j * 0.04);
+        if (j === 3 || j === 5) {
+          for (const s of [-1, 1])
+            pinta(Math.round(x + Math.cos(a + s * 1.1) * 1.5), Math.round(y + Math.sin(a + s * 1.1) * 1.05), 236, 248, 255, 0.55);
+        }
+      }
+    }
+  } else if (k === MOLHADO) {
+    disco(10, 22, 34, 0.3, 0.65, R0);
+    pinta(R0 - 2, R0 - 2, 200, 228, 255, 0.35);
+  } else {
+    disco(12, 30, 46, 0.36, 0.6, R0);
+    disco(20, 44, 64, 0.22, 0.6, R0 * 0.6);
+    for (let x = -2; x <= 1; x++) pinta(R0 + x - 1, R0 - 2, 210, 236, 255, 0.45);
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+function novoDec(k, x, y, esc) {
+  // perto de uma marca do mesmo tipo: renova e cresce um pouco (não empilha)
+  for (let i = 0; i < nDec; i++) {
+    const d = DEC[i];
+    if (d.k === k && Math.abs(d.x - x) < 7 && Math.abs(d.y - y) < 5) {
+      d.t0 = J.t;
+      d.esc = Math.min(1.35, d.esc + 0.08);
+      decSujo = true;
+      return;
+    }
+  }
+  let d;
+  if (nDec < DEC_MAX) {
+    d = DEC[nDec] || (DEC[nDec] = { k: 0, x: 0, y: 0, v: 0, t0: 0, dur: 0, esc: 1 });
+    nDec++;
+  } else {
+    // cheio: sai a marca mais velha
+    let m = 0;
+    for (let i = 1; i < nDec; i++) if (DEC[i].t0 < DEC[m].t0) m = i;
+    d = DEC[m];
+  }
+  d.k = k;
+  d.x = Math.round(x);
+  d.y = Math.round(y);
+  d.v = Math.floor(hash2(d.x, d.y, 7) * 3);
+  d.t0 = J.t;
+  d.dur = DUR_DEC[k];
+  d.esc = esc;
+  decSujo = true;
+}
+// solo de uma célula só para ler (soloEm também apaga e troca registros vencidos; aqui nada do mapa é escrito)
+function soloLido(x, y) {
+  const cx = Math.floor(x / CEL),
+    cy = Math.floor(y / CEL),
+    m = J.solo.size ? J.solo.get(cx + "," + cy) : undefined;
+  return m && m.ate > J.t ? m.t : soloNatural(cx, cy);
+}
+/** um golpe de elemento aconteceu em (x, y) (chamado pelas partículas de elemento: golpes, explosões, reações) */
+export function marcarElemento(x, y, el, n) {
+  if (!ligado() || (el !== "fogo" && el !== "raio" && el !== "agua")) return;
+  passoVivo();
+  const P = J.jogador;
+  if (Math.abs(x - P.x) > VW * 0.6 || Math.abs(y - P.y) > VH * 0.6) return;
+  const forte = n >= 6;
+  // golpe comum (2 partículas): só um a cada quatro deixa marca, e no máximo 6 marcas novas por segundo
+  if (!forte && ++contaGolpe % 4) return;
+  if (J.t - tUltDec < (forte ? 0.05 : 0.16)) return;
+  tUltDec = J.t;
+  const yc = y + (forte ? 0 : 4),
+    solo = soloLido(x, yc);
+  if (el === "fogo") {
+    // fogo em gelo: vapor e poça em vez de queimado; gelo do cenário por perto derrete
+    const C = J.cena;
+    for (const p of C.lista) {
+      if (p.morto || !(p.tipo === "gelo" || p.congela > 0)) continue;
+      if (Math.abs(p.x - x) < 26 && Math.abs(p.y - yc) < 20) esquentarGelo(p, forte ? 0.7 : 0.35);
+    }
+    if (solo === "gelo") {
+      novoDec(POCA, x, yc, forte ? 1.1 : 0.85);
+      for (let i = 0; i < (forte ? 3 : 2); i++) novaPart(VAPOR, x + (i - 1) * 4, yc - 1, 1 + i * 2);
+    } else if (solo !== "agua") novoDec(QUEIMA, x, yc, forte ? 1.15 : 0.8);
+    else novaPart(VAPOR, x, yc, 1);
+  } else if (el === "raio") {
+    if (solo !== "agua") novoDec(RAIO, x, yc, forte ? 1 : 0.7);
+  } else if (el === "agua") {
+    if (frio() || solo === "gelo") novoDec(GEADA, x, yc, forte ? 1.1 : 0.85);
+    else if (solo !== "agua" && (forte || contaGolpe % 8 === 0)) novoDec(MOLHADO, x, yc, forte ? 1 : 0.8);
+  }
+}
+// canvas de chão: as marcas são carimbadas nele (1 px = 1 px de mundo) e ele é desenhado em blocos, só onde há marca
+let DCV = null,
+  DG = null,
+  dAx = 0,
+  dAy = 0,
+  tRedesenho = -9;
+const MARG = 48,
+  BLOCO = 64;
+let blocos = new Uint8Array(0),
+  bCols = 0,
+  bRows = 0;
+function alfaDec(d, idade) {
+  const q = idade / d.dur;
+  if (q >= 1) return 0;
+  const ent = Math.min(1, idade / 0.12);
+  return ent * (q < 0.55 ? 1 : 1 - (q - 0.55) / 0.45);
+}
+function redesenharDec(ox, oy) {
+  const w = VW + MARG * 2,
+    h = VH + MARG * 2;
+  if (!DCV) {
+    DCV = document.createElement("canvas");
+    DG = DCV.getContext("2d");
+  }
+  if (!DG) return;
+  if (DCV.width !== w || DCV.height !== h) {
+    DCV.width = w;
+    DCV.height = h;
+  }
+  dAx = ox - MARG;
+  dAy = oy - MARG;
+  bCols = Math.ceil(w / BLOCO);
+  bRows = Math.ceil(h / BLOCO);
+  if (blocos.length < bCols * bRows) blocos = new Uint8Array(bCols * bRows);
+  else blocos.fill(0);
+  DG.setTransform(1, 0, 0, 1, 0, 0);
+  DG.globalCompositeOperation = "source-over";
+  DG.globalAlpha = 1;
+  DG.clearRect(0, 0, w, h);
+  DG.imageSmoothingEnabled = false;
+  for (let i = 0; i < nDec; i++) {
+    const d = DEC[i],
+      idade = J.t - d.t0;
+    let a = alfaDec(d, idade);
+    // a geada derrete: na segunda metade vira uma mancha molhada que seca
+    let k = d.k;
+    if (k === GEADA && idade > d.dur * 0.5) {
+      const q = (idade - d.dur * 0.5) / (d.dur * 0.5);
+      if (q < 0.5) {
+        DG.globalAlpha = Math.round((1 - q * 2) * a * 8) / 8;
+        desenharCarimbo(d, GEADA);
+      }
+      k = MOLHADO;
+      a = Math.min(1, q * 2.5) * (1 - q);
+    }
+    a = Math.round(a * 10) / 10; // degraus de 10%: o canvas só é refeito quando muda
+    if (a <= 0) continue;
+    DG.globalAlpha = a;
+    desenharCarimbo(d, k);
+  }
+  DG.globalAlpha = 1;
+  decSujo = false;
+}
+function desenharCarimbo(d, k) {
+  if (!DG) return;
+  const c = carimbo(k, d.v),
+    s = Math.round(c.width * d.esc),
+    x = Math.round(d.x - dAx - s / 2),
+    y = Math.round(d.y - dAy - s / 2);
+  DG.drawImage(c, x, y, s, s);
+  // marca os blocos cobertos
+  const b0 = Math.max(0, Math.floor(x / BLOCO)),
+    b1 = Math.min(bCols - 1, Math.floor((x + s) / BLOCO)),
+    l0 = Math.max(0, Math.floor(y / BLOCO)),
+    l1 = Math.min(bRows - 1, Math.floor((y + s) / BLOCO));
+  for (let by = l0; by <= l1; by++) for (let bx = b0; bx <= b1; bx++) blocos[by * bCols + bx] = 1;
+}
+/** logo depois do solo (chão com fogo, água, gelo): as marcas dos golpes */
+export function desenharMarcasChao(ox, oy) {
+  if (!ligado()) return;
+  passoVivo();
+  // tira as vencidas
+  for (let i = 0; i < nDec; i++)
+    if (J.t - DEC[i].t0 >= DEC[i].dur) {
+      nDec--;
+      const t = DEC[i];
+      DEC[i] = DEC[nDec];
+      DEC[nDec] = t;
+      i--;
+      decSujo = true;
+    }
+  if (!nDec) return;
+  // a vista saiu da folga do canvas (ou andou mais de 3/4 dela): ancora de novo
+  const mudou = !DCV || Math.abs(ox - MARG - dAx) > MARG * 0.75 || Math.abs(oy - MARG - dAy) > MARG * 0.75 || DCV.width !== VW + MARG * 2;
+  if (decSujo || mudou || J.t - tRedesenho > 0.15) {
+    redesenharDec(ox, oy);
+    tRedesenho = J.t;
+  }
+  if (!DCV) return;
+  const suave = lg.imageSmoothingEnabled;
+  lg.imageSmoothingEnabled = false;
+  for (let by = 0; by < bRows; by++)
+    for (let bx = 0; bx < bCols; bx++) {
+      if (!blocos[by * bCols + bx]) continue;
+      const sx = bx * BLOCO,
+        sy = by * BLOCO,
+        sw = Math.min(BLOCO, DCV.width - sx),
+        sh = Math.min(BLOCO, DCV.height - sy);
+      lg.drawImage(DCV, sx, sy, sw, sh, dAx + sx - ox, dAy + sy - oy, sw, sh);
+    }
+  lg.imageSmoothingEnabled = suave;
+}
+// ================================================================ passo e passes de desenho
+function atualizarVivo(dt) {
+  const C = J.cena;
+  if (!C) return;
+  atualizarParts(dt);
+  // gelo volta devagar
+  for (let i = DERRETE.length - 1; i >= 0; i--) {
+    const d = DERRETE[i];
+    d.m -= dt * 0.1;
+    if (d.p.morto || d.m <= 0) {
+      DERRETE.splice(i, 1);
+      continue;
+    }
+    // gotejar: uma gota a cada ~0,4 s do pé do bloco, vapor de vez em quando
+    if (hash2(Math.floor(J.t * 2.5), Math.round(d.p.x), 41) < d.m * 0.5 * dt * 60 * 0.08)
+      novaPart(GOTA, d.p.x + (hash2(Math.floor(J.t * 7), 3, 43) - 0.5) * 8, d.p.y + 2, 6 + hash2(Math.floor(J.t * 5), 5, 47) * 4);
+    if (d.m > 0.4 && hash2(Math.floor(J.t * 3), Math.round(d.p.y), 49) < dt * 2) novaPart(VAPOR, d.p.x, d.p.y - 8, 6);
+  }
+  // relâmpagos novos do clima: marca queimada grande e luz no chão
+  for (const r of C.raios) {
+    if (raiosVistos.has(r)) continue;
+    raiosVistos.add(r);
+    const fim = r.pts[r.pts.length - 1];
+    if (!fim) continue;
+    luzRaio.x = fim[0];
+    luzRaio.y = fim[1];
+    luzRaio.t = J.t;
+    novoDec(RAIO, fim[0], fim[1], 1.35);
+    tUltDec = J.t;
+  }
+  // relâmpago ao longe nos reinos de tempestade (só com efeitos completos)
+  if (C.kit.relampago && !efeitosReduzidos() && QUAL >= 2) {
+    tRelampLonge -= dt;
+    if (tRelampLonge <= 0) {
+      nLonge++;
+      tRelampLonge = 7 + hash2(nLonge, 3, 53) * 9;
+      pulsoLonge = J.t;
+    }
+  }
+  // brasas raras das tochas: cada tocha solta uma a cada ~1 a 2 s
+  let nt = 0;
+  for (const p of C.lista) {
+    if (p.morto || p.tipo !== "luz") continue;
+    const pc = POS_CHAMA.get(p);
+    if (!pc || J.t - pc.t > 0.2) continue;
+    if (++nt > 8) break;
+    const per = 1.1 + hash2(Math.round(p.x), Math.round(p.y), 61) * 1.2,
+      a = Math.floor((J.t - dt) / per + p.x * 0.013),
+      b = Math.floor(J.t / per + p.x * 0.013);
+    if (b !== a) novaPart(BRASA, pc.x + (hash2(b, 1, 63) - 0.5) * 4, pc.y + 4, 4);
+  }
+}
+/** depois do ar do cenário (fumaça, névoa), antes da escuridão: vapor e gotas */
+export function desenharVivoAr(ox, oy) {
+  if (!ligado()) return;
+  passoVivo();
+  const C = J.cena;
+  for (let i = 0; i < nPart; i++) {
+    const p = PARTS[i],
+      q = p.vida / p.max;
+    if (p.k === VAPOR) {
+      const r = 3 + (1 - q) * 8,
+        a = Math.sin(q * Math.PI) * 0.42;
+      lg.globalAlpha = a;
+      lg.drawImage(bolhaCor(C, "#eef4fa"), p.x - ox - r, p.y - p.z - oy - r, r * 2, r * 2);
+    } else if (p.k === GOTA) {
+      lg.globalAlpha = 0.85;
+      lg.fillStyle = "#cfeeff";
+      lg.fillRect(Math.round(p.x - ox), Math.round(p.y - p.z - oy), 1, p.vz < -40 ? 2 : 1);
+    } else if (p.k === ONDA) {
+      const r = 1 + (1 - q) * 3;
+      lg.globalAlpha = q * 0.55;
+      lg.strokeStyle = "#cfeeff";
+      lg.lineWidth = 0.6;
+      lg.beginPath();
+      lg.ellipse(p.x - ox, p.y - oy, r, r * 0.45, 0, 0, Math.PI * 2);
+      lg.stroke();
+    }
+  }
+  lg.globalAlpha = 1;
+  lg.lineWidth = 1;
+}
+/** passe aditivo (depois da escuridão): brasas, brilho do raio recente, brilhos na água e na neve, reflexos */
+export function desenharVivoLuz(ox, oy) {
+  if (!ligado()) return;
+  passoVivo();
+  const op = lg.globalCompositeOperation;
+  lg.globalCompositeOperation = "lighter";
+  // brasas: sobem, balançam e esfriam (amarelo, laranja, vermelho)
+  for (let i = 0; i < nPart; i++) {
+    const p = PARTS[i];
+    if (p.k !== BRASA) continue;
+    const q = p.vida / p.max;
+    lg.fillStyle = q > 0.6 ? "#ffe08a" : q > 0.3 ? "#ff9a40" : "#d8502c";
+    lg.globalAlpha = Math.min(1, q * 2.2) * (0.75 + 0.25 * Math.sin(J.t * 14 + p.f));
+    lg.fillRect(Math.round(p.x - ox), Math.round(p.y - p.z - oy), 1, 1);
+  }
+  // marcas: brasas do queimado e o risco claro do raio nos primeiros instantes
+  for (let i = 0; i < nDec; i++) {
+    const d = DEC[i],
+      idade = J.t - d.t0;
+    if (d.k === QUEIMA && idade < 2.6) {
+      const a = 1 - idade / 2.6;
+      for (let j = 0; j < 3; j++) {
+        const bx = d.x + Math.round((hash2(d.x, j, 71) - 0.5) * 8 * d.esc),
+          by = d.y + Math.round((hash2(d.y, j, 73) - 0.5) * 5 * d.esc),
+          f = 0.6 + 0.4 * Math.sin(J.t * (6 + j * 2.3) + j + d.x);
+        lg.globalAlpha = a * f * 0.9;
+        lg.fillStyle = idade < 1 ? "#ffc060" : "#ff7a30";
+        lg.fillRect(bx - ox, by - oy, 1, 1);
+      }
+    } else if (d.k === RAIO && idade < 1.2) {
+      const c = carimboLuz(d.v),
+        s = Math.round(c.width * d.esc),
+        q = 1 - idade / 1.2;
+      lg.globalAlpha = q * q * q * 0.95; // o risco claro esfria depressa e some
+      const suave = lg.imageSmoothingEnabled;
+      lg.imageSmoothingEnabled = false;
+      lg.drawImage(c, Math.round(d.x - s / 2) - ox, Math.round(d.y - s / 2) - oy, s, s);
+      lg.imageSmoothingEnabled = suave;
+    }
+  }
+  lg.globalAlpha = 1;
+  lg.globalCompositeOperation = op;
+  brilhosChao(ox, oy);
+  if (QUAL >= 2) reflexosAgua(ox, oy);
+  lg.globalAlpha = 1;
+  lg.globalCompositeOperation = op;
+}

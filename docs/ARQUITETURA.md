@@ -33,6 +33,7 @@ O código que se edita fica em `src/jogo/*.ts`. O `js/jogo/*.js` é gerado por `
 | `08i` | relatório da partida: as medidas do robô registradas no jogo de verdade, copiadas na tela de fim |
 | `08j` | Poder do Elemento: o poder da equipe que abre quando um monstro chega à forma Suprema |
 | `08k` | Ira dos Reinos: juramentos da Mesa (antes da run, depois da 1ª Jornada) que endurecem a run e multiplicam a Essência; recorde de Ira por Guardião |
+| `08l` | cenário vivo (só desenho): relevo do chão assado do próprio piso, oclusão no pé dos objetos, chama viva das tochas, brilho do gelo e da água, lava que respira, relâmpago no chão, marcas dos golpes (queimado, raio, geada, poça) e gelo que derrete |
 | `09_criaturas` | inimigos comuns e mini-chefes: corpo, passo, golpe, derrota e desenho |
 | `09b_chefes` | chefes: inteligência, escolha do golpe, perigos anunciados, segunda fase |
 | `09c_golpes` | **um golpe por função** (leque, espiral, chuva, investida...) e a tabela `GOLPES` |

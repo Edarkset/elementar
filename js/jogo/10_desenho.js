@@ -81,6 +81,7 @@ import {
   sombraProjetada,
   variacaoChao
 } from "./08g_luz.js";
+import { desenharMarcasChao, desenharVivoAr, desenharVivoLuz, pisoRelevo } from "./08l_cenario_vivo.js";
 import {
   desenharBrilhoCadaveres,
   desenharCadaveres,
@@ -202,9 +203,10 @@ export function desenhar(dt) {
     px = ((ox % TC) + TC) % TC,
     py = ((oy % TC) + TC) % TC,
     kc = TC / chao.cv.width;
-  if (!chao.pat || chao.patCv !== chao.cv) {
-    chao.pat = lg.createPattern(chao.cv, "repeat");
-    chao.patCv = chao.cv;
+  const cvPiso = pisoRelevo(chao.cv); // piso com relevo assado (08l_cenario_vivo), ou o original enquanto não fica pronto
+  if (!chao.pat || chao.patCv !== cvPiso) {
+    chao.pat = lg.createPattern(cvPiso, "repeat");
+    chao.patCv = cvPiso;
   }
   lg.save();
   lg.translate(-px, -py);
@@ -218,6 +220,7 @@ export function desenhar(dt) {
   desenharDetalhesChao(ox, oy);
   desenharEstrutura(ox, oy);
   desenharSolo(ox, oy);
+  desenharMarcasChao(ox, oy); // queimado, raio, geada e poças dos golpes (08l_cenario_vivo)
   desenharFauna(ox, oy, "agua");
   desenharCenaChao(ox, oy);
   desenharFauna(ox, oy, "chao");
@@ -439,6 +442,7 @@ export function desenhar(dt) {
   desenharFauna(ox, oy, "ar");
   desenharQuedas(ox, oy);
   desenharCenaAr(ox, oy);
+  desenharVivoAr(ox, oy); // vapor e gotas (08l_cenario_vivo)
   desenharFauna(ox, oy, "ceu");
   J._nuvemFeita = false;
   desenharMapaLuz(ox, oy);
@@ -501,6 +505,7 @@ export function desenhar(dt) {
   lg.lineCap = "butt";
   lg.lineJoin = "miter";
   desenharCenaLuz(ox, oy);
+  desenharVivoLuz(ox, oy); // brasas, brilho do raio, brilhos da água e da neve (08l_cenario_vivo)
   desenharGolpesLuz(ox, oy);
   desenharVfx(ox, oy, "luz");
   lg.globalAlpha = 1;

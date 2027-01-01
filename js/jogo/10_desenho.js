@@ -69,7 +69,15 @@ import { desenharAltar } from "./08c_eventos.js";
 import { desenharConquista } from "./08e_conquistas.js";
 import { contornoHeroi, desenharLenda, LENDA, luzPesHeroi } from "./08f_lendas.js";
 import { desenharLuzAmbiente, desenharMapaLuz, luzFlash, nivelEscuro, sombraProjetada } from "./08g_luz.js";
-import { desenharCadaveres, desenharFalas, desenharInimigo, fimSombrasInimigos, sombrasInimigos } from "./09_criaturas.js";
+import {
+  desenharCadaveres,
+  desenharEstouros,
+  desenharFalas,
+  desenharInimigo,
+  desenharQuedaChefe,
+  fimSombrasInimigos,
+  sombrasInimigos
+} from "./09_criaturas.js";
 import {
   desenharBala,
   desenharBarraChefe,
@@ -318,7 +326,7 @@ export function desenhar(dt) {
   lg.globalCompositeOperation = "lighter";
   for (const g of J.gemas) {
     const x = g.x - ox,
-      y = g.y - oy;
+      y = g.y - oy - alturaArco(g);
     if (x < -6 || y < -6 || x > VW + 6 || y > VH + 6) continue;
     const c = corGema(g.v);
     lg.globalAlpha = 0.35 + 0.15 * Math.sin(J.t * 6 + g.x);
@@ -337,7 +345,7 @@ export function desenhar(dt) {
   lg.globalCompositeOperation = "source-over";
   for (const g of J.gemas) {
     const x = g.x - ox,
-      y = g.y - oy + Math.sin(J.t * 4 + g.x) * 0.4;
+      y = g.y - oy + Math.sin(J.t * 4 + g.x) * 0.4 - alturaArco(g);
     if (x < -4 || y < -4 || x > VW + 4 || y > VH + 4) continue;
     const t = g.v > 10 ? 2.4 : g.v > 4 ? 2 : 1.5;
     g.cor = corGema(g.v);
@@ -409,6 +417,7 @@ export function desenhar(dt) {
   }
   lg.globalAlpha = 1;
   fimSombrasInimigos();
+  desenharEstouros(ox, oy);
   desenharVfx(ox, oy, "frente");
   desenharColunaNivel(ox, oy);
   desenharFauna(ox, oy, "ar");
@@ -479,6 +488,7 @@ export function desenhar(dt) {
   desenharVfx(ox, oy, "luz");
   lg.globalAlpha = 1;
   lg.globalCompositeOperation = "source-over";
+  desenharQuedaChefe(ox, oy);
   // tela
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, W, H);
@@ -652,6 +662,22 @@ function reflexoSkin(spr, x, y, w, h, t) {
   lg.globalAlpha = 1;
   lg.globalCompositeOperation = "source-over";
 }
+// gema que saltou da elite/mini: altura só de desenho (x/y da simulação não mudam), parábola de 0,35 s e um quique
+function alturaArco(g) {
+  if (g.arco == null) return 0;
+  const t = performance.now() / 1000 - g.arco;
+  if (t < 0) return 0;
+  if (t < 0.35) {
+    const u = t / 0.35;
+    return 40 * u * (1 - u); // sobe até 10 px
+  }
+  if (t < 0.5) {
+    const u = (t - 0.35) / 0.15;
+    return 10 * u * (1 - u); // quica 2,5 px
+  }
+  g.arco = undefined;
+  return 0;
+}
 export function desenharSelo(s, ox, oy, sombra) {
   movSelo(s);
   const anim = quadroAnimSelo(s),
@@ -684,59 +710,43 @@ export function desenharSelo(s, ox, oy, sombra) {
     rot = 0,
     hop = 0;
   const ta = s.atkT != null && t >= s.atkT ? t - s.atkT : 9;
+  // Movimento sem amassar a arte: o monstro sobe/desce (hop), inclina (rot) e avança (lunge); a largura e a altura do
+  // desenho não mudam. Antes agachava 13%, esticava 15% e "respirava" apertando a altura: com a arte pintada o bicho
+  // parecia achatado. Só o impacto do golpe tem 2% de escala, igual nos dois eixos.
   if (ta < 0.06) {
     const k = ta / 0.06;
-    sy = 1 - 0.13 * k;
-    sx = 1 + 0.09 * k;
-  } // antecipação: agacha
+    rot = -0.07 * k * fxAlvo;
+    lunge = -0.8 * k;
+  } // antecipação: recua e inclina para trás
   else if (ta < 0.42) {
     const k = (ta - 0.06) / 0.36,
       o = Math.sin(k * Math.PI * 2) * (1 - k);
-    sy = 1 + 0.15 * o - 0.13 * (1 - Math.min(1, k * 5));
-    sx = 1 - 0.1 * o;
+    sx = sy = 1 + 0.02 * Math.max(0, o);
+    rot = 0.05 * o * fxAlvo;
     lunge = Math.sin(Math.min(1, k * 1.6) * Math.PI) * 2.4;
-  } // estica e volta com mola
-  rot = Math.max(-0.12, Math.min(0.12, (s._vx || 0) / 260)); // inclina para onde anda
+    hop = Math.max(0, o) * 0.8;
+  } // bote para a frente e volta com mola
+  rot += Math.max(-0.12, Math.min(0.12, (s._vx || 0) / 260)); // inclina para onde anda
   if (!anim) {
-    if (anda > 0.1) {
-      const f = Math.abs(Math.sin(t * 12 + s.x * 0.01));
-      hop = f * 1.8 * anda;
-      sy *= 1 - 0.07 * (1 - f) * anda;
-      sx *= 1 + 0.05 * (1 - f) * anda;
-    } else {
-      const b = Math.sin(t * 2.6 + s.x * 0.1);
-      sy *= 1 + 0.03 * b;
-      sx *= 1 - 0.018 * b;
-    }
+    if (anda > 0.1) hop += Math.abs(Math.sin(t * 12 + s.x * 0.01)) * 1.8 * anda;
+    else hop += (Math.sin(t * 2.6 + s.x * 0.1) + 1) * 0.35;
   } else if (anda < 0.1) {
-    const b = Math.sin(t * 2.2 + s.x * 0.1);
-    sy *= 1 + 0.02 * b;
-    sx *= 1 - 0.01 * b; // respira
+    hop += (Math.sin(t * 2.2 + s.x * 0.1) + 1) * 0.25; // respira subindo meio pixel
     // de vez em quando um gesto: pulinho de alegria ou uma olhada para o outro lado
     const ciclo = (t + (s.x % 13)) % 7;
-    if (ciclo < 0.35) {
-      const k = ciclo / 0.35;
-      hop += Math.sin(k * Math.PI) * 2.2;
-      sy *= 1 + 0.08 * Math.sin(k * Math.PI);
-      sx *= 1 - 0.05 * Math.sin(k * Math.PI);
-    }
+    if (ciclo < 0.35) hop += Math.sin((ciclo / 0.35) * Math.PI) * 2.6;
   } else {
     const pa = Math.abs(Math.sin(t * 9 + s.x * 0.01));
-    hop += pa * 0.9 * anda;
-    sy *= 1 - 0.035 * (1 - pa) * anda;
-  } // andando: sobe e desce no ritmo dos passos
-  // o especial está para sair (menos de 0,4 s): o monstro se encolhe juntando força e a soltura vem com a mola do golpe
+    hop += pa * 1.1 * anda;
+    rot += Math.sin(t * 9 + s.x * 0.01) * 0.02 * anda;
+  } // andando: sobe e desce no ritmo dos passos e balança de um pé para o outro
+  // o especial está para sair (menos de 0,4 s): o monstro treme juntando força e a soltura vem com a mola do golpe
   const carga = !SIM.ativo && s.cdEsp != null && s.cdEsp > 0 && s.cdEsp < 0.4 ? 1 - s.cdEsp / 0.4 : 0;
   if (carga > 0) {
-    sy *= 1 - 0.1 * carga;
-    sx *= 1 + 0.06 * carga;
+    lunge += Math.sin(t * 70) * 0.5 * carga;
+    rot -= 0.05 * carga * fxAlvo;
   }
-  if (s._vira > 0) {
-    const v = Math.sin(s._vira * Math.PI);
-    sy *= 1 - 0.1 * v;
-    sx *= 1 + 0.07 * v;
-    hop += v * 1.2;
-  } // virou de lado: agacha e dá um pulinho
+  if (s._vira > 0) hop += Math.sin(s._vira * Math.PI) * 1.6; // virou de lado: um pulinho
   const pk = 1 - s._pop,
     esc = s._pop > 0 ? 1 + 0.32 * Math.sin(pk * Math.PI * 3) * (1 - pk) : 1,
     fx = fxAlvo;

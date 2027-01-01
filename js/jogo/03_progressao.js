@@ -120,7 +120,7 @@ import { luzFlash } from "./08g_luz.js";
 import { UI_ARQ } from "./08h_interface.js";
 import { copiarRelatorio, fecharRelatorio, relatorioEscolha } from "./08i_relatorio.js";
 import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } from "./08j_elementais.js";
-import { arteCriatura } from "./09_criaturas.js";
+import { arteCriatura, iniciarQuedaChefe } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, moedaVoa, toast } from "./10_desenho.js";
 import { escolherInicial, menu, MODERADOR_DISPONIVEL, telaPacto } from "./11_menu.js";
@@ -2114,13 +2114,15 @@ export function vencerChefe(e) {
   R.chefesVencidos++;
   R.profundidade++;
   R.vidaFrac = Math.max(0.05, J.vida / J.vidaMax);
-  J.flash = { vida: 0.6, cor: "#ffffff" };
   J.inimigos.forEach(o => {
     if (o !== e && o.hp > 0) {
       o.hp = 0;
       morrer(o);
     }
   });
+  // queda em 3 tempos (escuro com o chefe em branco, rachaduras de luz, onda que derruba a horda) no lugar do clarão
+  // branco de tela cheia; sem desenho (robô) fica o clarão de antes, que não mexe na simulação
+  if (!iniciarQuedaChefe(e)) J.flash = { vida: 0.6, cor: "#ffffff" };
   const u = UNIV[R.universo],
     doUniverso = D.linhas.filter(l => l.universo === u.id).map(l => l.id);
   doUniverso.forEach(id => {

@@ -410,3 +410,7 @@ export function contornoLeitura(spr) {
   if (c >= 1.9) return null;
   return Lc < 0.3 ? "#f2e7c9" : "#140f1c";
 }
+// contorno de leitura que nunca desliga (elite da horda): a mesma cor do contorno comum, mesmo com contraste bom
+export function contornoSempre(spr) {
+  return contornoLeitura(spr) || (lumChao() < 0.3 ? "#f2e7c9" : "#140f1c");
+}

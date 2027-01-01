@@ -608,21 +608,27 @@ export function folhaRecolorida(anim: Imagem, base: Imagem, alvo: Imagem, celula
   cacheRecor.set(k, out);
   return out;
 }
-// As folhas dos dragões ancestrais vieram de originais 3:2 (1536x1024) reduzidos para 2:1 (384x192): o desenho ficou 25% mais baixo.
-// Enquanto não forem convertidas de novo (ferramentas/converter_artes mantém a proporção), a altura é corrigida aqui.
-// folhas que a conversão antiga achatou: originais em 3:2 (1536x1024) foram forçados ao tamanho antigo, e o desenho ficou
-// 25% mais baixo (ou 33% mais largo). Reconhecidas pelo caminho E pelo tamanho exato da conversão antiga: uma arte
-// reconvertida com a proporção certa tem outro tamanho e não é esticada. Medido comparando escudos redondos e corpos.
-/** padrão do nome e tamanho do arquivo achatado */
-export const ARTE_ACHATADA: [RegExp, number, number][] = [
-  [/^arte\/monstros\/.*__anim_\d+\.png$/, 384, 192],
-  [/^arte\/monstros\/.*__(base|epico|lendario)\.png$/, 256, 128],
-  [/^arte\/lendarios\/.*__anim_\d+\.png$/, 384, 192],
-  [/^arte\/(lendas|panteao)\/[a-z0-9_]+\.png$/, 384, 192],
-  [/^arte\/reinos\/.*__inimigos\.png$/, 384, 288],
-  [/^arte\/reinos\/.*__mini\.png$/, 384, 320],
-  [/^arte\/reinos\/.*__chefe\.png$/, 576, 576],
-  [/^arte\/reinos\/.*guardiao_[a-z_]+__anim\.png$/, 576, 576]
+// Folhas que a conversão antiga achatou: o original do gerador foi forçado ao tamanho antigo sem manter a proporção.
+// Cada categoria veio de um original diferente, então a correção da altura (ky) é por categoria. Medido (jan/2027) com
+// objetos redondos e com a folha reconvertida do dragão Árvore (docs/ARTES_PARA_REFAZER.md):
+// - monstros, dragões, lendas e deuses (6x3, 384x192) vieram de 1536x1024 (3:2): ky 4/3. O dragão Árvore antigo (384x192)
+//   comparado com o reconvertido (768x512), quadro a quadro: 1,32 a 1,36.
+// - inimigos (8x6, 384x288) vieram de 1024x1024: ky 4/3. Orbes, faíscas de 4 pontas, escudo do hoplita e lanterna do
+//   Japão ficam redondos em 1,33 nos 34 reinos (em 1,0 o bicho fica "sentado"; em 1,6 fica espichado).
+// - mini-chefes (6x5, 384x320) vieram de 1024x1024: ky 1,2. Engrenagens de Atlântida e moedas de Eldorado redondas em
+//   1,17 a 1,33; o 4/3 de antes deixava o mini 11% espichado.
+// - chefes e Guardiões (6x6, 576x576) vieram de 1024x1024: ky 1 (não foram achatados). O orbe solar do chefe do Egito
+//   mede 34x33 px e a esfera do cajado da bruxa é redonda sem correção; o 4/3 de antes deixava o chefe 33% espichado.
+// Reconhecidas pelo caminho E pelo tamanho exato da conversão antiga: uma arte reconvertida com a proporção certa tem
+// outro tamanho e não é esticada.
+/** padrão do nome, tamanho do arquivo achatado e correção da altura */
+export const ARTE_ACHATADA: [RegExp, number, number, number][] = [
+  [/^arte\/monstros\/.*__anim_\d+\.png$/, 384, 192, 4 / 3],
+  [/^arte\/monstros\/.*__(base|epico|lendario)\.png$/, 256, 128, 4 / 3],
+  [/^arte\/lendarios\/.*__anim_\d+\.png$/, 384, 192, 4 / 3],
+  [/^arte\/(lendas|panteao)\/[a-z0-9_]+\.png$/, 384, 192, 4 / 3],
+  [/^arte\/reinos\/.*__inimigos\.png$/, 384, 288, 4 / 3],
+  [/^arte\/reinos\/.*__mini\.png$/, 384, 320, 1.2]
 ];
 export function correcaoAltura(img: Imagem) {
   if (!img) return 1;
@@ -630,7 +636,10 @@ export function correcaoAltura(img: Imagem) {
   let k = 1;
   for (const [n, i] of Object.entries(ARTE_IMG))
     if (i === img) {
-      if (!/__retrato\.png$/.test(n) && ARTE_ACHATADA.some(([re, w, h]) => re.test(n) && img.width === w && img.height === h)) k = 4 / 3;
+      if (!/__retrato\.png$/.test(n)) {
+        const a = ARTE_ACHATADA.find(([re, w, h]) => re.test(n) && img.width === w && img.height === h);
+        if (a) k = a[3];
+      }
       break;
     }
   return (img._ky = k);

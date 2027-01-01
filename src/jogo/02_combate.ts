@@ -1315,6 +1315,11 @@ export function morrer(e: Inimigo) {
     const a = Math.random() * Math.PI * 2;
     J.gemas.push({ x: e.x, y: e.y, vx: Math.cos(a) * rnd(20, 50), vy: Math.sin(a) * rnd(20, 50), v: val / nG, cor });
   }
+  // elite/mini: as gemas saltam num arco só de desenho (ver alturaArco); a posição na simulação é a mesma
+  if (!SIM.ativo && (e.elite || e.mini) && !e.chefe) {
+    const t0 = performance.now() / 1000;
+    for (let i = Math.max(0, J.gemas.length - nG); i < J.gemas.length; i++) J.gemas[i].arco = t0 + (i % 3) * 0.03;
+  }
   if (e.marca > 0) {
     anel(e.x, e.y, 24, "#c070ff", 0.35);
     emArea(e.x, e.y, 24, o => danoSimples(o, e.marca));

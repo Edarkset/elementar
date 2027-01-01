@@ -409,11 +409,13 @@ export function desenharLenda(ox, oy) {
         lin === 2 ? Math.min(n - 1, Math.floor((pose.t / pose.dur) * n)) : Math.floor(J.t * (lin === 1 ? 10 : 6) * ritmoQuadros(n)) % n,
       s = quadroAnim(img, lin, q, 38); // um pouco maior que antes (34): o herói é o centro da tela
     if (s) {
-      const resp = lin === 0 ? 1 + 0.012 * Math.sin(J.t * 2.4) : 1;
+      // respira subindo meio pixel e anda subindo no ritmo dos passos, sem apertar a altura da arte (antes a escala
+      // vertical de 1,2% deixava a Lenda "amassando" parada)
+      const sobe = lin === 0 ? (Math.sin(J.t * 2.4) + 1) * 0.25 : lin === 1 ? Math.abs(Math.sin(J.t * 10)) * 0.9 : 0;
       lg.save();
-      lg.translate(x, y + 1);
+      lg.translate(x, y + 1 - sobe);
       lg.rotate(Math.max(-0.08, Math.min(0.08, (J.pvx || 0) / 400)));
-      lg.scale(esq ? -1 : 1, resp);
+      lg.scale(esq ? -1 : 1, 1);
       contornoHeroi(s, -s.width / 2, -s._pe, s.width, s.height, COR[l.elementos[0]]);
       desenharSprite(s, -s.width / 2, -s._pe, s.width, s.height);
       lg.restore();

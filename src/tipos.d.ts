@@ -523,6 +523,8 @@ interface Gema extends Ponto {
   voa?: number;
   puxar?: boolean;
   pega?: boolean;
+  /** só desenho: hora (relógio real, s) em que saltou da elite/mini; sobe num arco e quica uma vez */
+  arco?: number;
 }
 interface Bala extends Ponto {
   vx: number;
@@ -667,6 +669,9 @@ interface Cadaver extends Ponto {
     especial: boolean;
     clone: boolean;
   } | null;
+  /** só desenho (queda do chefe): hora real em que a onda passa e ele começa a cair; dur = duração da queda */
+  onda?: number;
+  dur?: number;
 }
 /** balão de fala de uma criatura */
 interface Fala {

@@ -2206,7 +2206,7 @@ function desenharNitido(g: CanvasRenderingContext2D, spr: HTMLCanvasElement, X: 
 }
 // tempos 1 e 2, desenhados na tela (ctx) depois do brilho: o escuro abafa também os clarões de luz, e o chefe fica por cima.
 // g = contexto da tela; k = pixels da tela por pixel do mundo. Função isolada para a junção com o novo bloom.
-export function desenharQuedaTela(g: CanvasRenderingContext2D, ox: number, oy: number, k: number) {
+export function desenharQuedaTela(g: CanvasRenderingContext2D, ox: number, oy: number, kMundo: number) {
   const Qd = QUEDA;
   if (!Qd || SIM.ativo) return;
   const t = relogioDesenho() - Qd.t0,
@@ -2216,6 +2216,12 @@ export function desenharQuedaTela(g: CanvasRenderingContext2D, ox: number, oy: n
   const esc = (red ? 0.3 : 0.55) * (tOnda < 0 ? Math.min(1, t / 0.05) : Math.max(0, 1 - tOnda / 0.5));
   if (esc <= 0) return;
   g.save();
+  // a tela chega com a escala do aparelho (dpr 2 no celular): trabalha em pixels reais para o chefe e as rachaduras
+  // saírem nítidos, convertendo posição e tamanho pela mesma matriz que a tela já tinha
+  const m = g.getTransform(),
+    k = kMundo * m.a,
+    dx0 = m.e,
+    dy0 = m.f;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = esc;
   g.fillStyle = "#05030a";
@@ -2227,8 +2233,8 @@ export function desenharQuedaTela(g: CanvasRenderingContext2D, ox: number, oy: n
       tre = racha && !red ? Math.sin(t * 95) * 1.1 * (0.4 + 0.6 * kR) : 0,
       W = Math.max(1, Math.round(Qd.w * k)),
       H = Math.max(1, Math.round(Qd.h * k)),
-      X = Math.round((Qd.x - ox + tre) * k - W / 2),
-      Y = Math.round((Qd.y - oy + Qd.h * 0.35 + Qd.h * (1 - Qd.base)) * k - H);
+      X = Math.round(dx0 + (Qd.x - ox + tre) * k - W / 2),
+      Y = Math.round(dy0 + (Qd.y - oy + Qd.h * 0.35 + Qd.h * (1 - Qd.base)) * k - H);
     g.imageSmoothingEnabled = true;
     g.translate(X + W / 2, 0);
     g.scale(Qd.virar ? -1 : 1, 1);

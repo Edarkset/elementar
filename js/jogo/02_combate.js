@@ -70,6 +70,7 @@ import {
   soltarMoedas,
   vencerChefe
 } from "./03_progressao.js";
+import { pontilhar } from "./04_ambiente.js";
 import { artesDoMapa, liberarMemoria, preCarregar, resetAnimSelo } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor, danificarProp, iniciarCena, propMaisProximo, rajada } from "./07_cenario.js";
@@ -875,6 +876,7 @@ function imgSombra() {
     gr.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = gr;
     g.fillRect(0, 0, 64, 64);
+    pontilhar(SOMBRA_IMG);
     SOMBRA_IMG._suave = true;
   }
   return SOMBRA_IMG;

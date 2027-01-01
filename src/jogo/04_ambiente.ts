@@ -124,6 +124,48 @@ export function ruido(x: number, y: number, s: number) {
     d = hash2(xi + 1, yi + 1, s);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+/** ruído de gradiente intercalado (quase azul) em ladrilho 64×64, pronto uma vez: -0,5..0,5 (índice (y&63)<<6 | x&63) */
+let PONTOS: Float32Array | null = null;
+export function pontos() {
+  if (PONTOS) return PONTOS;
+  PONTOS = new Float32Array(64 * 64);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 64; x++) {
+      const f = 0.06711056 * x + 0.00583715 * y;
+      PONTOS[y * 64 + x] = ((52.9829189 * (f - Math.floor(f))) % 1) - 0.5;
+    }
+  return PONTOS;
+}
+/** pontilha um degradê já assado: soma ±amp/255 de ruído no alfa e na cor (o alfa opaco continua opaco).
+ *  Quebra as faixas que o degradê de 8 bits faz na tela escura. Roda uma vez, ao criar a textura (nunca por quadro). */
+export function pontilhar(c: HTMLCanvasElement, amp = 1.5) {
+  if (!c || !c.width || !c.height) return c;
+  try {
+    const g = c.getContext("2d")!,
+      im = g.getImageData(0, 0, c.width, c.height),
+      d = im.data, // Uint8ClampedArray: a atribuição já arredonda e limita a 0..255
+      w = c.width,
+      h = c.height,
+      T = pontos(),
+      k = 2 * amp;
+    for (let y = 0, i = 0; y < h; y++) {
+      const linha = (y & 63) << 6;
+      for (let x = 0; x < w; x++, i += 4) {
+        const a = d[i + 3];
+        if (a === 0) continue; // fora do degradê fica limpo (sem borda quadrada)
+        const n = T[linha | (x & 63)] * k;
+        if (a < 255) d[i + 3] = a + n;
+        d[i] += n;
+        d[i + 1] += n;
+        d[i + 2] += n;
+      }
+    }
+    g.putImageData(im, 0, 0);
+  } catch {
+    // canvas sem leitura (raro): fica o degradê liso
+  }
+  return c;
+}
 export function terrenoBase() {
   const u = UNIV[R.universo];
   return D.terreno_especial[u.id] || D.terreno_natural[u.elemento];

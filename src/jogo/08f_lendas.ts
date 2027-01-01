@@ -34,7 +34,7 @@ import { desenharSprite, folhaArte } from "./07c_cenario_arte.js";
 import { avisar } from "./08_horda.js";
 import { particulasEl, vfx, VFX_EL, vfxCorte, vfxFeixe, vfxOnda, vfxSelo } from "./08b_efeitos.js";
 import { avisoConquista, metaConq, telaConquistas } from "./08e_conquistas.js";
-import { luzFlash, nivelEscuro } from "./08g_luz.js";
+import { luzFlash, nivelEscuro, rimLuz, sombraProjetada } from "./08g_luz.js";
 import { perigo, pintarSolo } from "./09b_chefes.js";
 import { quadroHeroi } from "./10_desenho.js";
 // ================================================================ Lendas jogáveis: poder próprio (até o nível 5) e passiva
@@ -415,12 +415,14 @@ export function desenharLenda(ox: number, oy: number) {
       // respira subindo meio pixel e anda subindo no ritmo dos passos, sem apertar a altura da arte (antes a escala
       // vertical de 1,2% deixava a Lenda "amassando" parada)
       const sobe = lin === 0 ? (Math.sin(J.t * 2.4) + 1) * 0.25 : lin === 1 ? Math.abs(Math.sin(J.t * 10)) * 0.9 : 0;
+      sombraProjetada(s, x, y + 1, s.width, s.height, esq, 1, P);
       lg.save();
       lg.translate(x, y + 1 - sobe);
       lg.rotate(Math.max(-0.08, Math.min(0.08, (J.pvx || 0) / 400)));
       lg.scale(esq ? -1 : 1, 1);
       contornoHeroi(s, -s.width / 2, -s._pe, s.width, s.height, COR[l.elementos[0]]);
       desenharSprite(s, -s.width / 2, -s._pe, s.width, s.height);
+      rimLuz(s, -s.width / 2, -s._pe, s.width, s.height, P);
       lg.restore();
       return true;
     }

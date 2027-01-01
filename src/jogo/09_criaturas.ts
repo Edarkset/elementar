@@ -50,7 +50,7 @@ import { silhueta, silhuetaMundo } from "./07b_cenario_desenho.js";
 import { celulaArte, desenharSprite, folhaArte, folhaU, versaoHi } from "./07c_cenario_arte.js";
 import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
-import { sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
+import { rimLuz, sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
 import { bala, criarProp, feriJogador, perigo, silhuetaBrilho } from "./09b_chefes.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
 // Cada inimigo vem de dados/fonte_combate.py: corpo, jeito de andar, golpe, derrota, mania e detalhes.
@@ -1818,7 +1818,8 @@ export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
         g.h,
         g.virar,
         e.chefe || e.mini ? 1 : 0.85,
-        g.a2 * g.det
+        g.a2 * g.det,
+        e
       );
     }
   lg.setTransform(T0);
@@ -1926,7 +1927,7 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
   lg.globalAlpha = g.a2;
   const img = e.flash > 0 ? branco(spr) : spr;
   if (!SOMBRAS_EM_LOTE && z < 2 && !e.oculta && clip >= 1)
-    sombraProjetada(spr, x + dx, y + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, e.chefe || e.mini ? 1 : 0.85);
+    sombraProjetada(spr, x + dx, y + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, e.chefe || e.mini ? 1 : 0.85, e);
   if (e.rx || e.ry) {
     dx += e.rx;
     z -= e.ry * 0.6;
@@ -1957,6 +1958,7 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
   } // contorno de leitura
   // levou golpe: brilho branco por cima do corpo (mais leve em chefe, que apanha o tempo todo)
   desenharSprite(spr, -w / 2, -h, w, h);
+  if (e.chefe || e.mini) rimLuz(spr, -w / 2, -h, w, h, e);
   // quadro intermediário: no andar, mistura com o próximo passo pela fração do ciclo (animação mais fluida com os mesmos quadros)
   if (QUAL > 0 && !SIM.ativo && g.det > 0 && pose === "anda" && spr._src && !e.eco && !e.estatua) {
     const f = (e.passo || 0) % 1;

@@ -41,7 +41,7 @@ import {
 } from "./01_nucleo.js";
 import { anel, cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato, texto } from "./02_combate.js";
 import { abrirEquipe, CINE, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
-import { desenharSolo } from "./04_ambiente.js";
+import { desenharSolo, pontos } from "./04_ambiente.js";
 import { arteMonstro, artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo, rarArte } from "./05_arte.js";
 import { QUAL, toque } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
@@ -70,7 +70,16 @@ import {
 import { desenharAltar } from "./08c_eventos.js";
 import { desenharConquista } from "./08e_conquistas.js";
 import { contornoHeroi, desenharLenda, LENDA, luzPesHeroi } from "./08f_lendas.js";
-import { desenharLuzAmbiente, desenharMapaLuz, luzFlash, nivelEscuro, sombraProjetada } from "./08g_luz.js";
+import {
+  bloomDasLuzes,
+  desenharLuzAmbiente,
+  desenharMapaLuz,
+  luzFlash,
+  nivelEscuro,
+  rimLuz,
+  sombraProjetada,
+  variacaoChao
+} from "./08g_luz.js";
 import {
   desenharBrilhoCadaveres,
   desenharCadaveres,
@@ -202,6 +211,7 @@ export function desenhar(dt) {
   lg.fillStyle = chao.pat;
   lg.fillRect(0, 0, (VW + TC) / kc, (VH + TC) / kc);
   lg.restore();
+  variacaoChao(ox, oy); // manchas largas que escondem a repetição do piso (08g_luz)
   lg.imageSmoothingEnabled = false;
   lg.imageSmoothingQuality = "low"; // "high" só no piso; o resto do quadro em "low" (mesma imagem, bem mais leve)
   desenharDetalhesChao(ox, oy);
@@ -501,7 +511,7 @@ export function desenhar(dt) {
   ctx.drawImage(lo, 0, 0, VW * S, VH * S);
   desenharCamadaArte();
   desenharCenaBrilho(ox, oy);
-  aplicarBloom();
+  bloomDasLuzes(ox, oy); // brilho só do que brilha (08g_luz)
   desenharQuedaTela(ctx, ox, oy, S); // queda do chefe: escuro e chefe em branco por cima do brilho
   // luz quente em volta do jogador + vinheta das bordas: uma imagem pequena pronta, desenhada esticada (uma passada em vez de duas)
   ctx.imageSmoothingEnabled = true;
@@ -758,7 +768,7 @@ export function desenharSelo(s, ox, oy, sombra) {
     esc = s._pop > 0 ? 1 + 0.32 * Math.sin(pk * Math.PI * 3) * (1 - pk) : 1,
     fx = fxAlvo;
   sombra(x + lunge * fxAlvo * 0.6, pe - 1, alvo * 0.75 * (1 - hop * 0.06) * Math.min(1.2, esc));
-  sombraProjetada(spr, x, pe, spr.width, spr.height, s._fx < 0, 1);
+  sombraProjetada(spr, x, pe, spr.width, spr.height, s._fx < 0, 1, s);
   // luz do elemento: brilho no chão em volta dos pés (respira devagar; mais forte no Despertar e à noite)
   if (!SIM.ativo && QUAL > 0) {
     const cor = COR[elementoDe(s)],
@@ -857,6 +867,7 @@ export function desenharSelo(s, ox, oy, sombra) {
     lg.globalAlpha = 1;
   }
   desenharSprite(spr, -w / 2, -peS, w, h);
+  rimLuz(spr, -w / 2, -peS, w, h, s);
   if (anim && s._prox && s._mix > 0.05) {
     const a0 = lg.globalAlpha;
     lg.globalAlpha = a0 * s._mix;
@@ -1122,11 +1133,13 @@ export function desenharInvocador(x, y) {
   const suave = lg.imageSmoothingEnabled;
   lg.imageSmoothingEnabled = false;
   luzPesHeroi(Math.round(x), Math.round(y) + 8, cor);
+  sombraProjetada(spr, Math.round(x), Math.round(y) + 7, spr.width, spr.height, lado < 0, 1, J.jogador);
   lg.save();
   lg.translate(Math.round(x), Math.round(y) + 7);
   lg.scale(lado, 1);
   contornoHeroi(spr, -10, -spr.height, spr.width, spr.height, cor);
   lg.drawImage(spr, -10, -spr.height);
+  rimLuz(spr, -10, -spr.height, spr.width, spr.height, J.jogador);
   lg.restore();
   lg.imageSmoothingEnabled = suave;
   // brilho do elemento na gema da espada
@@ -1142,76 +1155,55 @@ export function desenharInvocador(x, y) {
   lg.fillRect(gx - 5, gy - 5, 10, 10);
   lg.globalCompositeOperation = "source-over";
 }
-export let SOBRE = null;
+// até 4 versões prontas (vida baixa, Despertar, troca do 1º monstro alternam entre elas sem refazer)
+export const SOBRE = new Map();
 export function sobreposicao(cor, aLuz, aVin) {
   const k = cor + "|" + aLuz + "|" + aVin + "|" + W + "x" + H;
-  if (SOBRE && SOBRE.k === k) return SOBRE.c;
+  const ja = SOBRE.get(k);
+  if (ja) return ja;
+  let c;
+  if (SOBRE.size >= 4) {
+    const k0 = SOBRE.keys().next().value;
+    c = SOBRE.get(k0);
+    SOBRE.delete(k0);
+  } else c = document.createElement("canvas");
+  // um quarto da tela, calculada pixel a pixel já pontilhada (sem ler a imagem de volta): a vinheta escura fazia anéis de
+  // faixas à noite. Em meia resolução, desenhada e depois lida e regravada, travava 10-40 ms a cada troca de versão
   const w = Math.max(16, Math.round(W / 4)),
-    h = Math.max(16, Math.round(H / 4)),
-    c = (SOBRE && SOBRE.c) || document.createElement("canvas");
+    h = Math.max(16, Math.round(H / 4));
   c.width = w;
   c.height = h;
   const g = c.getContext("2d"),
+    im = g.createImageData(w, h),
+    d = im.data,
+    T = pontos(),
     m = Math.min(w, h),
-    [r, gg, b] = hexRgb(cor);
-  const vg = g.createRadialGradient(w / 2, h / 2, m * 0.3, w / 2, h / 2, Math.max(w, h) * 0.75);
-  vg.addColorStop(0, "rgba(10,8,20,0)");
-  vg.addColorStop(1, `rgba(10,8,20,${aVin})`);
-  g.fillStyle = vg;
-  g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = "lighter";
-  const lz = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, m * 0.45);
-  lz.addColorStop(0, `rgba(${r},${gg},${b},${aLuz})`);
-  lz.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = lz;
-  g.fillRect(0, 0, w, h);
+    r0 = m * 0.3,
+    r1 = Math.max(w, h) * 0.75,
+    rl = m * 0.45,
+    [lr, lgc, lb] = hexRgb(cor);
+  // mesma conta dos dois degradês radiais de antes: vinheta (10,8,20) por cima, luz somada ("lighter") no meio
+  for (let y = 0, i = 0; y < h; y++) {
+    const dy = y + 0.5 - h / 2,
+      linha = (y & 63) << 6;
+    for (let x = 0; x < w; x++, i += 4) {
+      const dx = x + 0.5 - w / 2,
+        dist = Math.sqrt(dx * dx + dy * dy),
+        av = aVin * Math.max(0, Math.min(1, (dist - r0) / (r1 - r0))),
+        al = aLuz * Math.max(0, 1 - dist / rl),
+        A = Math.min(1, av + al),
+        n = T[linha | (x & 63)] * 3; // ±1,5/255
+      if (A <= 0) continue;
+      d[i] = (10 * av + lr * al) / A + n;
+      d[i + 1] = (8 * av + lgc * al) / A + n;
+      d[i + 2] = (20 * av + lb * al) / A + n;
+      d[i + 3] = A * 255 + n;
+    }
+  }
+  g.putImageData(im, 0, 0);
   c._suave = true;
-  SOBRE = { k, c };
+  SOBRE.set(k, c);
   return c;
-}
-// brilho (bloom): reduz a tela, guarda só o que é claro (multiplicar a imagem por ela mesma) e soma de volta, borrado.
-// Custa pouco (imagens pequenas) e some sozinho quando o aparelho está lento (QUAL<2).
-export let BL1 = null,
-  BL2 = null;
-export function aplicarBloom() {
-  if (QUAL < 2 || SIM.ativo) return; // também no celular: é barato e o jogo desliga sozinho (QUAL<2) se ficar lento
-  const w1 = Math.max(8, Math.round(W / 4)),
-    h1 = Math.max(8, Math.round(H / 4)),
-    w2 = Math.max(4, w1 >> 1),
-    h2 = Math.max(4, h1 >> 1);
-  if (!BL1) {
-    BL1 = document.createElement("canvas");
-    BL2 = document.createElement("canvas");
-  }
-  if (BL1.width !== w1 || BL1.height !== h1) {
-    BL1.width = w1;
-    BL1.height = h1;
-    BL2.width = w2;
-    BL2.height = h2;
-  }
-  const g1 = BL1.getContext("2d"),
-    g2 = BL2.getContext("2d");
-  g1.globalCompositeOperation = "copy";
-  g1.imageSmoothingEnabled = true;
-  g1.drawImage(cv, 0, 0, w1, h1);
-  g2.globalCompositeOperation = "copy";
-  g2.imageSmoothingEnabled = true;
-  g2.drawImage(BL1, 0, 0, w2, h2);
-  g2.globalCompositeOperation = "multiply";
-  g2.drawImage(BL2, 0, 0);
-  g2.drawImage(BL2, 0, 0);
-  g2.drawImage(BL2, 0, 0);
-  g2.globalCompositeOperation = "source-over";
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "low";
-  ctx.globalCompositeOperation = "lighter";
-  const kb = 0.55 + 0.45 * Math.min(1, nivelEscuro() * 2.2);
-  ctx.globalAlpha = 0.3 * kb;
-  ctx.drawImage(BL2, 0, 0, W, H);
-  ctx.globalAlpha = 0.15 * kb;
-  ctx.drawImage(BL2, -W * 0.015, -H * 0.015, W * 1.03, H * 1.03);
-  ctx.restore();
 }
 // ---------------------------------------------------------------- recompensa na tela (só desenho)
 const BRADOS = [

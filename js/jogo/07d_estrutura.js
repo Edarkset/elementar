@@ -3,7 +3,7 @@
 import "./07c_cenario_arte.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
 import { $, COR, ctx, cv, H, hexRgb, J, lg, mistura, R, relatar, rnd, semente, SIM, UNIV, VH, VW, W } from "./01_nucleo.js";
 import { morrer, texto } from "./02_combate.js";
-import { CEL, frio, hash2, soloEm } from "./04_ambiente.js";
+import { CEL, frio, hash2, pontilhar, soloEm } from "./04_ambiente.js";
 import { ARTE_IMG } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor, particulaAr, quebrar, vento } from "./07_cenario.js";
@@ -407,8 +407,9 @@ export function nevoaAbismo(fundo) {
   } catch (e) {
     relatar("abismo: cor da névoa não pôde ser lida", e);
   }
+  // 16 colunas pontilhadas (cada fatia do paredão usa uma): o degradê não faz faixas
   const n = document.createElement("canvas");
-  n.width = 1;
+  n.width = 16;
   n.height = 64;
   const gn = n.getContext("2d"),
     gr = gn.createLinearGradient(0, 0, 0, 64);
@@ -416,7 +417,8 @@ export function nevoaAbismo(fundo) {
   gr.addColorStop(0.55, `rgba(${r | 0},${g | 0},${b | 0},.75)`);
   gr.addColorStop(1, `rgba(${r | 0},${g | 0},${b | 0},1)`);
   gn.fillStyle = gr;
-  gn.fillRect(0, 0, 1, 64);
+  gn.fillRect(0, 0, 16, 64);
+  pontilhar(n);
   fundo._nev = n;
   return n;
 }
@@ -615,7 +617,7 @@ export function desenharEstrutura(ox, oy) {
       // a parede se dissolve na névoa da cor do fundo (antes terminava num corte reto no meio do buraco)
       const a0 = lg.globalAlpha;
       lg.globalAlpha = a0;
-      lg.drawImage(nev, 0, 0, 1, 64, x, yt + PH * 0.35, passo + 0.6, PH * 0.75);
+      lg.drawImage(nev, Math.round(wx) & 15, 0, 1, 64, x, yt + PH * 0.35, passo + 0.6, PH * 0.75);
       lg.globalAlpha = 1;
       if (agua && Math.random() < 0.012 && C.ar.length < 400) {
         const p = particulaAr("bolhas", x + ox, yt + oy + 30, 0);

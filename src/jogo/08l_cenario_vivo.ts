@@ -15,7 +15,6 @@ import { efeitosReduzidos } from "./02_combate.js";
 import { CEL, frio, hash2, pontilhar, soloNatural } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
-import { silhueta } from "./07b_cenario_desenho.js";
 import { dirSol } from "./08g_luz.js";
 import { chao } from "./10_desenho.js";
 
@@ -97,13 +96,15 @@ export function pisoRelevo(cv: HTMLCanvasElement): HTMLCanvasElement {
       RELEVO.delete(velho);
     }
   }
-  const pronto = e[q];
+  // assado uma vez por piso, na qualidade da entrada no mapa: a troca automática de QUAL no meio da luta
+  // reusa o que já existe (refazer um piso de 1024² trava 100 a 300 ms no celular)
+  const pronto = e[2] || e[1];
   if (pronto) return pronto;
   if (!relevoFila) {
     relevoFila = { cv, q };
     setTimeout(assarRelevo, 30);
   }
-  return e[3 - q] || cv;
+  return cv;
 }
 // caixa (média) separável que dá a volta na borda (o piso é repetido: a emenda continua sem costura)
 function caixa(src: Float32Array, dst: Float32Array, tmp: Float32Array, w: number, h: number, r: number) {
@@ -459,11 +460,11 @@ export function propVivo(p: PropCena, spr: HTMLCanvasElement, x: number, y: numb
     }
     const dv = derreteDe(p);
     if (dv && dv.m > 0.02) {
-      // molhado: a silhueta em azul-claro somada, pulsando de leve, e uma faixa de brilho escorrendo
+      // molhado: o próprio bloco somado, pulsando de leve, e uma faixa de brilho escorrendo
       lg.save();
       lg.globalCompositeOperation = "lighter";
       lg.globalAlpha = Math.min(0.35, dv.m * 0.32) * (0.8 + 0.2 * Math.sin(J.t * 5 + p.x));
-      lg.drawImage(silhueta(spr, "#8fd0ff"), x, y, w, h);
+      lg.drawImage(spr, x, y, w, h); // o próprio gelo (versão nítida) somado: brilho molhado sem canvas por sprite
       lg.globalAlpha = Math.min(0.6, dv.m * 0.55);
       lg.fillStyle = "#f2fbff";
       const fx = Math.round(x + w * 0.3),
@@ -755,105 +756,133 @@ function carimboLuz(v: number) {
   CARIMBO_LUZ[v] = c;
   return c;
 }
+// carimbos assados a KC px por pixel de mundo, com borda macia em degradê (desenhados com suavização: a marca é luz e mancha, não bloco)
+const KC = 3;
+/** tamanho do carimbo em pixels de mundo */
+function tamC(c: HTMLCanvasElement) {
+  return c.width / KC;
+}
 function assarCarimbo(k: number, v: number, luz: boolean) {
-  const R0 = k === RAIO ? 11 : k === GEADA ? 9 : k === POCA ? 9 : 7,
+  const R0 = k === RAIO ? 11 : k === GEADA ? 9 : k === POCA ? 9 : 8,
     T = R0 * 2 + 1,
     c = document.createElement("canvas");
-  c.width = c.height = T;
+  c.width = c.height = T * KC;
+  c._suave = true;
   const g = c.getContext("2d")!,
-    im = g.createImageData(T, T),
-    d = im.data,
-    sem = 211 + k * 17 + v * 5;
-  const pinta = (x: number, y: number, r: number, gg: number, b: number, a: number) => {
-    if (x < 0 || y < 0 || x >= T || y >= T) return;
-    const i = (y * T + x) * 4;
-    if (d[i + 3] / 255 >= a) return;
-    d[i] = r;
-    d[i + 1] = gg;
-    d[i + 2] = b;
-    d[i + 3] = Math.round(a * 255);
+    sem = 211 + k * 17 + v * 5,
+    cx = T / 2,
+    cy = T / 2;
+  g.scale(KC, KC);
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  const rgba = (r: number, gg: number, b: number, a: number) => `rgba(${r},${gg},${b},${a})`;
+  // mancha orgânica: alguns discos achatados e deslocados, cada um em degradê até zero na borda
+  const mancha = (r: number, gg: number, b: number, a: number, rr: number, achata: number, n: number, nucleo = 0.35) => {
+    for (let i = 0; i < n; i++) {
+      const an = hash2(i, v, sem) * 6.283,
+        dd = i === 0 ? 0 : rr * (0.2 + 0.25 * hash2(i, 3, sem)),
+        x = cx + Math.cos(an) * dd,
+        y = cy + Math.sin(an) * dd * achata,
+        r0 = rr * (i === 0 ? 0.85 : 0.5 + 0.25 * hash2(i, 5, sem));
+      g.save();
+      g.translate(x, y);
+      g.scale(1, achata);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, r0);
+      gr.addColorStop(0, rgba(r, gg, b, a));
+      gr.addColorStop(nucleo, rgba(r, gg, b, a * 0.8));
+      gr.addColorStop(0.75, rgba(r, gg, b, a * 0.3));
+      gr.addColorStop(1, rgba(r, gg, b, 0));
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(0, 0, r0, 0, 6.283);
+      g.fill();
+      g.restore();
+    }
   };
-  const disco = (r: number, gg: number, b: number, aMax: number, achata: number, rr: number) => {
-    for (let y = 0; y < T; y++)
-      for (let x = 0; x < T; x++) {
-        const dx = x - R0,
-          dy = (y - R0) / achata,
-          dd = Math.hypot(dx, dy) / rr + (hash2(x, y, sem) - 0.5) * 0.45 + 0.18 * Math.sin(Math.atan2(dy, dx) * 3 + v);
-        if (dd >= 1) continue;
-        // borda pontilhada (pixel art): perto da borda só alguns pixels ficam
-        if (dd > 0.72 && hash2(x, y, sem + 1) > (1 - dd) * 3.2) continue;
-        pinta(x, y, r, gg, b, aMax * Math.min(1, (1 - dd) * 2.2));
-      }
-  };
-  const risco = (ang: number, L: number, r: number, gg: number, b: number, a: number, ramo: boolean) => {
-    let x = R0,
-      y = R0,
+  // risco quebrado do centro para fora (rachadura do raio), afinando e com um galho
+  const risco = (ang: number, L: number, cor: string, lw: number) => {
+    let x = cx,
+      y = cy,
       an = ang;
-    for (let i = 0; i < L; i++) {
-      an += (hash2(i, Math.round(ang * 100), sem) - 0.5) * 0.9;
-      x += Math.cos(an);
-      y += Math.sin(an) * 0.7;
-      pinta(Math.round(x), Math.round(y), r, gg, b, a * (1 - (i / L) * 0.5));
-      if (ramo && i === Math.floor(L * 0.5)) {
-        let bx = x,
-          by = y;
-        const ba = an + (hash2(i, v, sem) > 0.5 ? 0.8 : -0.8);
-        for (let j = 0; j < L * 0.35; j++) {
-          bx += Math.cos(ba);
-          by += Math.sin(ba) * 0.7;
-          pinta(Math.round(bx), Math.round(by), r, gg, b, a * 0.7);
-        }
-      }
+    const pts: number[][] = [[x, y]];
+    for (let i = 0; i < L; i += 1.5) {
+      an += (hash2(Math.round(i * 2), Math.round(ang * 100), sem) - 0.5) * 1.1;
+      x += Math.cos(an) * 1.5;
+      y += Math.sin(an) * 1.05;
+      pts.push([x, y]);
+    }
+    g.strokeStyle = cor;
+    for (let i = 1; i < pts.length; i++) {
+      g.lineWidth = lw * (1 - (i / pts.length) * 0.7);
+      g.beginPath();
+      g.moveTo(pts[i - 1][0], pts[i - 1][1]);
+      g.lineTo(pts[i][0], pts[i][1]);
+      g.stroke();
+    }
+    const m = pts[Math.floor(pts.length / 2)];
+    if (m) {
+      const ba = an + (hash2(v, Math.round(ang * 10), sem) > 0.5 ? 0.9 : -0.9);
+      g.lineWidth = lw * 0.45;
+      g.beginPath();
+      g.moveTo(m[0], m[1]);
+      g.lineTo(m[0] + Math.cos(ba) * L * 0.3, m[1] + Math.sin(ba) * L * 0.21);
+      g.stroke();
     }
   };
   if (k === QUEIMA) {
-    disco(22, 14, 10, 0.55, 0.7, R0);
-    disco(10, 6, 4, 0.7, 0.7, R0 * 0.55);
-    for (let i = 0; i < 5; i++)
-      pinta(R0 - 4 + Math.floor(hash2(i, 1, sem) * 9), R0 - 2 + Math.floor(hash2(i, 2, sem) * 5), 90, 82, 74, 0.55);
+    // fuligem: mancha escura e quente, macia, mais densa no meio
+    mancha(34, 20, 12, 0.44, R0, 0.66, 5, 0.2);
+    mancha(14, 8, 5, 0.62, R0 * 0.6, 0.66, 3, 0.3);
   } else if (k === RAIO) {
-    const n = 5 + v,
-      cor = luz ? [200, 226, 255] : [14, 14, 22];
+    const n = 5 + v;
     if (!luz) {
-      disco(130, 126, 120, 0.24, 0.7, R0 * 0.75); // cinza da rocha vitrificada em volta: a marca lê também em piso escuro
-      disco(12, 10, 16, 0.72, 0.7, 4.5);
-    }
+      mancha(70, 66, 70, 0.16, R0 * 0.8, 0.7, 3); // rocha vitrificada em volta: lê também em piso escuro
+      mancha(10, 8, 14, 0.62, 4.5, 0.7, 2, 0.45);
+    } else mancha(200, 226, 255, 0.7, 3.2, 0.7, 1, 0.3);
     for (let i = 0; i < n; i++)
       risco(
         (i / n) * 6.283 + hash2(i, v, sem) * 0.8,
-        R0 - 1 - Math.floor(hash2(i, 5, sem) * 4),
-        cor[0],
-        cor[1],
-        cor[2],
-        luz ? 0.9 : 0.78,
-        true
+        R0 - 1 - hash2(i, 5, sem) * 4,
+        luz ? "rgba(214,234,255,0.9)" : "rgba(14,12,20,0.78)",
+        luz ? 1.1 : 0.9
       );
-    if (luz) disco(230, 240, 255, 0.9, 0.7, 2.5);
   } else if (k === GEADA) {
-    disco(214, 236, 250, 0.32, 0.7, R0);
+    mancha(214, 236, 250, 0.3, R0, 0.7, 4);
+    g.strokeStyle = "rgba(244,251,255,0.75)";
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * 6.283 + v * 0.3;
-      let x = R0,
-        y = R0;
-      for (let j = 0; j < R0 - 1; j++) {
-        x += Math.cos(a);
-        y += Math.sin(a) * 0.7;
-        pinta(Math.round(x), Math.round(y), 240, 250, 255, 0.72 - j * 0.04);
-        if (j === 3 || j === 5) {
-          for (const s of [-1, 1])
-            pinta(Math.round(x + Math.cos(a + s * 1.1) * 1.5), Math.round(y + Math.sin(a + s * 1.1) * 1.05), 236, 248, 255, 0.55);
+      const a = (i / 6) * 6.283 + v * 0.3,
+        L = R0 - 1.5,
+        ex = cx + Math.cos(a) * L,
+        ey = cy + Math.sin(a) * L * 0.7;
+      g.lineWidth = 0.7;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(ex, ey);
+      g.stroke();
+      g.lineWidth = 0.5;
+      for (const f of [0.45, 0.7])
+        for (const sg of [-1, 1]) {
+          const px = cx + Math.cos(a) * L * f,
+            py = cy + Math.sin(a) * L * f * 0.7;
+          g.beginPath();
+          g.moveTo(px, py);
+          g.lineTo(px + Math.cos(a + sg * 0.9) * 1.8, py + Math.sin(a + sg * 0.9) * 1.26);
+          g.stroke();
         }
-      }
     }
   } else if (k === MOLHADO) {
-    disco(10, 22, 34, 0.3, 0.65, R0);
-    pinta(R0 - 2, R0 - 2, 200, 228, 255, 0.35);
+    mancha(10, 22, 34, 0.3, R0, 0.62, 4);
+    mancha(200, 228, 255, 0.22, 1.6, 0.6, 1);
   } else {
-    disco(12, 30, 46, 0.36, 0.6, R0);
-    disco(20, 44, 64, 0.22, 0.6, R0 * 0.6);
-    for (let x = -2; x <= 1; x++) pinta(R0 + x - 1, R0 - 2, 210, 236, 255, 0.45);
+    mancha(12, 30, 46, 0.38, R0, 0.58, 4);
+    mancha(24, 50, 72, 0.22, R0 * 0.6, 0.58, 2);
+    g.strokeStyle = "rgba(214,238,255,0.5)";
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(cx - 3, cy - 2);
+    g.lineTo(cx + 1, cy - 2.4);
+    g.stroke();
   }
-  g.putImageData(im, 0, 0);
   return c;
 }
 function novoDec(k: number, x: number, y: number, esc: number) {
@@ -916,8 +945,9 @@ export function marcarElemento(x: number, y: number, el: Elemento, n: number) {
       if (p.morto || !(p.tipo === "gelo" || p.congela > 0)) continue;
       if (Math.abs(p.x - x) < 26 && Math.abs(p.y - yc) < 20) esquentarGelo(p, forte ? 0.7 : 0.35);
     }
-    if (solo === "gelo") {
-      novoDec(POCA, x, yc, forte ? 1.35 : 0.9);
+    if (solo === "gelo" || frio()) {
+      // fogo na neve e no gelo: derrete (poça e vapor), não queima
+      novoDec(solo === "gelo" || forte ? POCA : MOLHADO, x, yc, forte ? 1.35 : 0.95);
       for (let i = 0; i < (forte ? 3 : 2); i++) novaPart(VAPOR, x + (i - 1) * 4, yc - 1, 1 + i * 2);
     } else if (solo !== "agua") novoDec(QUEIMA, x, yc, forte ? 1.4 : 0.85);
     else novaPart(VAPOR, x, yc, 1);
@@ -935,7 +965,8 @@ let DCV: HTMLCanvasElement | null = null,
   dAy = 0,
   tRedesenho = -9;
 const MARG = 48,
-  BLOCO = 64;
+  BLOCO = 64, // em pixels de mundo
+  DK = 2; // pixels do canvas de marcas por pixel de mundo
 let blocos: Uint8Array = new Uint8Array(0),
   bCols = 0,
   bRows = 0;
@@ -953,9 +984,9 @@ function redesenharDec(ox: number, oy: number) {
     DG = DCV.getContext("2d");
   }
   if (!DG) return;
-  if (DCV.width !== w || DCV.height !== h) {
-    DCV.width = w;
-    DCV.height = h;
+  if (DCV.width !== w * DK || DCV.height !== h * DK) {
+    DCV.width = w * DK;
+    DCV.height = h * DK;
   }
   dAx = ox - MARG;
   dAy = oy - MARG;
@@ -966,8 +997,9 @@ function redesenharDec(ox: number, oy: number) {
   DG.setTransform(1, 0, 0, 1, 0, 0);
   DG.globalCompositeOperation = "source-over";
   DG.globalAlpha = 1;
-  DG.clearRect(0, 0, w, h);
-  DG.imageSmoothingEnabled = false;
+  DG.clearRect(0, 0, DCV.width, DCV.height);
+  DG.imageSmoothingEnabled = true;
+  DG.setTransform(DK, 0, 0, DK, 0, 0);
   for (let i = 0; i < nDec; i++) {
     const d = DEC[i],
       idade = J.t - d.t0;
@@ -994,9 +1026,9 @@ function redesenharDec(ox: number, oy: number) {
 function desenharCarimbo(d: Decalque, k: number) {
   if (!DG) return;
   const c = carimbo(k, d.v),
-    s = Math.round(c.width * d.esc),
-    x = Math.round(d.x - dAx - s / 2),
-    y = Math.round(d.y - dAy - s / 2);
+    s = tamC(c) * d.esc,
+    x = d.x - dAx - s / 2,
+    y = d.y - dAy - s / 2;
   DG.drawImage(c, x, y, s, s);
   // marca os blocos cobertos
   const b0 = Math.max(0, Math.floor(x / BLOCO)),
@@ -1024,24 +1056,29 @@ export function desenharMarcasChao(ox: number, oy: number) {
   lavaRespira(ox, oy);
   if (!nDec) return;
   // a vista saiu da folga do canvas (ou andou mais de 3/4 dela): ancora de novo
-  const mudou = !DCV || Math.abs(ox - MARG - dAx) > MARG * 0.75 || Math.abs(oy - MARG - dAy) > MARG * 0.75 || DCV.width !== VW + MARG * 2;
+  const mudou =
+    !DCV || Math.abs(ox - MARG - dAx) > MARG * 0.75 || Math.abs(oy - MARG - dAy) > MARG * 0.75 || DCV.width !== (VW + MARG * 2) * DK;
   if (decSujo || mudou || J.t - tRedesenho > 0.15) {
     redesenharDec(ox, oy);
     tRedesenho = J.t;
   }
   if (!DCV) return;
-  const suave = lg.imageSmoothingEnabled;
-  lg.imageSmoothingEnabled = false;
+  lg.save();
+  lg.globalAlpha = 1;
+  lg.globalCompositeOperation = "source-over";
+  lg.imageSmoothingEnabled = true;
+  const Wm = DCV.width / DK,
+    Hm = DCV.height / DK;
   for (let by = 0; by < bRows; by++)
     for (let bx = 0; bx < bCols; bx++) {
       if (!blocos[by * bCols + bx]) continue;
       const sx = bx * BLOCO,
         sy = by * BLOCO,
-        sw = Math.min(BLOCO, DCV.width - sx),
-        sh = Math.min(BLOCO, DCV.height - sy);
-      lg.drawImage(DCV, sx, sy, sw, sh, dAx + sx - ox, dAy + sy - oy, sw, sh);
+        sw = Math.min(BLOCO, Wm - sx),
+        sh = Math.min(BLOCO, Hm - sy);
+      lg.drawImage(DCV, sx * DK, sy * DK, sw * DK, sh * DK, dAx + sx - ox, dAy + sy - oy, sw, sh);
     }
-  lg.imageSmoothingEnabled = suave;
+  lg.restore();
 }
 
 // ================================================================ passo e passes de desenho
@@ -1132,7 +1169,7 @@ function poçasDeLuz(ox: number, oy: number) {
       r = (p.tipo === "luz" ? 62 : 44) * (1 + 0.05 * f),
       x = p.x - ox,
       y = p.y + p.r * 0.6 - oy,
-      a = (noite ? 0.34 : 0.24) * (1 + 0.16 * f);
+      a = (noite ? 0.34 : 0.19) * (1 + 0.16 * f);
     lg.globalAlpha = a;
     lg.drawImage(bolhaCor(C, "#ff9a3c"), x - r, y - r * 0.62, r * 2, r * 1.24);
     lg.globalAlpha = a * 0.8;
@@ -1184,12 +1221,12 @@ function nevoaFria(ox: number, oy: number) {
   for (let cy = r0; cy <= r1; cy++)
     for (let cx = c0; cx <= c1; cx++) {
       const h = hash2(cx, cy, 131);
-      if (h > 0.7) continue;
+      if (h > 0.38) continue; // poucos bancos (custo de preenchimento), mais visíveis
       const w = 120 + h * 90,
         x = cx * Z + hash2(cx, cy, 133) * Z + Math.sin(J.t * 0.12 + h * 9) * 30 + J.t * 3 - ox,
         y = cy * Z + hash2(cx, cy, 137) * Z - oy;
       if (x + w < 0 || x - w > VW || y + 30 < 0 || y - 30 > VH) continue;
-      lg.globalAlpha = 0.1 + 0.04 * Math.sin(J.t * 0.5 + h * 6);
+      lg.globalAlpha = 0.15 + 0.04 * Math.sin(J.t * 0.5 + h * 6);
       lg.drawImage(bolhaCor(C, "#dcefff"), x - w / 2, y - w * 0.14, w, w * 0.28);
     }
   lg.globalAlpha = 1;
@@ -1297,12 +1334,12 @@ export function desenharVivoLuz(ox: number, oy: number) {
       }
     } else if (d.k === RAIO && idade < 1.2) {
       const c = carimboLuz(d.v),
-        s = Math.round(c.width * d.esc),
+        s = tamC(c) * d.esc,
         q = 1 - idade / 1.2;
       lg.globalAlpha = q * q * q * 0.95; // o risco claro esfria depressa e some
       const suave = lg.imageSmoothingEnabled;
-      lg.imageSmoothingEnabled = false;
-      lg.drawImage(c, Math.round(d.x - s / 2) - ox, Math.round(d.y - s / 2) - oy, s, s);
+      lg.imageSmoothingEnabled = true;
+      lg.drawImage(c, d.x - s / 2 - ox, d.y - s / 2 - oy, s, s);
       lg.imageSmoothingEnabled = suave;
     }
   }

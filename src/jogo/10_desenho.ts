@@ -219,9 +219,9 @@ export function desenhar(dt: number) {
   desenharDetalhesChao(ox, oy);
   desenharEstrutura(ox, oy);
   desenharSolo(ox, oy);
-  desenharMarcasChao(ox, oy); // queimado, raio, geada e poças dos golpes (08l_cenario_vivo)
   desenharFauna(ox, oy, "agua");
   desenharCenaChao(ox, oy);
+  desenharMarcasChao(ox, oy); // queimado, raio, geada e poças dos golpes (08l_cenario_vivo), por cima das lajes e mosaicos
   desenharFauna(ox, oy, "chao");
   desenharPerigos(ox, oy);
   desenharVfx(ox, oy, "chao");

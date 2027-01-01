@@ -199,6 +199,7 @@ export function celulaArte(img, cols, rows, col, row, w, h, base, limpar = true)
 // Lendas) reduzida a 20-40 px vira borrão; por isso ela é desenhada por cima, na resolução real da tela, a partir do original.
 export const CAMADA_ARTE = [];
 export let cvArte = null;
+let RASCUNHO_HI = null;
 // versão da célula em K pixels por pixel de mundo, recortada do arquivo original com suavização de alta qualidade
 export function versaoHi(c, K) {
   if (!c || !c._src) return null;
@@ -223,14 +224,16 @@ export function versaoHi(c, K) {
   // Só pixel a pixel fica quadriculado; só suave fica borrado.
   const m = amp >= 5 ? 3 : amp >= 1.7 ? 2 : 1;
   if (m >= 2) {
-    // pixel a pixel primeiro (bordas firmes), depois suave: inimigos ampliados ~2-3x ficavam embaçados
-    const t = document.createElement("canvas");
+    // pixel a pixel primeiro (bordas firmes), depois suave: inimigos ampliados ~2-3x ficavam embaçados. O passo do meio usa
+    // sempre o mesmo canvas de rascunho (antes era um canvas novo por versão) e volta a 1×1 depois, sem guardar memória
+    const t = RASCUNHO_HI || (RASCUNHO_HI = document.createElement("canvas"));
     t.width = Math.round(s.sw * Math.min(m, 4));
     t.height = Math.round(s.sh * Math.min(m, 4));
     const gt = t.getContext("2d");
     gt.imageSmoothingEnabled = false;
     gt.drawImage(s.img, s.sx, s.sy, s.sw, s.sh, 0, 0, t.width, t.height);
     g.drawImage(t, dx, dy, dw, dh);
+    t.width = t.height = 1;
   } else g.drawImage(s.img, s.sx, s.sy, s.sw, s.sh, dx, dy, dw, dh);
   if (c._limpar) limparTopoSolto(h); // a versão grande também sem pedaços da pose vizinha
   c.hi = h;

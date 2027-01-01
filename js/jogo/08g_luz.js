@@ -1,12 +1,12 @@
 // GERADO por "npm run compilar" a partir de src/jogo/08g_luz.ts. Edite o .ts, não este arquivo.
 // Elementar · luz: tom de cada universo, crepúsculo, escuridão com poças de luz e sombras
 import "./08f_lendas.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { ativos, COR, ctx, elementoDe, H, J, lg, MAPA_SEG, mistura, R, S, SIM, tom, UNIV, VH, VW, W } from "./01_nucleo.js";
+import { ativos, baseHi, COR, ctx, elementoDe, H, J, lg, MAPA_SEG, mistura, R, S, SIM, tom, UNIV, VH, VW, W } from "./01_nucleo.js";
 import { efeitosReduzidos } from "./02_combate.js";
 import { CEL, hash2, pontilhar } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
-import { nuvensEm, silhueta } from "./07b_cenario_desenho.js";
+import { nuvensEm } from "./07b_cenario_desenho.js";
 import { lumChao } from "./08_horda.js";
 import { VFX_EL } from "./08b_efeitos.js";
 import { passiva } from "./08f_lendas.js";
@@ -313,10 +313,13 @@ export function desenharMapaLuz(ox, oy) {
 // macia (penumbra) sem filtro de desfoque. Custa menos que a silhueta cheia (imagem menor).
 const SIL_SUAVE = new WeakMap();
 const FOLGA = 2;
-function silhuetaSuave(spr) {
+/** a silhueta macia da sombra (também chamada no aquecimento da horda, fora do quadro) */
+export function silhuetaSuave(spr) {
   const ja = SIL_SUAVE.get(spr);
   if (ja) return ja;
-  const sil = silhueta(spr, "#05030a"),
+  // reduzida direto da arte e tingida aqui: a silhueta escura no tamanho cheio (um canvas a mais por quadro de arte, do
+  // tamanho da versão nítida) só servia de passo intermediário. Dá o mesmo resultado: a redução filtra o alfa igual
+  const src = baseHi(spr),
     h = Math.max(6, Math.round(spr.height * 1.25)),
     w = Math.max(4, Math.round((h * spr.width) / spr.height));
   const c = document.createElement("canvas");
@@ -325,7 +328,11 @@ function silhuetaSuave(spr) {
   const g = c.getContext("2d");
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "high";
-  g.drawImage(sil, FOLGA, FOLGA, w, h);
+  g.drawImage(src, FOLGA, FOLGA, w, h);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = "#05030a";
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = "source-over";
   c._suave = true;
   const o = { c, w, h }; // w, h: tamanho útil (sem a folga)
   SIL_SUAVE.set(spr, o);
@@ -407,8 +414,16 @@ function corCeu(noite, c) {
 // máscara da borda já tingida: uma por (quadro do sprite, rumo, deslocamento), com a cor guardada junto. A cor fica fora
 // da chave (com ela o cache errava a cada projétil que passava); quando muda, a mesma máscara é refeita no lugar. Na
 // tela cada contorno custa um drawImage só: tingir a cada quadro eram mais 3 operações por personagem (e, com GPU, um
-// envio de textura novo por quadro), o que pesava na horda cheia
+// envio de textura novo por quadro), o que pesava na horda cheia.
+// Tamanho: no máximo RIM_LADO pixels no lado maior. Na versão nítida inteira, cada máscara de chefe passava de 1 MB
+// (96 delas estouravam a memória de canvas do Safari no iPhone); a borda é luz macia, esticada com suavização, e o herói
+// e a equipe já cabem nesse tamanho (ficam iguais)
 const COR_RIM = new WeakMap();
+const RIM_LADO = 256;
+/** escala da máscara sobre a versão nítida (1 ou menos) */
+function escalaRim(b) {
+  return Math.min(1, RIM_LADO / Math.max(b.width, b.height));
+}
 function mascaraRim(spr, ux, uy, desl, cor) {
   let id = ID_RIM.get(spr);
   if (!id) ID_RIM.set(spr, (id = ++rimId));
@@ -424,25 +439,32 @@ function mascaraRim(spr, ux, uy, desl, cor) {
     m = RIM.get(k0);
     RIM.delete(k0);
   } else m = document.createElement("canvas");
-  const base = silhueta(spr, "#ffffff");
-  if (m.width !== base.width || m.height !== base.height) {
-    m.width = base.width;
-    m.height = base.height;
+  // recortada direto da versão nítida (só o alfa conta: a silhueta branca era um canvas a mais, do tamanho cheio, por quadro)
+  const base = baseHi(spr),
+    e = escalaRim(base),
+    mw = Math.max(1, Math.round(base.width * e)),
+    mh = Math.max(1, Math.round(base.height * e));
+  if (m.width !== mw || m.height !== mh) {
+    m.width = mw;
+    m.height = mh;
   }
   const g = m.getContext("2d");
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
   g.globalCompositeOperation = "copy";
-  g.drawImage(base, 0, 0);
+  g.drawImage(base, 0, 0, mw, mh);
   g.globalCompositeOperation = "destination-out";
-  g.drawImage(base, -ux * desl, -uy * desl);
+  g.drawImage(base, -ux * desl, -uy * desl, mw, mh);
   g.globalCompositeOperation = "source-in";
   g.fillStyle = cor;
-  g.fillRect(0, 0, m.width, m.height);
+  g.fillRect(0, 0, mw, mh);
   g.globalCompositeOperation = "source-over";
   COR_RIM.set(m, cor);
   RIM.set(k, m);
   return m;
 }
-// rumo da luz suavizado por personagem (não pula de lado a cada projétil que passa)
+// rumo da luz suavizado por personagem (não pula de lado a cada projétil que passa); a cor também: só troca quando a nova
+// fica ~0,2 s (uma bala que cruza não pisca a borda, e a máscara não é refeita a cada vaivém, o que dava picos no quadro)
 const RUMO_RIM = new WeakMap();
 /** contorno de luz no corpo recém-desenhado (chame logo depois de desenhar o sprite, no mesmo lugar e com o mesmo pincel).
  *  quem: o personagem no mundo (x, y), para achar a luz que o ilumina */
@@ -457,7 +479,8 @@ export function rimLuz(spr, dx, dy, w, h, quem) {
   const fp = ld.f,
     ms = Math.hypot(sol.sx, sol.sy) || 1;
   let lx = -sol.sx / ms,
-    ly = -sol.sy / ms;
+    ly = -sol.sy / ms,
+    cor;
   if (fp > 0.08) {
     const w2 = Math.min(1, fp * 2.5);
     lx = lx * (1 - w2) - ld.dx * w2;
@@ -465,7 +488,7 @@ export function rimLuz(spr, dx, dy, w, h, quem) {
   }
   {
     let o = RUMO_RIM.get(quem);
-    if (!o) RUMO_RIM.set(quem, (o = { x: lx, y: ly, t: J.t }));
+    if (!o) RUMO_RIM.set(quem, (o = { x: lx, y: ly, t: J.t, cor: "", corN: "", corT: 0 }));
     else if (o.t !== J.t) {
       const k = Math.abs(J.t - o.t) > 0.5 ? 1 : 0.12;
       o.x += (lx - o.x) * k;
@@ -474,9 +497,17 @@ export function rimLuz(spr, dx, dy, w, h, quem) {
     }
     lx = o.x;
     ly = o.y;
+    const alvo = fp > 0.25 ? ld.cor : corCeu(!!L.noite, c);
+    if (alvo === o.cor || !o.cor || Math.abs(J.t - o.corT) > 0.5) {
+      o.cor = o.corN = alvo;
+      o.corT = J.t;
+    } else if (alvo !== o.corN) {
+      o.corN = alvo;
+      o.corT = J.t;
+    } else if (J.t - o.corT >= 0.2) o.cor = alvo;
+    cor = o.cor;
   }
-  const cor = fp > 0.25 ? ld.cor : corCeu(!!L.noite, c),
-    a = Math.min(0.8, (L.noite ? 0.4 : 0.26) + c * 0.12 + fp * 0.5) * (efeitosReduzidos() ? 0.6 : 1);
+  const a = Math.min(0.8, (L.noite ? 0.4 : 0.26) + c * 0.12 + fp * 0.5) * (efeitosReduzidos() ? 0.6 : 1);
   if (a < 0.05) return;
   // a direção vai para o espaço do desenho (que pode estar espelhado, girado ou esticado) e é arredondada em 8 rumos
   const T = lg.getTransform(),
@@ -489,8 +520,8 @@ export function rimLuz(spr, dx, dy, w, h, quem) {
   vx = Math.round(Math.cos(ang * Math.PI) * 100) / 100;
   vy = Math.round(Math.sin(ang * Math.PI) * 100) / 100;
   // 2,5 pixels de tela interna, medidos na máscara (a silhueta é a versão nítida, maior que o sprite)
-  const base = silhueta(spr, "#ffffff"),
-    desl = Math.max(1, Math.round(((2.5 / Math.sqrt(Math.abs(det))) * base.width) / w));
+  const base = baseHi(spr),
+    desl = Math.max(1, Math.round(((2.5 / Math.sqrt(Math.abs(det))) * base.width * escalaRim(base)) / w));
   const m = mascaraRim(spr, vx, vy, desl, cor),
     a0 = lg.globalAlpha,
     op = lg.globalCompositeOperation;

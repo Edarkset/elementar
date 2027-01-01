@@ -500,3 +500,8 @@ body.efReduzidos .cine-clarao{opacity:.15!important}
 .combo[data-n="1"]{color:#ffe08a}
 .combo[data-n="2"]{color:#ffb040; font-size:31px}
 .combo[data-n="3"]{color:#ff8a5a; font-size:34px; filter:drop-shadow(0 0 5px rgba(255,140,60,.5))}
+/* retrato de skin especial: brilho violeta (Épica) ou dourado pulsando (Lendária) */
+.retrato.skin-epico{box-shadow:0 0 7px rgba(196,138,255,.75),inset 0 0 8px rgba(196,138,255,.3)}
+.retrato.skin-lendario{box-shadow:0 0 9px rgba(255,211,74,.85),inset 0 0 9px rgba(255,211,74,.32);animation:skinLend 2.4s ease-in-out infinite}
+@keyframes skinLend{50%{box-shadow:0 0 15px rgba(255,211,74,1),inset 0 0 12px rgba(255,211,74,.45)}}
+@media (prefers-reduced-motion:reduce){.retrato.skin-lendario{animation:none}}

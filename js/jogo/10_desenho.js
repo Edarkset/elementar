@@ -10,6 +10,7 @@ import {
   cv,
   elementoDe,
   est,
+  ramoAtual,
   H,
   hexRgb,
   J,
@@ -37,7 +38,7 @@ import {
 import { cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
 import { abrirEquipe, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
 import { desenharSolo } from "./04_ambiente.js";
-import { artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo } from "./05_arte.js";
+import { arteMonstro, artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo, rarArte } from "./05_arte.js";
 import { QUAL, toque } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
 import {
@@ -587,8 +588,67 @@ export function desenhar(dt) {
     ctx.fill();
   }
 }
-// monstro da equipe: quadro da folha (ou imagem fixa) + "corpo" por código: antecipação e esticada no ataque,
-// investida na direção do alvo, inclinação ao andar, virada suave, pulinho/respiração sem folha e pulo de tamanho ao evoluir
+const AURA = {
+  epico: { cor: "#c48aff", luz: "#a46cff", r: 0.85, a: 0.22, faisca: 0.12, reflexo: false },
+  lendario: { cor: "#ffd34a", luz: "#ffb830", r: 1.05, a: 0.3, faisca: 0.25, reflexo: true }
+};
+function auraSkin(A, x, pe, alvo, t, wx, wy) {
+  const pul = 0.5 + 0.5 * Math.sin(t * 2.2),
+    cy = pe - alvo * 0.5,
+    r = alvo * A.r * (1 + 0.06 * pul);
+  lg.globalCompositeOperation = "lighter";
+  // halo atrás do corpo, respirando devagar
+  lg.globalAlpha = A.a * (0.75 + 0.25 * pul);
+  lg.drawImage(bolhaCor(J.cena, A.luz), x - r, cy - r, r * 2, r * 2);
+  if (QUAL > 0) {
+    // anel de luz no chão, um pouco maior que o do elemento
+    lg.globalAlpha = A.a * 0.9;
+    lg.drawImage(bolhaCor(J.cena, A.cor), x - r * 0.9, pe - r * 0.28, r * 1.8, r * 0.56);
+    // faíscas subindo em volta (poucas: é destaque, não fumaça)
+    if (Math.random() < A.faisca)
+      J.parts.push({
+        x: wx + rnd(-alvo * 0.45, alvo * 0.45),
+        y: wy + alvo * 0.5 - rnd(0, alvo * 0.7),
+        vx: rnd(-4, 4),
+        vy: -rnd(14, 28),
+        vida: rnd(0.5, 0.9),
+        max: 0.9,
+        cor: Math.random() < 0.35 ? "#ffffff" : A.cor,
+        tam: 1,
+        g: 0
+      });
+  }
+  lg.globalAlpha = 1;
+  lg.globalCompositeOperation = "source-over";
+}
+// reflexo: faixa clara inclinada que atravessa o corpo (só dentro do desenho) a cada ~3,5 s
+const REFLEXO = document.createElement("canvas"),
+  rg = REFLEXO.getContext("2d");
+function reflexoSkin(spr, x, y, w, h, t) {
+  const fase = (t % 3.5) / 0.7; // 0,7 s de passagem, depois 2,8 s parado
+  if (fase > 1) return;
+  const W = spr.width,
+    H = spr.height;
+  if (REFLEXO.width !== W || REFLEXO.height !== H) {
+    REFLEXO.width = W;
+    REFLEXO.height = H;
+  } else rg.clearRect(0, 0, W, H);
+  rg.globalCompositeOperation = "source-over";
+  rg.drawImage(spr, 0, 0);
+  rg.globalCompositeOperation = "source-in";
+  const cx = -W * 0.4 + fase * W * 1.8,
+    g = rg.createLinearGradient(cx - W * 0.25, 0, cx + W * 0.25, H * 0.5);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(0.5, "rgba(255,248,220,0.85)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  rg.fillStyle = g;
+  rg.fillRect(0, 0, W, H);
+  lg.globalCompositeOperation = "lighter";
+  lg.globalAlpha = 0.55 * Math.sin(fase * Math.PI);
+  lg.drawImage(REFLEXO, x, y, w, h);
+  lg.globalAlpha = 1;
+  lg.globalCompositeOperation = "source-over";
+}
 export function desenharSelo(s, ox, oy, sombra) {
   movSelo(s);
   const anim = quadroAnimSelo(s),
@@ -710,15 +770,18 @@ export function desenharSelo(s, ox, oy, sombra) {
   const w = spr.width,
     h = spr.height,
     peS = spr._pe || h;
+  // skin especial (Épica ou Lendária): aura atrás do corpo para a raridade se ler de longe
+  const aura = !SIM.ativo && s.mon ? AURA[rarArte(s.mon.rar)] : null;
+  if (aura) auraSkin(aura, x, pe - hop, alvo, t + s.x * 0.013, s.x, s.y);
   lg.save();
   lg.translate(x + lunge * fxAlvo, pe - hop);
   lg.rotate(rot);
   lg.scale(fx * sx * esc, sy * esc);
   // contorno de luz na cor do elemento, por trás do corpo (lê em chão claro e brilha à noite)
   if (!SIM.ativo && QUAL > 0) {
-    const sil = silhueta(spr, COR[elementoDe(s)]),
-      d = 0.9,
-      a0 = 0.38 + 0.12 * Math.sin(t * 3 + s.x * 0.1);
+    const sil = silhueta(spr, aura ? aura.cor : COR[elementoDe(s)]),
+      d = aura ? 1.1 : 0.9,
+      a0 = (aura ? 0.55 : 0.38) + (aura ? 0.2 : 0.12) * Math.sin(t * 3 + s.x * 0.1);
     lg.globalAlpha = a0;
     for (const [ddx, ddy] of [
       [-d, 0],
@@ -743,6 +806,7 @@ export function desenharSelo(s, ox, oy, sombra) {
     lg.globalCompositeOperation = "source-over";
     lg.globalAlpha = 1;
   }
+  if (aura && aura.reflexo && QUAL > 0) reflexoSkin(spr, -w / 2, -peS, w, h, t + s.x * 0.013);
   lg.restore();
   if (s.furia > 0 && J.cena) {
     const pf = 0.5 + 0.5 * Math.sin(t * 14 + s.x);
@@ -1181,11 +1245,21 @@ export function preCarregarEquipe() {
   }
   preCarregar(nomes);
 }
+// retrato montado antes da arte chegar (skins Épica e Lendária carregam depois): tenta de novo até a arte aparecer
+let tRetrato = 0,
+  tentRetrato = 0;
 export function desenharEquipe() {
   if (SIM.ativo) return;
   preCarregarEquipe();
   const box = $("equipe");
   box.innerHTML = "";
+  clearTimeout(tRetrato);
+  const semArte = R.selos.some(s => s.mon && !arteMonstro(s.mon.id, est(s), ramoAtual(s), s.mon.rar));
+  if (semArte && MANIFESTO && tentRetrato++ < 20)
+    tRetrato = window.setTimeout(() => {
+      if (J && !J.fim) desenharEquipe();
+    }, 400);
+  else if (!semArte) tentRetrato = 0;
   R.selos.forEach((s, i) => {
     const b = document.createElement("button");
     b.className = "retrato" + (s.mon ? "" : " vazio");
@@ -1201,6 +1275,8 @@ export function desenharEquipe() {
       if (spr !== spriteSelo(s)) c.style.imageRendering = "auto";
       b.appendChild(c);
       b.style.borderColor = COR[elementoDe(s)];
+      const sk = rarArte(s.mon.rar);
+      if (sk !== "base") b.classList.add("skin-" + sk); // retrato com o brilho da skin especial
       b.insertAdjacentHTML(
         "beforeend",
         `${nomeForma(s)}<br>nv ${s.nivel}<div class="cd" id="cd${i}" style="height:0; top:auto; bottom:0"></div>`

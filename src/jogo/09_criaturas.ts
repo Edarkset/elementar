@@ -11,12 +11,14 @@ import {
   elementoDe,
   escolha,
   FONTE,
+  FONTE_TEXTO,
   J,
   lg,
   linhagemDe,
   Q,
   R,
   REAC,
+  relogioDesenho,
   rnd,
   S,
   SIM,
@@ -24,8 +26,7 @@ import {
   tom,
   UNIV,
   VH,
-  VW,
-  relogioDesenho
+  VW
 } from "./01_nucleo.js";
 import {
   anel,
@@ -2492,19 +2493,30 @@ export function desenharCadaveres(ox: number, oy: number) {
 export function desenharFalas(ox: number, oy: number) {
   if (!J.falas) return;
   ctx.textAlign = "center";
-  ctx.font = `600 13px "Nunito", system-ui, sans-serif`;
+  ctx.font = `800 12px ${FONTE_TEXTO}`;
+  // balão redondo com ponta e filete na cor da fala (antes um retângulo cru): lê como fala, não como número de dano
   for (const f of J.falas) {
     const e = f.e,
       x = (e.x - ox) * S,
       y = (e.y - oy - (e.tam || 10) * 1.1 - (1.6 - f.vida) * 6) * S,
-      w = ctx.measureText(f.txt).width + 10;
-    ctx.globalAlpha = Math.min(1, f.vida * 2);
-    ctx.fillStyle = "rgba(18,14,26,.82)";
-    ctx.fillRect(x - w / 2, y - 13, w, 17);
+      w = ctx.measureText(f.txt).width + 14;
+    const al = Math.min(1, f.vida * 2);
+    ctx.globalAlpha = al;
     ctx.beginPath();
-    ctx.moveTo(x - 3, y + 4);
-    ctx.lineTo(x + 3, y + 4);
-    ctx.lineTo(x, y + 8);
+    if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 13, w, 18, 9);
+    else ctx.rect(x - w / 2, y - 13, w, 18);
+    ctx.fillStyle = "rgba(18,14,26,.88)";
+    ctx.fill();
+    ctx.globalAlpha = al * 0.55;
+    ctx.strokeStyle = f.cor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = al;
+    ctx.fillStyle = "rgba(18,14,26,.88)";
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + 4.5);
+    ctx.lineTo(x, y + 9);
+    ctx.lineTo(x + 4, y + 4.5);
     ctx.fill();
     ctx.fillStyle = f.cor;
     ctx.fillText(f.txt, x, y);

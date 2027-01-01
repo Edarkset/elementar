@@ -197,7 +197,7 @@ export function artesDoMapa(u: Universo) {
 if (window.ARTE_MANIFESTO) {
   const av = document.createElement("div");
   av.style.cssText =
-    "position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;background:rgba(18,14,26,.88);color:#f2e7c9;border:1px solid #d6ab4f;padding:5px 12px;font:600 12px Nunito,system-ui,sans-serif;border-radius:4px;pointer-events:none;transition:opacity .4s";
+    "position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;background:rgba(18,14,26,.88);color:#f2e7c9;border:1px solid #d6ab4f;padding:5px 12px;font:600 12px var(--fonte-texto);border-radius:4px;pointer-events:none;transition:opacity .4s";
   av.textContent = "Carregando artes…";
   (document.body || document.documentElement).appendChild(av);
   (async () => {

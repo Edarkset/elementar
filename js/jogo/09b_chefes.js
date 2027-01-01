@@ -8,6 +8,9 @@ import {
   ctx,
   ELS,
   escolha,
+  FONTE_NUM,
+  FONTE_TEXTO,
+  FONTE_TITULO,
   H,
   HUD_BAIXO,
   J,
@@ -1066,7 +1069,7 @@ export function desenharEscuridao(ox, oy) {
 export function desenharAnuncio(y) {
   const a = J.anuncio;
   if (!a) return;
-  ctx.font = `14px "Nunito", system-ui, sans-serif`;
+  ctx.font = `700 14px ${FONTE_TEXTO}`; // o mesmo peso com que a linha é desenhada
   const linhas = [];
   if (a.sub) {
     let l = "";
@@ -1086,12 +1089,12 @@ export function desenharAnuncio(y) {
   ctx.textAlign = "center";
   ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(18,14,26,.92)";
-  ctx.font = `800 21px "Cinzel", Georgia, serif`;
+  ctx.font = `800 21px ${FONTE_TITULO}`;
   ctx.lineWidth = 5;
   ctx.strokeText(a.txt, W / 2, yt);
   ctx.fillStyle = a.cor;
   ctx.fillText(a.txt, W / 2, yt);
-  ctx.font = `700 14px "Nunito", system-ui, sans-serif`;
+  ctx.font = `700 14px ${FONTE_TEXTO}`;
   ctx.lineWidth = 3.5;
   linhas.forEach((l, i) => {
     ctx.strokeText(l, W / 2, yt + 21 + i * 17);
@@ -1159,7 +1162,7 @@ export function desenharBarraChefe() {
   ctx.lineJoin = "round";
   ctx.lineWidth = 3;
   ctx.strokeStyle = "rgba(10,8,18,.9)";
-  ctx.font = `800 14px "Cinzel", Georgia, serif`;
+  ctx.font = `800 14px ${FONTE_TITULO}`;
   const nomeCh =
     ch.nome + (ch.imortal ? " · Imortal" : "") + (ch.bebado > 0 ? " · Bêbado" : "") + (fadigaChefe(ch) > 1.2 ? " · Cansado" : "");
   ctx.textAlign = "left";
@@ -1168,7 +1171,7 @@ export function desenharBarraChefe() {
   ctx.fillText(nomeCh, x, y - 6);
   const pc = ch.imortal ? "∞" : Math.max(frac > 0 ? 1 : 0, Math.ceil(frac * 100)) + "%";
   ctx.textAlign = "right";
-  ctx.font = `800 13px "Nunito", system-ui, sans-serif`;
+  ctx.font = `800 13px ${FONTE_NUM}`;
   ctx.strokeText(pc, x + w, y - 6);
   ctx.fillStyle = ch.chefe ? "#ffe6a6" : "#ffb0a0";
   ctx.fillText(pc, x + w, y - 6);

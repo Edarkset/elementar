@@ -1,6 +1,8 @@
 :root{
   --lapis:#1c2446; --ouro:#d6ab4f; --pergaminho:#f2e7c9; --jade:#46b08f; --sangue:#c8473b; --tinta:#120f1c;
   --bg:#e9e1cb; --surface:#f6f0de; --text:#1c1a26; --muted:#5d5868; --line:#b8ab86;
+  /* fontes do jogo (arquivos em css/fontes.css): o canvas lê estas mesmas variáveis (lerFontes, em 01_nucleo.ts) */
+  --fonte-titulo:"Alegreya SC",Georgia,serif; --fonte-texto:"Alegreya Sans","Segoe UI",system-ui,sans-serif; --fonte-numero:"Fira Sans","Segoe UI",system-ui,sans-serif;
   color-scheme: light; box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
@@ -8,7 +10,7 @@
 :root[data-theme="dark"]{ --bg:#0f1224; --surface:#1a1f3a; --text:#f2e7c9; --muted:#a8a2b8; --line:#3a4170; color-scheme:dark; }
 html{height:100%; scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:inherit}
-body{margin:0; height:100%; background:var(--tinta); color:var(--text); font-family:"Nunito","Segoe UI",system-ui,sans-serif; font-weight:600; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none}
+body{margin:0; height:100%; background:var(--tinta); color:var(--text); font-family:var(--fonte-texto); font-weight:600; word-spacing:.06em; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none}
 #jogo{position:relative; width:100%; height:100%; overflow:hidden; background:var(--tinta)}
 #tela{position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; display:block}
 canvas.mini{image-rendering:pixelated}
@@ -288,10 +290,10 @@ body.efReduzidos .cine-raios{animation:none}
 .bau-titulo{margin-bottom:10px}
 .bau-arca .brilho-interno{opacity:0; transition:opacity .3s .1s} .bau-tela.aberto .bau-arca .brilho-interno{opacity:1}
 
-/* fonte: Cinzel (letras de pedra gravada, combina com o tema mitológico) nos títulos; Nunito (arredondada, legível em tela pequena) no resto */
-.painel h1,.painel h2,.bau-titulo,.cine-texto b,.intro-texto b,.carta b{font-family:"Cinzel",Georgia,serif; font-weight:800; letter-spacing:.3px}
+/* fonte: --fonte-titulo nos títulos, --fonte-texto no resto e --fonte-numero nos números (as famílias ficam só no :root) */
+.painel h1,.painel h2,.bau-titulo,.cine-texto b,.intro-texto b,.carta b{font-family:var(--fonte-titulo); font-weight:800; letter-spacing:.3px}
 .carta b{font-weight:600}
-.botao,.btn-hud,.circ{font-family:"Nunito",system-ui,sans-serif; font-weight:800}
+.botao,.btn-hud,.circ{font-family:var(--fonte-texto); font-weight:800}
 
 /* ovos do ninho: arte em alta resolução, proporção do ovo */
 .ovo canvas{width:20px; height:24px; image-rendering:auto} .ovo.anc canvas{width:25px; height:30px; image-rendering:auto}
@@ -375,6 +377,10 @@ body.efReduzidos .paralaxe .cam{animation:none!important}
   #cartasRodape{display:flex; gap:8px} #cartasRodape .botao{flex:1}
   #menuBotoes{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:8px}
   #menuBotoes .botao{margin-top:6px; padding:6px 10px; font-size:14px}
+  /* pausa: as 7 opções cabem sem rolar ("Sair e salvar" ficava escondido embaixo) */
+  #telaCartas.pausa .painel{padding:8px 14px 6px}
+  #telaCartas.pausa .cartas{gap:5px}
+  #telaCartas.pausa .carta{padding-top:6px; padding-bottom:6px}
 }
 
 /* retrato animado desenhado nos pixels reais da tela: o navegador não amplia de novo (era o que borrava) */
@@ -427,7 +433,7 @@ body.efReduzidos .carta.maldita{animation:none} body.efReduzidos .cine-descobert
 
 /* subida de nível: "Nível X!" grande que entra com pulo e some subindo */
 .nivel-pop{position:absolute; left:0; right:0; top:38%; text-align:center; pointer-events:none; opacity:0; z-index:5;
-  font-family:"Cinzel",Georgia,serif; font-weight:800; font-size:34px; letter-spacing:1px; color:#fff3c4;
+  font-family:var(--fonte-titulo); font-weight:800; font-size:34px; letter-spacing:1px; color:#fff3c4;
   text-shadow:0 3px 0 #2a1a08, 0 0 18px rgba(255,200,80,.9), 0 0 40px rgba(255,180,60,.6)}
 .nivel-pop.vis{animation:nivelPop 1.3s cubic-bezier(.2,1.4,.4,1) forwards}
 @keyframes nivelPop{0%{opacity:0; transform:scale(.4)} 18%{opacity:1; transform:scale(1.15)} 30%{transform:scale(1)} 75%{opacity:1; transform:translateY(-8px)} 100%{opacity:0; transform:translateY(-26px)}}
@@ -470,7 +476,7 @@ body.efReduzidos .carta.pode{animation:none}
 
 /* resumo da run na tela de fim: barras de dano por fonte */
 .resumo-dano{margin:12px auto 2px;max-width:340px;text-align:left;font-size:13px;line-height:1.35}
-.resumo-dano .rd-titulo{font-family:"Cinzel",Georgia,serif;font-weight:600;color:#ffd98a;text-align:center;margin-bottom:6px;letter-spacing:.3px}
+.resumo-dano .rd-titulo{font-family:var(--fonte-titulo);font-weight:600;color:#ffd98a;text-align:center;margin-bottom:6px;letter-spacing:.3px}
 .resumo-dano .rd-linha{display:grid;grid-template-columns:128px 1fr 38px;align-items:center;gap:8px;margin:3px 0}
 .resumo-dano .rd-linha span{color:#d8d0ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* segundo bloco do resumo ("Quem carregou a run"): respiro em relação à dica de cima */
@@ -520,7 +526,7 @@ body.efReduzidos .retrato.skin-lendario{animation:none}
 /* ---- recompensa na tela: combo que pipoca, brados, borda que esquenta, soma do golpe e moedas voando ---- */
 .combo .num{display:inline-block; font-size:calc(1em + var(--k,0) * .6em); animation:tic .16s ease-out; text-shadow:0 0 calc(var(--k,0) * 10px) currentColor}
 @keyframes tic{from{transform:scale(1.22)} to{transform:scale(1)}}
-.brado{position:absolute; left:0; right:0; top:calc(var(--hud-baixo,96px) + 58px); text-align:center; pointer-events:none; font-family:var(--fonte-titulo,inherit); font-size:22px; font-weight:800; letter-spacing:.04em; color:var(--c,#fff3c4); text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 12px var(--c,#fff3c4); opacity:0; z-index:3}
+.brado{position:absolute; left:0; right:0; top:calc(var(--hud-baixo,96px) + 58px); text-align:center; pointer-events:none; font-family:var(--fonte-titulo); font-size:22px; font-weight:800; letter-spacing:.04em; color:var(--c,#fff3c4); text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 12px var(--c,#fff3c4); opacity:0; z-index:3}
 .brado[data-g="1"]{font-size:27px} .brado[data-g="2"]{font-size:33px}
 .brado.vis{animation:brado 1.15s ease-out forwards}
 @keyframes brado{0%{opacity:0; transform:scale(2.2)} 12%{opacity:1; transform:scale(.92)} 22%{transform:scale(1.06)} 30%{transform:scale(1)} 75%{opacity:1} 100%{opacity:0; transform:translateY(-14px)}}
@@ -657,17 +663,17 @@ body.efReduzidos .placar .pl-total{transition:none}
 /* rodapé da tela de nível com 3 botões (Sortear, Pular, Banir): cada um numa linha própria quando não cabe, sem quebrar palavra por palavra */
 #cartasRodape .botao.sec{flex:1 1 auto; white-space:nowrap}
 /* ---- letreiros: um só sistema de letra para o que aparece por cima do combate ----
-   títulos (combo, brado, queda do combo) em Cinzel e números em Nunito pesado, sempre com contorno escuro fechado (lê em
+   títulos (combo, brado, queda do combo) na fonte de título e números na de número, sempre com contorno escuro fechado (lê em
    qualquer chão); a faixa do chefe foi para baixo (canvas), então com chefe nada desce para a altura do herói */
 :root{--contorno:1.5px 0 0 #120f1c,-1.5px 0 0 #120f1c,0 1.5px 0 #120f1c,0 -1.5px 0 #120f1c,1.2px 1.2px 0 #120f1c,-1.2px 1.2px 0 #120f1c,1.2px -1.2px 0 #120f1c,-1.2px -1.2px 0 #120f1c}
-.combo{font-family:"Cinzel",Georgia,serif; font-weight:800; letter-spacing:.02em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 12px rgba(0,0,0,.45)}
+.combo{font-family:var(--fonte-titulo); font-weight:800; letter-spacing:.02em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 12px rgba(0,0,0,.45)}
 .combo .rot{font-size:.62em; letter-spacing:.1em; color:#e8dcc0; vertical-align:.12em}
-.combo .num{font-family:"Nunito",system-ui,sans-serif; font-weight:900; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 calc(var(--k,0) * 12px) currentColor}
-.combo small,.combo .cadeia{font-family:"Nunito",system-ui,sans-serif; font-weight:800; letter-spacing:0; text-shadow:var(--contorno)}
+.combo .num{font-family:var(--fonte-numero); font-weight:900; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 calc(var(--k,0) * 12px) currentColor}
+.combo small,.combo .cadeia{font-family:var(--fonte-texto); font-weight:800; letter-spacing:0; text-shadow:var(--contorno)}
 .combo[data-n="3"]{filter:none}
-.brado{font-family:"Cinzel",Georgia,serif; font-weight:800; letter-spacing:.03em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 16px var(--c,#fff3c4)}
-.combo-fim{font-family:"Cinzel",Georgia,serif; font-weight:800; text-shadow:var(--contorno),0 3px 0 #120f1c}
-.combo-fim small{font-family:"Nunito",system-ui,sans-serif; text-shadow:var(--contorno)}
+.brado{font-family:var(--fonte-titulo); font-weight:800; letter-spacing:.03em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 16px var(--c,#fff3c4)}
+.combo-fim{font-family:var(--fonte-titulo); font-weight:800; text-shadow:var(--contorno),0 3px 0 #120f1c}
+.combo-fim small{font-family:var(--fonte-texto); text-shadow:var(--contorno)}
 .soma-golpe{font-weight:900; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 14px rgba(255,200,80,.6)}
 .nivel-pop{text-shadow:var(--contorno),0 3px 0 #2a1a08,0 0 18px rgba(255,200,80,.8)}
 @media (min-width:600px){
@@ -694,3 +700,47 @@ body.efReduzidos .placar .pl-total{transition:none}
 }
 /* Mesa dos Juramentos: o rodapé preso é opaco; a lista passa por baixo dele sem texto vazando */
 #cartasRodape:has(.ira-total){background:#120e1e; box-shadow:0 -14px 14px -2px #120e1e; border-top:1px solid rgba(255,106,74,.25); padding-top:10px}
+/* ---- rodada 8: a Mesa se anuncia, chip da Ira, coluna da direita do celular deitado com folga dos anéis e letreiros soltos
+   no mesmo sistema (fonte de título, texto pesado, contorno escuro fechado) ---- */
+/* Ira dos Reinos na run: chip nas cores da Mesa */
+.chip.ira{color:#ffc2a8; border-color:#ff6a4a; background:rgba(58,20,18,.8); font-weight:800}
+/* botão da Mesa: "Ira N" em destaque e selo "novo" até a primeira visita */
+.ira-botao{position:relative; overflow:visible}
+.ira-botao b{color:#ff8a66; font-weight:900}
+.ira-botao.nova::after{content:"novo"; position:absolute; top:-8px; right:12px; padding:0 7px; border-radius:999px; font:900 10px/15px var(--fonte-texto); letter-spacing:.06em; text-transform:uppercase; color:#fff4ea; background:#ff6a4a; box-shadow:0 0 0 1.5px #120f1c,0 0 10px rgba(255,106,74,.7); text-shadow:none; animation:seloNovo 1.2s ease-in-out infinite alternate}
+@keyframes seloNovo{to{box-shadow:0 0 0 1.5px #120f1c,0 0 18px rgba(255,106,74,1)}}
+@media (prefers-reduced-motion:reduce){ .ira-botao.nova::after{animation:none} }
+body.efReduzidos .ira-botao.nova::after{animation:none}
+/* tela de fim: a Mesa que acabou de abrir, numa linha própria no centro */
+.pl-mesa{display:block; width:max-content; max-width:100%; margin:7px auto 0; padding:3px 12px; border:1px solid rgba(255,106,74,.6); border-radius:999px; background:rgba(255,106,74,.1); color:#ffc2a8; font-size:13px; font-weight:800; text-align:center}
+/* Aliança: com a Mesa aberta a roda encolhe um pouco e o botão da Mesa fica à vista sem rolar (em 1280×720) */
+#telaCartas:has(.ira-botao) .roda-pacto{width:min(100%,360px,max(170px,100dvh - 400px))}
+/* avisos em caixa: mesma letra do resto (texto pesado, destaque em dourado) */
+.toast{font-weight:700; font-size:13.5px; border-color:rgba(214,171,79,.75)} .toast b{color:#ffe6a6}
+@media (max-height:500px) and (orientation:landscape){
+  /* Aliança: o botão da Mesa vai para a coluna ao lado da roda (o rodapé fica abaixo da dobra) */
+  #telaCartas:has(.ira-botao) .roda-pacto{width:min(100%,max(170px,100dvh - 150px))}
+  .roda-info .ira-botao{display:block; width:100%; margin:14px 0 0}
+  /* Mesa: Jurar e Desfazer numa linha só (o rodapé preso tomava quase metade da tela) */
+  #cartasRodape:has(.ira-total){padding-top:6px}
+  #cartasRodape:has(.ira-total) .ira-total{font-size:13px} #cartasRodape:has(.ira-total) .ira-total b{font-size:17px}
+  #cartasRodape:has(.ira-total) .botao,#cartasRodape:has(.ira-total) .botao.sec{flex:1 1 0; min-height:0!important; padding:7px 10px!important; margin-top:2px}
+  /* coluna da direita: começa logo abaixo do selo "Nv" (os chips param antes dela), o combo fica em duas linhas (número; XP,
+     recorde e reações juntos) e o brado, menor, cabe acima dos anéis com folga (o resto o hud() tira da frente) */
+  .chips{max-width:calc(100% - 250px)}
+  .combo,body.com-chefe .combo{top:calc(var(--hud-xp,78px) + 4px); line-height:1.04}
+  .combo[style*="--t"]::after{margin-top:2px}
+  .combo small,body.com-chefe .combo small,.combo .cadeia{display:inline; margin:0}
+  .combo small::before{content:"\A"; white-space:pre}
+  .combo small + .cadeia::before{content:" · "; color:#e8dcc0}
+  .combo-fim,body.com-chefe .combo-fim{top:calc(var(--hud-xp,78px) + 4px)}
+  .brado,.brado[data-g="1"],.brado[data-g="2"],body.com-chefe .brado[data-g]{font-size:16px; line-height:1.15}
+  /* faixa da conquista no alto: "Nível N!" e soma do golpe descem para baixo dela */
+  body.com-conquista .nivel-pop,body.com-conquista .soma-golpe{top:calc(var(--hud-baixo,96px) + 56px)}
+}
+/* fontes: a Alegreya Sans usa algarismos de texto por padrão; no jogo todo número fica alinhado. Os números grandes (placar,
+   soma do golpe, tempo, Essência) usam a fonte de número, a mesma do dano no canvas */
+body{font-variant-numeric:lining-nums}
+.placar .pl-linha b,.pl-total .pl-linha b,.soma-golpe b,.tempo,.ess-hud,.conta-ess{font-family:var(--fonte-numero); font-variant-numeric:tabular-nums}
+/* Aliança: as reações ficam na mesma linha de "Reações:" (o negrito da roda era um bloco) */
+.roda-info small b{display:inline; font-size:inherit}

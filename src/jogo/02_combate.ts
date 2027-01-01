@@ -52,7 +52,8 @@ import {
   temRel,
   UNIV,
   VH,
-  VW
+  VW,
+  relogioDesenho
 } from "./01_nucleo.js";
 import {
   abrirBau,
@@ -1317,7 +1318,7 @@ export function morrer(e: Inimigo) {
   }
   // elite/mini: as gemas saltam num arco só de desenho (ver alturaArco); a posição na simulação é a mesma
   if (!SIM.ativo && (e.elite || e.mini) && !e.chefe) {
-    const t0 = performance.now() / 1000;
+    const t0 = relogioDesenho();
     for (let i = Math.max(0, J.gemas.length - nG); i < J.gemas.length; i++) J.gemas[i].arco = t0 + (i % 3) * 0.03;
   }
   if (e.marca > 0) {

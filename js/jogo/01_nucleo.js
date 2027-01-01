@@ -1306,6 +1306,15 @@ export function defAutor(v) {
 export function defPausado(v) {
   return (pausado = v);
 }
+// relógio do desenho (s): anda com o jogo na tela e para em pausa, baú, cartas e cenas. Efeitos curtos de tela (queda do
+// chefe, estouro de saque, arco das gemas) usam este relógio: não acabam escondidos atrás de um baú. Não entra na simulação.
+let RELOGIO_DESENHO = 0;
+export function passoRelogioDesenho(dt) {
+  RELOGIO_DESENHO += Math.min(0.1, Math.max(0, dt || 0));
+}
+export function relogioDesenho() {
+  return RELOGIO_DESENHO;
+}
 export function defRodando(v) {
   return (rodando = v);
 }

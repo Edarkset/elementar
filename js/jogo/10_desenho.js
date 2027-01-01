@@ -20,6 +20,7 @@ import {
   lo,
   MAPA_SEG,
   nomeForma,
+  passoRelogioDesenho,
   pausado,
   Q,
   R,
@@ -35,10 +36,11 @@ import {
   tom,
   VH,
   VW,
-  W
+  W,
+  relogioDesenho
 } from "./01_nucleo.js";
 import { anel, cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato, texto } from "./02_combate.js";
-import { abrirEquipe, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
+import { abrirEquipe, CINE, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
 import { desenharSolo } from "./04_ambiente.js";
 import { arteMonstro, artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo, rarArte } from "./05_arte.js";
 import { QUAL, toque } from "./06_loop.js";
@@ -70,11 +72,13 @@ import { desenharConquista } from "./08e_conquistas.js";
 import { contornoHeroi, desenharLenda, LENDA, luzPesHeroi } from "./08f_lendas.js";
 import { desenharLuzAmbiente, desenharMapaLuz, luzFlash, nivelEscuro, sombraProjetada } from "./08g_luz.js";
 import {
+  desenharBrilhoCadaveres,
   desenharCadaveres,
   desenharEstouros,
   desenharFalas,
   desenharInimigo,
   desenharQuedaChefe,
+  desenharQuedaTela,
   fimSombrasInimigos,
   sombrasInimigos
 } from "./09_criaturas.js";
@@ -154,6 +158,7 @@ export function desenharColunaNivel(ox, oy) {
 // o véu escuro de 16%, que ninguém distingue no meio da horda). Corta até dois terços das cópias de imagem nos momentos mais pesados
 export let MULTIDAO = false;
 export function desenhar(dt) {
+  if (!pausado && !CINE.ativa) passoRelogioDesenho(dt);
   MULTIDAO = J.inimigos.length > 110;
   const P = J.jogador;
   J.shake *= Math.pow(0.86, Math.min(4, (dt || 1 / 60) * 60)); // por tempo, não por quadro: igual em 60 e 120 Hz
@@ -430,6 +435,7 @@ export function desenhar(dt) {
   desenharLuzAmbiente(ox, oy);
   desenharEscuridao(ox, oy);
   desenharBrilhoInimigos();
+  desenharBrilhoCadaveres();
   // luzes aditivas
   lg.globalCompositeOperation = "lighter";
   for (const p of J.proj) desenharProjetil(p, ox, oy);
@@ -496,6 +502,7 @@ export function desenhar(dt) {
   desenharCamadaArte();
   desenharCenaBrilho(ox, oy);
   aplicarBloom();
+  desenharQuedaTela(ctx, ox, oy, S); // queda do chefe: escuro e chefe em branco por cima do brilho
   // luz quente em volta do jogador + vinheta das bordas: uma imagem pequena pronta, desenhada esticada (uma passada em vez de duas)
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(
@@ -665,7 +672,7 @@ function reflexoSkin(spr, x, y, w, h, t) {
 // gema que saltou da elite/mini: altura só de desenho (x/y da simulação não mudam), parábola de 0,35 s e um quique
 function alturaArco(g) {
   if (g.arco == null) return 0;
-  const t = performance.now() / 1000 - g.arco;
+  const t = relogioDesenho() - g.arco;
   if (t < 0) return 0;
   if (t < 0.35) {
     const u = t / 0.35;

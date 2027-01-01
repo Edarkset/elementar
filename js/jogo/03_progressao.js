@@ -120,7 +120,7 @@ import { luzFlash } from "./08g_luz.js";
 import { UI_ARQ } from "./08h_interface.js";
 import { copiarRelatorio, fecharRelatorio, relatorioEscolha } from "./08i_relatorio.js";
 import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } from "./08j_elementais.js";
-import { arteCriatura, iniciarQuedaChefe } from "./09_criaturas.js";
+import { arteCriatura, iniciarQuedaChefe, prepararQuedaChefe } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, moedaVoa, toast } from "./10_desenho.js";
 import { escolherInicial, menu, MODERADOR_DISPONIVEL, telaPacto } from "./11_menu.js";
@@ -2082,6 +2082,7 @@ export function chuvaMoedas(el, n) {
 }
 // ================================================================ fim de mapa, portais, derrota
 export function vencerChefe(e) {
+  prepararQuedaChefe(e); // só desenho: guarda o cadáver do chefe antes de a horda encher a fila
   diaria("chefes");
   eventosVitoria(e);
   J.escuroFixo = 0;

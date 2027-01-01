@@ -1019,6 +1019,7 @@ export function desenharBrilhoInimigos() {
       au = e.chefe || e.mini ? 1.3 : 1.22;
     lg.save();
     lg.translate(v.x, v.y);
+    if (v.rot) lg.rotate(v.rot); // gira junto com a inclinação do corpo
     lg.scale(v.virar ? -1 : 1, 1);
     lg.globalAlpha = 0.45 * pul;
     lg.drawImage(silhuetaBrilho(v.spr, cor), (-v.w * au) / 2, -v.h * au + (au - 1) * v.h * 0.1, v.w * au, v.h * au); // aura

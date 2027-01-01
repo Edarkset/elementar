@@ -25,7 +25,8 @@ import {
   tom,
   UNIV,
   VH,
-  VW
+  VW,
+  relogioDesenho
 } from "./01_nucleo.js";
 import {
   anel,
@@ -48,10 +49,10 @@ import { QUAL } from "./06_loop.js";
 import { brasa, fumaca, particulaAr, rajada } from "./07_cenario.js";
 import { silhueta, silhuetaMundo } from "./07b_cenario_desenho.js";
 import { celulaArte, desenharSprite, folhaArte, folhaU, versaoHi } from "./07c_cenario_arte.js";
-import { contornoLeitura, contornoSempre } from "./08_horda.js";
+import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
 import { sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
-import { bala, criarProp, feriJogador, perigo } from "./09b_chefes.js";
+import { bala, criarProp, feriJogador, perigo, silhuetaBrilho } from "./09b_chefes.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
 // Cada inimigo vem de dados/fonte_combate.py: corpo, jeito de andar, golpe, derrota, mania e detalhes.
 // Os sprites são pintados pixel a pixel por tipo de corpo, com quadros de caminhada, ataque, dor e piscada.
@@ -1509,7 +1510,7 @@ export function aoMorrerCriatura(e) {
   }
   if (d.mania === "esporos") for (let i = 0; i < 6; i++) J.cena && particulaAr("esporos", e.x + rnd(-6, 6), e.y + rnd(-6, 6), rnd(0, 6));
   J.cadaveres = J.cadaveres || [];
-  if (J.cadaveres.length > 60) J.cadaveres.shift();
+  abrirVagaCadaver();
   const spr = spriteDe(e, "dor", 0),
     dur = e.chefe ? 1.6 : e.mini ? 1 : 0.55;
   const foto = { chefe: e.chefe, mini: e.mini, eraChefe: e.eraChefe, tipo: e.tipo, tam: e.tam, especial: e.especial, clone: e.clone };
@@ -1728,7 +1729,7 @@ function geoInimigo(e, ox, oy, P) {
     sy = k;
   }
   const sombraW = Math.max(4, w * 0.55 * (voa ? 0.7 : 1)),
-    rim = e.elite && !e.chefe && !e.mini && !SIM.ativo ? contornoSempre(spr) : contornoLeitura(spr); // elite: contorno sempre ligado
+    rim = contornoLeitura(spr);
   // nascendo: sobe do chão (ou desce do céu, se voa)
   let clip = 1;
   if (e.surgindo > 0) {
@@ -1745,6 +1746,9 @@ function geoInimigo(e, ox, oy, P) {
   let det = 1;
   if (!e.chefe && !e.mini && !e.elite && RAIO_DET < 1e4)
     det = Math.max(0, Math.min(1, 1 - (Math.hypot(e.x - P.x, e.y - P.y) - RAIO_DET) / 40));
+  // inclinar custa um desenho girado por inimigo (~3 ms com 200 na tela): na horda grande só quem tem detalhe inclina;
+  // os outros seguem subindo e descendo no ritmo dos passos
+  if (det <= 0 && !e.chefe && !e.mini && !e.elite && !(e.giro > 0)) rot = 0;
   return { x, y, d, pose, q, voa, spr, w, h, z, sx, sy, dx, rot, sombraW, rim, clip, a, a2, virar: e.x > P.x, det };
 }
 // sombras de todos os inimigos num passe só, no chão, antes dos corpos. Antes cada inimigo trocava a suavização e
@@ -1798,7 +1802,7 @@ const MAX_ANEIS_ELITE = 24;
 function aneisElite(lista) {
   let n = 0;
   const gi = efeitosReduzidos() ? 0.6 : J.t * 1.6;
-  lg.strokeStyle = "#e06a5a";
+  lg.strokeStyle = "#b5532e"; // ferrugem escura: não confunde com o contorno de vulnerável (#e06a5a)
   for (const [e, g] of lista) {
     if (!e.elite || e.chefe || e.mini || g.clip < 1 || e.oculta || e.cavando) continue;
     if (++n > MAX_ANEIS_ELITE) break;
@@ -1905,7 +1909,7 @@ export function desenharInimigo(e, ox, oy, P) {
       e.ry = 0;
     }
   } // tranco do golpe
-  e._vis = { spr, x: x + dx, y: y - z + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, t: J.t }; // para o brilho noturno, desenhado depois da escuridão
+  e._vis = { spr, x: x + dx, y: y - z + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, rot, t: J.t }; // para o brilho noturno, desenhado depois da escuridão
   lg.save();
   lg.translate(x + dx, y - z + h * 0.35 + h * (1 - (spr.base || 1)));
   if (e.caido > 0 && !spr._src) lg.rotate(virar ? -1.4 : 1.4);
@@ -2042,7 +2046,7 @@ export function desenharInimigo(e, ox, oy, P) {
   return true;
 }
 // ---------------------------------------------------------------- estouro de saque e queda do chefe (só desenho)
-const agoraS = () => performance.now() / 1000;
+const agoraS = () => relogioDesenho();
 const ESTOUROS = [],
   MAX_ESTOUROS = 10,
   T_ESTOURO = 0.12;
@@ -2074,24 +2078,51 @@ export function desenharEstouros(ox, oy) {
   }
   lg.globalAlpha = 1;
 }
-let QUEDA = null;
+let QUEDA = null,
+  /** cadáver do chefe guardado antes de a horda morrer: a fila de cadáveres não pode descartá-lo */
+  CAD_CHEFE = null,
+  RACHAS = null;
 const Q_BRANCO = 0.25,
   Q_RACHA = 0.6,
   Q_ONDA = 260;
+// fila de cadáveres cheia: no robô sai o mais antigo (como sempre); com desenho, nunca o do chefe nem os que esperam a onda,
+// e na queda do chefe cabem mais (a horda inteira cai na onda)
+function abrirVagaCadaver() {
+  const L = J.cadaveres;
+  if (SIM.ativo) {
+    if (L.length > 60) L.shift();
+    return;
+  }
+  if (L.length <= (J.fim ? 160 : 60)) return;
+  const i = L.findIndex(c => c !== CAD_CHEFE && c !== (QUEDA && QUEDA.cad) && c.onda == null);
+  L.splice(i >= 0 ? i : 0, 1);
+}
+/** chamado no começo de vencerChefe, antes de a horda morrer: guarda o cadáver do chefe (o último da fila) */
+export function prepararQuedaChefe(e) {
+  if (SIM.ativo || !J) return;
+  const L = J.cadaveres || [];
+  CAD_CHEFE = null;
+  for (let i = L.length - 1; i >= 0; i--)
+    if (L[i].x === e.x && L[i].y === e.y && L[i].t === 0) {
+      CAD_CHEFE = L[i];
+      break;
+    }
+}
 export function iniciarQuedaChefe(e) {
   if (SIM.ativo || !J) return false;
-  const t0 = agoraS(),
+  const t0 = relogioDesenho(),
     v = e._vis,
-    cad = J.cadaveres.find(c => c.x === e.x && c.y === e.y && c.t === 0) || null,
+    cad = CAD_CHEFE,
     inicioOnda = t0 + Q_BRANCO + Q_RACHA,
     n = 5 + Math.floor(Math.random() * 3),
     h = v ? v.h : e.tam * 1.8;
+  CAD_CHEFE = null;
   const raios = [];
   for (let i = 0; i < n; i++)
     raios.push({
       a: (i / n) * Math.PI * 2 + rnd(-0.35, 0.35),
-      l: h * rnd(0.35, 0.6),
-      j: [rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(-0.3, 0.3)]
+      l: rnd(0.35, 0.6),
+      j: [0, 0, 0, 0, 0].map(() => rnd(-0.55, 0.55))
     });
   QUEDA = {
     x: e.x,
@@ -2110,7 +2141,7 @@ export function iniciarQuedaChefe(e) {
   // o relógio dos cadáveres anda no tempo do jogo (parado na pausa, lento depois): a vida deles cresce o bastante para a
   // queda atrasada caber inteira. Só desenho: a lista de cadáveres não entra na simulação.
   for (const c of J.cadaveres) {
-    if (c.t > 0 || c.onda != null) continue;
+    if ((c.t > 0 && c !== cad) || c.onda != null) continue;
     const d = c === cad ? 0 : Math.hypot(c.x - e.x, c.y - e.y);
     c.dur = c.max;
     c.onda = inicioOnda + d / Q_ONDA;
@@ -2118,12 +2149,101 @@ export function iniciarQuedaChefe(e) {
   }
   return true;
 }
+// desenha pela arte original quando o quadro guarda de onde veio (nítido na tela grande); senão, o próprio quadro
+function desenharNitido(g, spr, X, Y, W, H) {
+  const o = spr._src;
+  if (o && o.dest) g.drawImage(o.img, o.sx, o.sy, o.sw, o.sh, X + o.dest[0] * W, Y + o.dest[1] * H, o.dest[2] * W, o.dest[3] * H);
+  else g.drawImage(spr, X, Y, W, H);
+}
+// tempos 1 e 2, desenhados na tela (ctx) depois do brilho: o escuro abafa também os clarões de luz, e o chefe fica por cima.
+// g = contexto da tela; k = pixels da tela por pixel do mundo. Função isolada para a junção com o novo bloom.
+export function desenharQuedaTela(g, ox, oy, k) {
+  const Qd = QUEDA;
+  if (!Qd || SIM.ativo) return;
+  const t = relogioDesenho() - Qd.t0,
+    fimRacha = Q_BRANCO + Q_RACHA,
+    tOnda = t - fimRacha,
+    red = efeitosReduzidos();
+  const esc = (red ? 0.3 : 0.55) * (tOnda < 0 ? Math.min(1, t / 0.05) : Math.max(0, 1 - tOnda / 0.5));
+  if (esc <= 0) return;
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = esc;
+  g.fillStyle = "#05030a";
+  g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+  g.globalAlpha = 1;
+  if (tOnda < 0 && Qd.spr) {
+    const racha = t > Q_BRANCO,
+      kR = racha ? Math.min(1, (t - Q_BRANCO) / 0.3) : 0,
+      tre = racha && !red ? Math.sin(t * 95) * 1.1 * (0.4 + 0.6 * kR) : 0,
+      W = Math.max(1, Math.round(Qd.w * k)),
+      H = Math.max(1, Math.round(Qd.h * k)),
+      X = Math.round((Qd.x - ox + tre) * k - W / 2),
+      Y = Math.round((Qd.y - oy + Qd.h * 0.35 + Qd.h * (1 - Qd.base)) * k - H);
+    g.imageSmoothingEnabled = true;
+    g.translate(X + W / 2, 0);
+    g.scale(Qd.virar ? -1 : 1, 1);
+    g.translate(-W / 2, 0);
+    if (racha) desenharNitido(g, Qd.spr, 0, Y, W, H);
+    g.globalAlpha = racha ? Math.max(0, 1 - (t - Q_BRANCO) / Q_RACHA) : 1; // branco na pausa, a cor volta rachando
+    g.drawImage(branco(Qd.spr), 0, Y, W, H);
+    g.globalAlpha = 1;
+    // rachaduras: linhas quebradas desenhadas num quadro do tamanho do chefe e recortadas pela silhueta dele
+    if (racha) {
+      if (!RACHAS) RACHAS = document.createElement("canvas");
+      const c = RACHAS;
+      if (c.width !== W || c.height !== H) {
+        c.width = W;
+        c.height = H;
+      }
+      const r = c.getContext("2d");
+      r.globalCompositeOperation = "source-over";
+      r.clearRect(0, 0, W, H);
+      r.lineCap = "round";
+      r.lineJoin = "round";
+      const cx = W / 2,
+        cy = H * 0.55;
+      for (const [lw, al, cor] of QUAL > 0
+        ? [
+            [Math.max(1.5, k * 0.9), 0.45, Qd.cor],
+            [Math.max(0.8, k * 0.35), 1, "#ffffff"]
+          ]
+        : [[Math.max(1, k * 0.5), 1, Qd.cor]]) {
+        r.strokeStyle = cor;
+        r.lineWidth = lw;
+        r.globalAlpha = al;
+        r.beginPath();
+        for (const rr of Qd.raios) {
+          let px = cx,
+            py = cy;
+          r.moveTo(px, py);
+          const seg = (rr.l * H * kR) / rr.j.length;
+          for (const j of rr.j) {
+            px += Math.cos(rr.a + j) * seg;
+            py += Math.sin(rr.a + j) * seg;
+            r.lineTo(px, py);
+          }
+        }
+        r.stroke();
+      }
+      r.globalAlpha = 1;
+      r.globalCompositeOperation = "destination-in";
+      desenharNitido(r, Qd.spr, 0, 0, W, H);
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.7 + 0.3 * Math.sin(t * 40);
+      g.drawImage(c, 0, Y);
+      g.globalCompositeOperation = "source-over";
+      g.globalAlpha = 1;
+    }
+  }
+  g.restore();
+}
+// tempo 3 no mundo: a onda (anel fino na cor do elemento) e a rajada que empurra a grama
 export function desenharQuedaChefe(ox, oy) {
   const Qd = QUEDA;
   if (!Qd || SIM.ativo) return;
-  const t = agoraS() - Qd.t0,
-    fimRacha = Q_BRANCO + Q_RACHA,
-    tOnda = t - fimRacha,
+  const t = relogioDesenho() - Qd.t0,
+    tOnda = t - Q_BRANCO - Q_RACHA,
     rOnda = tOnda * Q_ONDA,
     rMax = Math.hypot(VW, VH) + 40,
     red = efeitosReduzidos();
@@ -2131,70 +2251,10 @@ export function desenharQuedaChefe(ox, oy) {
     QUEDA = null;
     return;
   }
+  if (tOnda < 0) return;
   const x = Qd.x - ox,
     yc = Qd.y - oy,
-    fy = yc + Qd.h * 0.35 + Qd.h * (1 - Qd.base);
-  // 1) mundo escuro (volta ao normal em 0,5 s depois que a onda sai)
-  const esc = (red ? 0.3 : 0.55) * (tOnda < 0 ? Math.min(1, t / 0.05) : Math.max(0, 1 - tOnda / 0.5));
-  if (esc > 0) {
-    lg.globalAlpha = esc;
-    lg.fillStyle = "#05030a";
-    lg.fillRect(-4, -4, VW + 8, VH + 8);
-    lg.globalAlpha = 1;
-  }
-  if (tOnda < 0) {
-    const racha = t > Q_BRANCO,
-      kR = racha ? Math.min(1, (t - Q_BRANCO) / 0.3) : 0,
-      tre = racha && !red ? Math.sin(t * 95) * 1.1 * (0.4 + 0.6 * kR) : 0;
-    if (Qd.spr) {
-      lg.save();
-      lg.translate(x + tre, fy);
-      lg.scale(Qd.virar ? -1 : 1, 1);
-      if (racha) desenharSprite(Qd.spr, -Qd.w / 2, -Qd.h, Qd.w, Qd.h);
-      lg.globalAlpha = racha ? Math.max(0, 1 - (t - Q_BRANCO) / Q_RACHA) : 1; // branco na pausa, a cor volta rachando
-      lg.drawImage(branco(Qd.spr), -Qd.w / 2, -Qd.h, Qd.w, Qd.h);
-      lg.restore();
-      lg.globalAlpha = 1;
-    }
-    // 2) rachaduras de luz saindo do corpo
-    if (racha) {
-      const cx = x + tre,
-        cy = fy - Qd.h * 0.5;
-      lg.globalCompositeOperation = "lighter";
-      lg.lineCap = "round";
-      for (const [lw, al, cor] of QUAL > 0
-        ? [
-            [1.6, 0.35, Qd.cor],
-            [0.6, 1, "#ffffff"]
-          ]
-        : [[0.9, 0.9, Qd.cor]]) {
-        lg.strokeStyle = cor;
-        lg.lineWidth = lw;
-        lg.globalAlpha = al * (0.6 + 0.4 * Math.sin(t * 40));
-        lg.beginPath();
-        for (const r of Qd.raios) {
-          let px = cx,
-            py = cy;
-          lg.moveTo(px, py);
-          for (let k = 0; k < 3; k++) {
-            const a = r.a + r.j[k],
-              seg = (r.l * kR) / 3;
-            px += Math.cos(a) * seg;
-            py += Math.sin(a) * seg * 0.8;
-            lg.lineTo(px, py);
-          }
-        }
-        lg.stroke();
-      }
-      lg.globalCompositeOperation = "source-over";
-      lg.globalAlpha = 1;
-      lg.lineCap = "butt";
-      lg.lineWidth = 1;
-    }
-    return;
-  }
-  // 3) onda: anel fino na cor do elemento, some ao se afastar
-  const a = Math.max(0, 1 - rOnda / rMax);
+    a = Math.max(0, 1 - rOnda / rMax);
   lg.globalCompositeOperation = "lighter";
   lg.strokeStyle = Qd.cor;
   lg.globalAlpha = 0.45 * a;
@@ -2221,6 +2281,32 @@ export function desenharQuedaChefe(ox, oy) {
     }
   }
 }
+// brilho noturno dos cadáveres (como o dos inimigos vivos em 09b_chefes): nos mapas escuros a queda da horda some no preto
+const CAD_VIS = [];
+export function desenharBrilhoCadaveres() {
+  if (SIM.ativo || QUAL === 0 || !CAD_VIS.length) {
+    CAD_VIS.length = 0;
+    return;
+  }
+  const L = (UNIV[R.universo] || {}).luz;
+  if ((L && L.noite) || J.escuro > 0.05) {
+    lg.globalCompositeOperation = "lighter";
+    for (const v of CAD_VIS) {
+      lg.save();
+      lg.translate(v.x, v.y);
+      if (v.flip) lg.scale(-1, 1);
+      lg.globalAlpha = 0.22 * v.a;
+      lg.drawImage(silhuetaBrilho(v.spr, "#ffffff"), -v.w / 2, -v.h, v.w, v.h);
+      lg.restore();
+    }
+    lg.globalCompositeOperation = "source-over";
+    lg.globalAlpha = 1;
+  }
+  CAD_VIS.length = 0;
+}
+function visCadaver(spr, x, y, w, h, flip, a) {
+  if (!SIM.ativo && QUAL > 0 && CAD_VIS.length < 40 && a > 0.05) CAD_VIS.push({ spr, x, y, w, h, flip, a });
+}
 export function desenharCadaveres(ox, oy) {
   if (!J.cadaveres) return;
   const agora = agoraS(),
@@ -2236,11 +2322,13 @@ export function desenharCadaveres(ox, oy) {
       // a onda ainda não chegou: fica de pé na pose de dor, no mesmo lugar do corpo vivo
       const w = c.spr.width * c.esc,
         h = c.spr.height * c.esc;
+      const py = Math.round(y + h * 0.35 + h * (1 - (c.spr.base || 1)));
       lg.save();
-      lg.translate(Math.round(x), Math.round(y + h * 0.35 + h * (1 - (c.spr.base || 1))));
+      lg.translate(Math.round(x), py);
       if (c.flip) lg.scale(-1, 1);
       lg.drawImage(c.spr, -w / 2, -h, w, h);
       lg.restore();
+      visCadaver(c.spr, Math.round(x), py, w, h, c.flip, 1);
       continue;
     }
     if (c.foto) {
@@ -2252,10 +2340,12 @@ export function desenharCadaveres(ox, oy) {
         lg.save();
         lg.translate(Math.round(x), Math.round(y + h * 0.35 + h * 0.15));
         if (c.flip) lg.scale(-1, 1);
-        lg.globalAlpha = q > 0.85 ? (1 - q) / 0.15 : 1;
+        const a = q > 0.85 ? (1 - q) / 0.15 : 1;
+        lg.globalAlpha = a;
         lg.drawImage(s, -w / 2, -h, w, h);
         lg.restore();
         lg.globalAlpha = 1;
+        visCadaver(s, Math.round(x), Math.round(y + h * 0.35 + h * 0.15), w, h, c.flip, a);
         continue;
       }
     }

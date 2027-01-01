@@ -5,39 +5,39 @@
  "partidas": [
   {
    "semente": 2,
-   "mapas": "24.5/14 67.9/18 48.3/25 41/32",
+   "mapas": "10.2/12 12.4/22 41.9/29 14.8/36",
    "fim": "vivo",
-   "abates": 8628,
-   "sorteios": 2232299,
-   "segundos": 705,
-   "estado": "4530d63f"
+   "abates": 11162,
+   "sorteios": 2038938,
+   "segundos": 609,
+   "estado": "2105b675"
   },
   {
    "semente": 3,
-   "mapas": "35/11 52/20 42.1/26 65.2/30",
+   "mapas": "35/14 32.9/20 39.5/28 7.8/38",
    "fim": "vivo",
-   "abates": 8581,
-   "sorteios": 2038999,
-   "segundos": 715,
-   "estado": "b4ed0887"
+   "abates": 13632,
+   "sorteios": 2293679,
+   "segundos": 649,
+   "estado": "5b75b597"
   },
   {
    "semente": 9,
-   "mapas": "26.6/11 38.3/19 40.1/25 67/31",
-   "fim": "vivo",
-   "abates": 7309,
-   "sorteios": 1846289,
-   "segundos": 694,
-   "estado": "60d35420"
+   "mapas": "25.8/12 38.5/18",
+   "fim": "morreu no mapa 3 aos 177s",
+   "abates": 3389,
+   "sorteios": 966455,
+   "segundos": 484,
+   "estado": "66ba0bec"
   },
   {
    "semente": 13,
-   "mapas": "9.9/13 45.3/24 48.7/30 41.6/34",
+   "mapas": "5.6/15 7.4/25 57.8/31 54.2/35",
    "fim": "vivo",
-   "abates": 9884,
-   "sorteios": 2035539,
-   "segundos": 671,
-   "estado": "7d19e8c8"
+   "abates": 10415,
+   "sorteios": 1981333,
+   "segundos": 652,
+   "estado": "a8417303"
   }
  ]
 }

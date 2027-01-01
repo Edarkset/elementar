@@ -1064,37 +1064,44 @@ export function desenharEscuridao(ox, oy) {
 // barra do chefe e anúncio do golpe
 // aviso grande no alto da tela (chefe, eventos do mapa); sem chefe, fica um pouco abaixo do HUD
 export function desenharAnuncio(y) {
-  if (!J.anuncio) return;
-  if (y == null) y = Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 70);
-  if (J.anuncio) {
-    const a = J.anuncio;
-    ctx.globalAlpha = Math.min(1, a.vida * 1.5);
-    ctx.textAlign = "center";
-    ctx.font = `800 20px "Cinzel", Georgia, serif`;
-    ctx.lineWidth = 4;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(18,14,26,.9)";
-    ctx.strokeText(a.txt, W / 2, y + 36);
-    ctx.fillStyle = a.cor;
-    ctx.fillText(a.txt, W / 2, y + 36);
-    if (a.sub) {
-      ctx.font = `13px "Nunito", system-ui, sans-serif`;
-      ctx.fillStyle = "#f2e7c9";
-      const pal = a.sub.split(" "),
-        linhas = [];
-      let l = "";
-      for (const p of pal) {
-        if ((l + " " + p).length > 44) {
-          linhas.push(l);
-          l = p;
-        } else l = l ? l + " " + p : p;
-      }
-      linhas.push(l);
-      linhas.forEach((t, i) => ctx.fillText(t, W / 2, y + 56 + i * 16));
+  const a = J.anuncio;
+  if (!a) return;
+  ctx.font = `14px "Nunito", system-ui, sans-serif`;
+  const linhas = [];
+  if (a.sub) {
+    let l = "";
+    for (const p of a.sub.split(" ")) {
+      if ((l + " " + p).length > 44) {
+        linhas.push(l);
+        l = p;
+      } else l = l ? l + " " + p : p;
     }
-    ctx.globalAlpha = 1;
+    linhas.push(l);
   }
+  // o aviso fica embaixo, no centro, logo acima da faixa do chefe: o meio da tela é do herói e o alto é do combo (em tela
+  // estreita, celular em pé, os selos e botões ocupam a base e ele volta para o alto)
+  const yt =
+    W >= 600 || telaCurta() ? H - 74 - Math.max(0, linhas.length - 1) * 17 : (y ?? Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 70)) + 36;
+  ctx.globalAlpha = Math.min(1, a.vida * 1.5);
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(18,14,26,.92)";
+  ctx.font = `800 21px "Cinzel", Georgia, serif`;
+  ctx.lineWidth = 5;
+  ctx.strokeText(a.txt, W / 2, yt);
+  ctx.fillStyle = a.cor;
+  ctx.fillText(a.txt, W / 2, yt);
+  ctx.font = `700 14px "Nunito", system-ui, sans-serif`;
+  ctx.lineWidth = 3.5;
+  linhas.forEach((l, i) => {
+    ctx.strokeText(l, W / 2, yt + 21 + i * 17);
+    ctx.fillStyle = "#f2e7c9";
+    ctx.fillText(l, W / 2, yt + 21 + i * 17);
+  });
+  ctx.globalAlpha = 1;
 }
+/** celular deitado (ou janela baixa): pouca altura acima do herói */
+export const telaCurta = () => H < 500 && W > H;
 export function desenharBarraChefe() {
   const ch = J.chefeVivo && J.chefeVivo.hp > 0 ? J.chefeVivo : J.inimigos.find(e => e.mini && e.hp > 0);
   if (!ch) {
@@ -1103,9 +1110,12 @@ export function desenharBarraChefe() {
   }
   // faixa fixa logo abaixo do HUD (nome em cima, barra de 10 px, "%" à direita, losango na troca de fase): combo, brado e
   // queda do combo descem para baixo dela (body.com-chefe), e nada do centro da tela fica coberto
-  const w = Math.min(W * 0.84, 420),
+  // faixa embaixo, no centro (como no Hades): o alto da tela fica para o combo e o meio para o herói. Em tela estreita
+  // (celular em pé) os selos e os botões ocupam a base inteira e ela volta para logo abaixo do HUD
+  const embaixo = W >= 600,
+    w = embaixo ? Math.min(W * 0.46, 420) : Math.min(W * 0.84, 420),
     x = (W - w) / 2,
-    y = HUD_BAIXO + 24,
+    y = embaixo ? H - 30 : HUD_BAIXO + 24,
     bh = 10,
     frac = Math.max(0, ch.hp / ch.max);
   ctx.globalAlpha = 0.92;
@@ -1149,7 +1159,7 @@ export function desenharBarraChefe() {
   ctx.lineJoin = "round";
   ctx.lineWidth = 3;
   ctx.strokeStyle = "rgba(10,8,18,.9)";
-  ctx.font = `700 13px "Nunito", system-ui, sans-serif`;
+  ctx.font = `800 14px "Cinzel", Georgia, serif`;
   const nomeCh =
     ch.nome + (ch.imortal ? " · Imortal" : "") + (ch.bebado > 0 ? " · Bêbado" : "") + (fadigaChefe(ch) > 1.2 ? " · Cansado" : "");
   ctx.textAlign = "left";
@@ -1158,11 +1168,12 @@ export function desenharBarraChefe() {
   ctx.fillText(nomeCh, x, y - 6);
   const pc = ch.imortal ? "∞" : Math.max(frac > 0 ? 1 : 0, Math.ceil(frac * 100)) + "%";
   ctx.textAlign = "right";
+  ctx.font = `800 13px "Nunito", system-ui, sans-serif`;
   ctx.strokeText(pc, x + w, y - 6);
   ctx.fillStyle = ch.chefe ? "#ffe6a6" : "#ffb0a0";
   ctx.fillText(pc, x + w, y - 6);
   ctx.globalAlpha = 1;
-  desenharAnuncio(Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 100)); // o anúncio do golpe fica abaixo do combo (o brado some enquanto ele está na tela)
+  desenharAnuncio(embaixo ? undefined : Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 100)); // com a faixa no alto, o aviso desce abaixo dela
   // seta para o carvalho do Koschei quando ele está fora da tela
   const c = ch.carvalho;
   if (c && !c.morto) {

@@ -235,7 +235,8 @@ function problemaRun(r, cat) {
   if ("elementais" in r && r.elementais != null && !ehObj(r.elementais)) return "Poder do Elemento ilegível";
   // Ira da run: mexer nela pela metade mudaria a dificuldade da partida salva
   const tabNum = v => ehObj(v) && Object.values(v).every(ehNum);
-  if ("ira" in r && !(ehObj(r.ira) && tabNum(r.ira.sel) && ehNumNaoNeg(r.ira.pts))) return "Ira ilegível";
+  const niveis = v => ehObj(v) && Object.values(v).every(n => ehNumNaoNeg(n) && Number.isInteger(n));
+  if ("ira" in r && !(ehObj(r.ira) && niveis(r.ira.sel) && ehNumNaoNeg(r.ira.pts))) return "Ira ilegível";
   if ("iraAplic" in r && !tabNum(r.iraAplic)) return "Ira ilegível";
   return null;
 }

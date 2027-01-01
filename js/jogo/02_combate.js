@@ -110,7 +110,7 @@ import { luzFlash } from "./08g_luz.js";
 import { ajustarIra } from "./08k_ira.js";
 import { aoMorrerCriatura, aquecerHorda, defInimigo, prepararCriatura } from "./09_criaturas.js";
 import { anunciar, fadigaChefe, faseDois } from "./09b_chefes.js";
-import { desenharEquipe, desenharNinho, gerarChao, limparToasts, toast } from "./10_desenho.js";
+import { bradoSequencia, desenharEquipe, desenharNinho, gerarChao, limparToasts, toast } from "./10_desenho.js";
 // ================================================================ mapa
 export function iniciarMapa() {
   defMapaSeg(R.profundidade < 3 ? 110 : 150);
@@ -862,6 +862,11 @@ export function numero(x, y, v, cor, tam, alvo) {
   });
 }
 export function texto(x, y, t, cor, tam) {
+  const igual = J.textos.find(o => o.t === t && Math.abs(o.x - x) < 24 && Math.abs(o.y - y) < 24);
+  if (igual) {
+    igual.vida = 1.1;
+    return;
+  }
   if (J.textos.length > 12) J.textos.shift();
   J.textos.push({ x, y, t, cor, tam: tam || 16, vida: 1.1 });
 }
@@ -1281,7 +1286,8 @@ export function morrer(e) {
       // a sequência cresce a cada degrau: texto, tremor, anel e faíscas de luz sobem juntos (a sensação de "está pegando fogo")
       const nome = n >= 40 ? "Aniquilação" : n >= 25 ? "Carnificina" : n >= 15 ? "Massacre" : "Sequência",
         nv = n >= 40 ? 4 : n >= 25 ? 3 : n >= 15 ? 2 : 1;
-      texto(J.jogador.x, J.jogador.y - 34, `${nome} x${n}!`, n >= 25 ? "#ff6a8a" : n >= 15 ? "#ffb040" : "#ffe680", 15 + nv * 2);
+      // um letreiro só, na faixa dos brados (com 40 abates num golpe os 4 degraus caíam no mesmo quadro, um sobre o outro)
+      if (!SIM.ativo) bradoSequencia(`${nome} ×${n}!`, n >= 25 ? "#ff6a8a" : n >= 15 ? "#ffb040" : "#ffe680", nv);
       som(n >= 25 ? "jackpot" : "combo");
       soltarMoedas(e.x, e.y, Math.floor(n / 8));
       luzFlash(J.jogador.x, J.jogador.y, "#ffd34a", 50 + nv * 10, 0.4);

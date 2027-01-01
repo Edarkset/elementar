@@ -656,3 +656,41 @@ body.efReduzidos .placar .pl-total{transition:none}
 #cartasRodape .botao.sec.ira-botao{flex:1 1 100%; color:#ffc2a8}
 /* rodapé da tela de nível com 3 botões (Sortear, Pular, Banir): cada um numa linha própria quando não cabe, sem quebrar palavra por palavra */
 #cartasRodape .botao.sec{flex:1 1 auto; white-space:nowrap}
+/* ---- letreiros: um só sistema de letra para o que aparece por cima do combate ----
+   títulos (combo, brado, queda do combo) em Cinzel e números em Nunito pesado, sempre com contorno escuro fechado (lê em
+   qualquer chão); a faixa do chefe foi para baixo (canvas), então com chefe nada desce para a altura do herói */
+:root{--contorno:1.5px 0 0 #120f1c,-1.5px 0 0 #120f1c,0 1.5px 0 #120f1c,0 -1.5px 0 #120f1c,1.2px 1.2px 0 #120f1c,-1.2px 1.2px 0 #120f1c,1.2px -1.2px 0 #120f1c,-1.2px -1.2px 0 #120f1c}
+.combo{font-family:"Cinzel",Georgia,serif; font-weight:800; letter-spacing:.02em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 12px rgba(0,0,0,.45)}
+.combo .rot{font-size:.62em; letter-spacing:.1em; color:#e8dcc0; vertical-align:.12em}
+.combo .num{font-family:"Nunito",system-ui,sans-serif; font-weight:900; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 calc(var(--k,0) * 12px) currentColor}
+.combo small,.combo .cadeia{font-family:"Nunito",system-ui,sans-serif; font-weight:800; letter-spacing:0; text-shadow:var(--contorno)}
+.combo[data-n="3"]{filter:none}
+.brado{font-family:"Cinzel",Georgia,serif; font-weight:800; letter-spacing:.03em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 16px var(--c,#fff3c4)}
+.combo-fim{font-family:"Cinzel",Georgia,serif; font-weight:800; text-shadow:var(--contorno),0 3px 0 #120f1c}
+.combo-fim small{font-family:"Nunito",system-ui,sans-serif; text-shadow:var(--contorno)}
+.soma-golpe{font-weight:900; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 14px rgba(255,200,80,.6)}
+.nivel-pop{text-shadow:var(--contorno),0 3px 0 #2a1a08,0 0 18px rgba(255,200,80,.8)}
+@media (min-width:600px){
+  body.com-chefe .combo{top:calc(var(--hud-baixo,96px) + 4px); line-height:normal}
+  body.com-chefe .combo small{display:block; margin-left:0}
+  body.com-chefe .combo-fim{top:calc(var(--hud-baixo,96px) + 6px)}
+  body.com-chefe .brado{top:calc(var(--hud-baixo,96px) + 58px)}
+}
+/* celular deitado: o herói fica logo abaixo do HUD. O combo e o brado vão para a direita (embaixo do selo de nível), a soma do
+   golpe e o "Nível N" ficam numa linha só no alto, e o aviso do chefe vai para baixo (canvas) */
+@media (max-height:500px) and (orientation:landscape){
+  .combo,body.com-chefe .combo{left:auto; right:12px; top:calc(var(--hud-baixo,96px) + 2px); text-align:right; font-size:18px}
+  .combo[data-n="2"],.combo[data-n="3"],body.com-chefe .combo[data-n]{font-size:21px}
+  .combo .num,body.com-chefe .combo .num{font-size:calc(1em + var(--k,0) * .3em)}
+  .combo small,body.com-chefe .combo small{display:block; margin-left:0}
+  .combo[style*="--t"]::after{margin:3px 0 0 auto}
+  .brado,body.com-chefe .brado{left:auto; right:12px; text-align:right; transform-origin:right center}
+  .brado,.brado[data-g="1"],.brado[data-g="2"],body.com-chefe .brado[data-g]{font-size:18px}
+  .brado,body.com-chefe .brado{top:calc(var(--hud-baixo,96px) + 40px)}
+  .combo-fim,body.com-chefe .combo-fim{left:auto; right:12px; text-align:right; top:calc(var(--hud-baixo,96px) + 2px); font-size:18px}
+  .soma-golpe{top:calc(var(--hud-baixo,96px) + 2px); font-size:24px}
+  .nivel-pop{top:calc(var(--hud-baixo,96px) + 4px); font-size:26px}
+  .toast{bottom:100px}
+}
+/* Mesa dos Juramentos: o rodapé preso é opaco; a lista passa por baixo dele sem texto vazando */
+#cartasRodape:has(.ira-total){background:#120e1e; box-shadow:0 -14px 14px -2px #120e1e; border-top:1px solid rgba(255,106,74,.25); padding-top:10px}

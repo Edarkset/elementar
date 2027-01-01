@@ -597,8 +597,9 @@ export function desenhar(dt) {
   for (const t of J.textos) {
     ctx.globalAlpha = Math.min(1, t.vida * 2);
     const k = t.vida > 0.95 ? 1 + (t.vida - 0.95) * 4 : 1;
-    ctx.font = `600 ${Math.round(t.tam * k)}px "Nunito", system-ui, sans-serif`;
-    ctx.lineWidth = Math.max(2.5, t.tam * 0.2);
+    ctx.font = `800 ${Math.round(t.tam * k)}px "Nunito", system-ui, sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(3, t.tam * 0.24);
     ctx.strokeStyle = "rgba(18,14,26,.92)";
     ctx.strokeText(t.t, (t.x - ox) * S, (t.y - oy) * S);
     ctx.fillStyle = t.cor;
@@ -1261,7 +1262,11 @@ function vinhetaPerigo() {
 let recBatido = null;
 /** "NOVO RECORDE!" que caiu durante um anúncio do chefe: sai quando o anúncio termina (guarda a run, para não vazar para a próxima) */
 let recPendente = null;
-function brado(nome, m) {
+/** degrau da sequência de abates (Sequência, Massacre, Carnificina, Aniquilação): mesmo lugar e animação do brado do combo */
+export function bradoSequencia(nome, cor, nv) {
+  brado(nome, 0, cor, nv >= 3 ? "1" : "0");
+}
+function brado(nome, m, cor, g) {
   const el = $("brado");
   if (!el) return;
   // com chefe e anúncio do golpe na tela o brado fica escondido: sem som também; o recorde espera o anúncio acabar
@@ -1276,11 +1281,12 @@ function brado(nome, m) {
   const poe = () => (el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "");
   poe();
   requestAnimationFrame(poe); // o combo pode ganhar a linha do recorde neste mesmo quadro: mede de novo depois dela
-  el.style.setProperty("--c", COR_BRADO[m] || "#fff3c4");
-  el.dataset.g = m >= 100 ? "2" : m >= 50 ? "1" : "0";
+  el.style.setProperty("--c", cor || COR_BRADO[m] || "#fff3c4");
+  el.dataset.g = g || (m >= 100 ? "2" : m >= 50 ? "1" : "0");
   el.classList.remove("vis");
   void el.offsetWidth;
   el.classList.add("vis");
+  if (!m) return; // a sequência de abates toca o próprio som
   som("degrau", Math.min(12, 2 + BRADOS.findIndex(b => b[0] === m) * 2));
   if (m >= 100) som("jackpot");
 }
@@ -1497,7 +1503,7 @@ export function hud() {
       // o número é um elemento novo a cada abate: a animação "tic" roda sozinha e o combo pipoca a cada golpe
       cb.innerHTML =
         (J.combo >= 5
-          ? `Combo <b class="num">${J.combo}</b><small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP${txtRecC}</small>`
+          ? `<span class="rot">Combo</span> <b class="num">${J.combo}</b><small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP${txtRecC}</small>`
           : "") + txtCad;
       cb.style.setProperty("--k", Math.min(1, J.combo / 150).toFixed(3)); // cresce aos poucos até o combo 150
       for (const [m, nome] of BRADOS) if (comboAnt < m && J.combo >= m) brado(nome, m);
@@ -1526,7 +1532,7 @@ export function hud() {
   if (comboAnt >= 20 && J.combo < comboAnt && J.combo <= 1) {
     const el = $("comboFim");
     if (el) {
-      el.innerHTML = `Combo ${comboAnt}${comboAnt >= J.comboMax && comboAnt >= 25 ? "<small>melhor da run!</small>" : ""}`;
+      el.innerHTML = `<span class="rot">Combo</span> ${comboAnt}${comboAnt >= J.comboMax && comboAnt >= 25 ? "<small>melhor da run!</small>" : ""}`;
       el.classList.remove("cai");
       void el.offsetWidth;
       el.classList.add("cai");

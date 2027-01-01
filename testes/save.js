@@ -216,6 +216,8 @@ const RAIZ = path.join(__dirname, "..");
     assert.deepEqual(ler(s).run, s.run);
   });
   descarta("Ira da run ilegível", r => (r.ira = { sel: { horda: "muito" }, pts: 1 }));
+  descarta("Ira da run com nível negativo", r => (r.ira = { sel: { horda: -1 }, pts: 0 }));
+  descarta("Ira da run com nível quebrado", r => (r.ira = { sel: { horda: 1.5 }, pts: 1 }));
   descarta("parte da Ira nos modificadores ilegível", r => (r.iraAplic = { horda: "x" }));
   caso("save da versão 1 (sem Ira) abre sem juramentos e sem avisos", () => {
     const r = ler({ ...copia(exemplo), v: 1 });

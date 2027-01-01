@@ -49,6 +49,8 @@ export const IRA_BONUS = 0.1,
   IRA_TETO_PTS = JURAMENTOS.reduce((t, j) => t + j.max * j.pts, 0);
 /** teto do prêmio somado: Jornada vencida (×1,5) vezes a Ira não passa disto */
 export const IRA_TETO_ESS = 3;
+/** teto do prêmio da Ira quando a equipe cai */
+export const IRA_TETO_QUEDA = 1.5;
 /** teto de cada modificador de inimigo somando Ira, Presságio e Cartas Proibidas (a parte da Ira é a que cede) */
 const TETO_MOD = { horda: 1, inimigoVida: 0.8, inimigoVel: 0.4, danoRec: 0.9 };
 const selMesa = () => {
@@ -111,7 +113,8 @@ export function ajustarIra() {
 }
 /** multiplicador de Essência da Ira: na queda, e com a Jornada vencida (aí o total com o +50% para em ×3) */
 export function multIraDe(pts, venceu) {
-  return Math.min(1 + IRA_BONUS * Math.min(pts, IRA_TETO_PTS), IRA_TETO_ESS / (venceu ? 1.5 : 1));
+  // run perdida: no máximo o ×1,5 de quem vence a Jornada sem Ira (jurar tudo e cair cedo não vira atalho de Essência)
+  return Math.min(1 + IRA_BONUS * Math.min(pts, IRA_TETO_PTS), venceu ? IRA_TETO_ESS / 1.5 : IRA_TETO_QUEDA);
 }
 /** multiplicador de Essência do fim da run (1 sem Ira) */
 export function multIra() {
@@ -173,7 +176,7 @@ export function telaMesa(voltar) {
   for (const k in sel) if (!JURAMENTOS.some(j => j.id === k)) delete sel[k]; // juramento que saiu do jogo
   mostrarCartas(
     "Mesa dos Juramentos",
-    `Cada juramento deixa a run mais difícil; cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim (até ×${num(multIraDe(IRA_TETO_PTS, false))}). Ao vencer a Jornada entra também o ×1,5 dela, com teto ×${IRA_TETO_ESS} no total. Os juramentos crescem mapa a mapa e param num teto junto com o Presságio e as Cartas Proibidas.`,
+    `Cada juramento deixa a run mais difícil; cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair; ao vencer a Jornada, até ×${num(multIraDe(IRA_TETO_PTS, true) * 1.5)} no total (já com o ×1,5 dela). Os juramentos crescem mapa a mapa e param num teto junto com o Presságio e as Cartas Proibidas.`,
     []
   );
   const box = $("cartas");

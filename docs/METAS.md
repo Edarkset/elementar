@@ -36,16 +36,34 @@ Origem: validador de game design do estudo de 12/2026, que usou teoria das escol
 ## Ira dos Reinos (medida de 01/2027)
 
 Juramentos da Mesa (`src/jogo/08k_ira.ts`) medidos com `--ira '{"id":nível}'`, 48 sementes pareadas, 9 mapas.
-Vitória = chegar ao fim do mapa 9. Base sem Ira: acaso 44% · critério 67%.
+Vitória = chegar ao fim do mapa 9. Base sem Ira: acaso 44% · critério 67% (critério − acaso +23; mortes nos mapas 1–2: 4% · 8%).
+Os juramentos de inimigo entram numa rampa por mapa: ×0,25 no mapa 1, ×0,5 no 2, ×0,75 no 3, ×1 nos mapas 4–6, ×1,3 nos 7–9, ×0,5 no Abismo.
 
 | Cenário | Ira | Acaso (Δ vitória · Δ mapas) | Critério (Δ vitória · Δ mapas) |
 |---|---|---|---|
 | Horda Voraz 1 (só horda +15%) | 1 | −4 · −0,52 | **+10** · +0,75 (mais abates = mais XP: virou ganho) |
 | Horda Voraz 1 (horda +15%, XP −10%) | 1 | −6 · −1,00 | −2 · −0,48 |
 | Couro Grosso 1 | 1 | +6 · −0,56 | +4 · +0,23 |
-| Ferida Aberta 1 | 1 | −8 · −1,15 | −2 · +0,15 |
+| Passo Rápido 1 | 1 | 0 · −0,44 | −10 · −0,52 |
+| Ferida Aberta 1 | 2 | −8 · −1,15 | −2 · +0,15 |
 | Escolha Estreita | 1 | 0 · 0,00 | +6 · +0,46 |
-| Combo (Horda, Couro, Passo, Ferida, Portais, nível 1) | 5 | 0 · −0,77 | **−21** · −1,15 (14 × 4 discordantes) |
+| Portais sem Cura total e Ovo Raro | — | **+17** · +0,40 (10 × 2) | −2 · −0,05 (41 sementes) |
+| Portais sem Relíquia e Recrutar | — | **+8** · +0,40 | −4 · +0,31 |
+| Combo A sem rampa (Horda, Couro, Passo, Ferida, Portais 1) | — | 0 · −0,77 | −21 · −1,15 |
+| Combo A, rampa ×0,5 nos mapas 1–2 | — | −27 · −2,04 | −23 · −1,40 |
+| Combo A, rampa final (Portais sem Relíquia/Recrutar) | 5 | −27 · −1,38 | −21 · −0,88 |
+| **Combo B, rampa final** (Horda 1, Couro 1, Passo 1, Ferida 2) | 7 | −25 · −1,46 | **−31** · −1,19 (18 × 3) |
 
-Com 48 partidas a diferença de uma condição isolada no nível 1 fica no ruído (±7 pontos); o combo é a régua.
-No combo de Ira 5 a escolha deixa de importar (critério − acaso: +2 pontos) e as mortes nos mapas 1–2 sobem para 17–19%.
+| Combo | critério − acaso | mortes nos mapas 1–2 (acaso · critério) | vida mínima nos mapas 7–9 (acaso · critério) |
+|---|---|---|---|
+| A sem rampa | +2 | 17% · 19% | — |
+| A, rampa ×0,5 | +27 | 12% · 17% | 55% · 69% |
+| A, rampa final | +29 | 4% · 6% | 50% · 67% |
+| B, rampa final | +17 | 4% · 10% | 36% · 54% |
+
+- Com 48 partidas a diferença de uma condição isolada no nível 1 fica no ruído (±7 pontos); o combo é a régua.
+- Ferida Aberta vale 2 por nível: o segundo nível tirou 10 pontos do critério (combo A → B). Com isso, Ira 5 (A sem os Portais) dá −21
+  e Ira 7 (B) dá −31: cerca de −4,5 por ponto no critério.
+- Portais Avarentos saiu: nas duas versões o acaso venceu mais e o critério não perdeu nada.
+- Próxima rodada: juramentos que mudam a forma de jogar, não só os números (ovos chocam mais devagar, reações pedem mais carga,
+  elites com afixo contrário à Aliança).

@@ -32,15 +32,9 @@ export const JURAMENTOS = [
     txt: nv => `Inimigos comuns com +${12 * nv}% de vida.`
   },
   { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos comuns ${10 * nv}% mais rápidos.` },
-  { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 1, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
-  // tirar Cura total e Ovo Raro ajudava o robô do acaso (+17 pontos: sobravam Relíquia e Recrutar). Os portais guardam o melhor
-  {
-    id: "avarentos",
-    nome: "Portais Avarentos",
-    max: 1,
-    pts: 1,
-    txt: () => "Os portais guardam o melhor: sem Relíquia e sem Recrutar."
-  },
+  { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 2, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
+  // Portais Avarentos saiu: nas duas versões medidas (sem Cura total e Ovo Raro; depois sem Relíquia e Recrutar) o robô do acaso
+  // venceu mais (+17 e +16 pontos, 48 sementes) e o critério não perdeu nada. Um save com ele na Mesa só o ignora
   { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 1, txt: () => "2 cartas por tela de nível em vez de 3." },
   {
     id: "furia",
@@ -147,10 +141,6 @@ export function textoIra() {
 }
 /** cartas por tela de nível (Escolha Estreita tira uma) */
 export const cartasPorTela = () => 3 - (iraNv("estreita") ? 1 : 0);
-/** recompensas dos portais (Portais Avarentos tira Relíquia e Recrutar) */
-export function recompensasPortal(l) {
-  return iraNv("avarentos") ? l.filter(r => r !== "Relíquia" && r !== "Recrutar") : l;
-}
 /** vida em que o chefe entra na 2ª fase */
 export function limiarFase2(e) {
   return e.eraChefe && iraNv("furia") ? 0.7 : 0.5;
@@ -180,6 +170,7 @@ export function botaoMesa(voltar) {
 }
 export function telaMesa(voltar) {
   const sel = selMesa();
+  for (const k in sel) if (!JURAMENTOS.some(j => j.id === k)) delete sel[k]; // juramento que saiu do jogo
   mostrarCartas(
     "Mesa dos Juramentos",
     `Cada juramento deixa a run mais difícil. Cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair e até ×${num(multIraDe(IRA_TETO_PTS, true))} numa Jornada vencida (teto ×${IRA_TETO_ESS} junto com o +50%). Os juramentos de inimigo crescem mapa a mapa (leves nos mapas 1-3, mais fortes nos mapas 7-9), valem a metade no Abismo e param num teto junto com o Presságio e as Cartas Proibidas.`,
@@ -195,7 +186,7 @@ export function telaMesa(voltar) {
       for (let i = 1; i <= j.max; i++) pips += `<i class="${i <= nv ? "tem" : ""}"></i>`;
       return `<div class="ira-linha${nv ? " ativa" : ""}" data-id="${j.id}">
         <button class="ira-menos" aria-label="Menos ${j.nome}"${nv ? "" : " disabled"}>−</button>
-        <div class="ira-nome"><b>${j.nome}</b><small>${j.txt(nv || 1)}</small></div>
+        <div class="ira-nome"><b>${j.nome}${j.pts > 1 ? ` <span class="ira-pts">${j.pts} de Ira por nível</span>` : ""}</b><small>${j.txt(nv || 1)}</small></div>
         <span class="ira-pips">${pips}</span>
         <button class="ira-mais" aria-label="Mais ${j.nome}"${nv < j.max ? "" : " disabled"}>+</button>
       </div>`;

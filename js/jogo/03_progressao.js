@@ -120,7 +120,7 @@ import { luzFlash } from "./08g_luz.js";
 import { UI_ARQ } from "./08h_interface.js";
 import { copiarRelatorio, fecharRelatorio, relatorioEscolha } from "./08i_relatorio.js";
 import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } from "./08j_elementais.js";
-import { cartasPorTela, iraGuardiao, multIra, recompensasPortal, textoIra } from "./08k_ira.js";
+import { cartasPorTela, iraGuardiao, multIra, textoIra } from "./08k_ira.js";
 import { arteCriatura } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, moedaVoa, toast } from "./10_desenho.js";
@@ -2213,8 +2213,8 @@ export function mostrarPortais() {
   );
   PORTAIS.ops = null;
   PORTAIS.jaEsperou = false;
-  const recs = embaralhar(recompensasPortal(["Recrutar", "Cura total", "Relíquia", "Ovo Raro", "Item"]));
-  while (recs.length < opcoes.length) recs.push(escolha(recompensasPortal(["Relíquia", "Ovo Raro", "Item", "Recrutar"])));
+  const recs = embaralhar(["Recrutar", "Cura total", "Relíquia", "Ovo Raro", "Item"]);
+  while (recs.length < opcoes.length) recs.push(escolha(["Relíquia", "Ovo Raro", "Item", "Recrutar"]));
   mostrarCartas(
     "Escolha o portal",
     `Próximo: ${D.eras[era].nome}${R.mapaNaEra === MAPAS_POR_ERA - 1 ? " · o Guardião da Era espera no fim deste mapa" : ""}. A run fica salva aqui e as trocas são livres.`,

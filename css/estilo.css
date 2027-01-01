@@ -539,6 +539,7 @@ body.efReduzidos .cine-clarao{opacity:.15!important}
 .ira-linha .ira-nome{grid-column:2; grid-row:1 / 3; min-width:0}
 .ira-nome b{display:block; color:#ffe6a6; font-size:15px} .ira-nome small{display:block; color:#cfc4dc; font-size:12.5px; margin-top:2px}
 .ira-linha.ativa .ira-nome b{color:#ffb39a}
+.ira-nome .ira-pts{font-size:11px; font-weight:700; color:#ff9a78; margin-left:4px; white-space:nowrap}
 .ira-pips{grid-column:3; grid-row:1 / 3; display:flex; gap:4px; justify-content:flex-end}
 .ira-pips i{width:10px; height:10px; transform:rotate(45deg); background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 .ira-pips i.tem{background:#ff6a4a; box-shadow:0 0 6px rgba(255,100,70,.85)}

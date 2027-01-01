@@ -120,7 +120,7 @@ import { luzFlash } from "./08g_luz.js";
 import { UI_ARQ } from "./08h_interface.js";
 import { copiarRelatorio, fecharRelatorio, relatorioEscolha } from "./08i_relatorio.js";
 import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } from "./08j_elementais.js";
-import { cartasPorTela, iraGuardiao, multIra, textoIra } from "./08k_ira.js";
+import { cartasPorTela, iraGuardiao, mesaNova, multIra, textoIra } from "./08k_ira.js";
 import { arteCriatura, iniciarQuedaChefe, prepararQuedaChefe } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, moedaVoa, toast } from "./10_desenho.js";
@@ -199,6 +199,7 @@ export function mostrarCartas(titulo, sub, cartas, op = {}) {
       h.classList.add("carimbo");
     }
     $("telaCartas").classList.toggle("fim", !!op.fim);
+    $("telaCartas").classList.toggle("pausa", !!op.pausa);
   }
   $("cartasSub").innerHTML = sub || "";
   const box = $("cartas");
@@ -2670,10 +2671,16 @@ export function derrota() {
       ? `Faltam <b>${precoLoja(prox) - META.essencia}</b> de Essência para ${prox.nome}.`
       : "";
   const baseEss = R.essenciaRun + Math.floor((R.abatesPeso ?? R.abates) / 15),
-    resumo = resumoRun();
+    resumo = resumoRun(),
+    // Jornada vencida e Mesa ainda não aberta: ela se anuncia aqui (e o botão da Aliança leva o selo "novo" até a visita)
+    avisoMesa =
+      !R.teste && (R.vitoria || R.abismo) && mesaNova()
+        ? `<span class="pl-mesa">A Mesa dos Juramentos abriu: está na tela da Aliança.</span>`
+        : "";
   mostrarCartas(
     R.vitoria ? "Vitória!" : R.abismo ? "O Abismo venceu" : recorde ? "Novo recorde!" : "A equipe caiu",
     placarFim({ ess, baseEss, comboRun, recComboAntes, recEssAntes }) +
+      avisoMesa +
       `<span class="pl-nota">${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`}.${textoIra()} ${dica}${txtMis}</span>` +
       (resumo ? `<details class="pl-det"><summary>De onde veio o dano · Quem carregou</summary>${resumo}</details>` : ""),
     [

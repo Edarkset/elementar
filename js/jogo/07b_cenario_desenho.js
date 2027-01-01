@@ -29,6 +29,7 @@ import { bolhaCor, CH, tufoInfo, VEG, vento, VREF } from "./07_cenario.js";
 import { detalhesArte, spriteMarco, spriteObjetoArte } from "./07c_cenario_arte.js";
 import { vEl } from "./08b_efeitos.js";
 import { crepusculo, nivelEscuro, sombraProjetada } from "./08g_luz.js";
+import { alturaDerretendo, aoPe, cenarioVivoLigado, propVivo } from "./08l_cenario_vivo.js";
 import { chao } from "./10_desenho.js";
 // ================================================================ desenho do cenário
 export function spriteCena(C, chave, w, h, fn) {
@@ -386,7 +387,7 @@ export function desenharUmProp(p, ox, oy) {
   if (!spr) return;
   const kq = p.caindo > 0 ? p.caindo / 0.7 : 1,
     w = Math.round(spr.width * p.esc * kq),
-    h = Math.round(spr.height * p.esc * kq);
+    h = Math.round(spr.height * p.esc * kq * alturaDerretendo(p)); // gelo derretendo baixa um pouco (08l_cenario_vivo)
   if (kq < 1) lg.globalAlpha = kq;
   const bob = p.flut > 0 ? Math.round(Math.sin(J.t * 2.5 + p.x) * 1) : 0,
     lev = p.levita ? Math.round(6 + Math.sin(J.t * 8 + p.x) * 1.5) : 0,
@@ -403,8 +404,12 @@ export function desenharUmProp(p, ox, oy) {
     lg.beginPath();
     lg.ellipse(x + w / 2, y + h - 1.5, w * 0.6, 1.2, 0, 0, Math.PI * 2);
     lg.fill();
-  } else sombraContato(p.x - ox, p.y - oy + p.r * 0.6 + 1, w * 1.05, 0.4);
-  if (!p.flut && !p.levita && !(p.subindo > 0)) sombraProjetada(spr, x + w / 2, y + h, w, h, false, 1.1);
+  } else sombraContato(p.x - ox, p.y - oy + p.r * 0.6 + 1, w * 1.05, cenarioVivoLigado() ? 0.6 : 0.4);
+  if (!p.flut && !p.levita && !(p.subindo > 0)) {
+    const sv = cenarioVivoLigado(); // sombra longa e firme com o cenário vivo (08l)
+    sombraProjetada(spr, x + w / 2, y + h, w, sv ? h * 1.3 : h, false, sv ? 1.45 : 1.1);
+    aoPe(x + w / 2, y + h, w, h > 22 ? 1 : 0.75); // oclusão onde o objeto toca o chão (08l_cenario_vivo)
+  }
   if (p.flash > 0) {
     lg.drawImage(branco(spr), x, y, w, h);
     return;
@@ -427,6 +432,7 @@ export function desenharUmProp(p, ox, oy) {
   if (p._alfa != null && p._alfa < 0.99) lg.globalAlpha *= p._alfa;
   lg.drawImage(spr, x, y, w, h);
   lg.globalAlpha = 1;
+  propVivo(p, spr, x, y, w, h, ox, oy); // chama viva, brilho e derretimento do gelo (08l_cenario_vivo)
   if (p.ouro && Math.sin(J.t * 3 + p.x * 0.3) > 0.9) {
     lg.fillStyle = "#fff8d0";
     lg.fillRect(x + Math.floor(w * 0.3), y + Math.floor(h * 0.3), 1, 1);
@@ -532,20 +538,21 @@ export function detalhePedaco(C, cx, cy) {
     const pk = C.detalhes.keys().next().value;
     C.detalhes.delete(pk);
   }
-  const c = document.createElement("canvas");
-  c.width = c.height = CH;
-  const g = c.getContext("2d"),
-    r = semente(C.u.id + "d" + k),
-    base = COR[C.u.elemento];
-  const px = (x, y, cor, w, h) => {
-    g.fillStyle = cor;
-    g.fillRect(Math.floor(x), Math.floor(y), w || 1, h || 1);
-  };
+  const r = semente(C.u.id + "d" + k);
+  // arte importada: a lista de enfeites basta (o canvas do pedaço era criado antes e jogado fora, um por pedaço novo)
   const lista = detalhesArte(r);
   if (lista) {
     C.detalhes.set(k, lista);
     return lista;
   }
+  const c = document.createElement("canvas");
+  c.width = c.height = CH;
+  const g = c.getContext("2d"),
+    base = COR[C.u.elemento];
+  const px = (x, y, cor, w, h) => {
+    g.fillStyle = cor;
+    g.fillRect(Math.floor(x), Math.floor(y), w || 1, h || 1);
+  };
   for (const tipo of C.kit.chao || []) {
     switch (tipo) {
       case "pedras":

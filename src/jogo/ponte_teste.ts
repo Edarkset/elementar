@@ -24,12 +24,13 @@ import * as m18 from "./08h_interface.js";
 import * as m19 from "./08i_relatorio.js";
 import * as m20 from "./08j_elementais.js";
 import * as m21 from "./08k_ira.js";
-import * as m21b from "./08m_formacao.js";
-import * as m22 from "./09_criaturas.js";
-import * as m23 from "./09b_chefes.js";
-import * as m24 from "./09c_golpes.js";
-import * as m25 from "./10_desenho.js";
-import * as m26 from "./11_menu.js";
+import * as m22 from "./08l_cenario_vivo.js";
+import * as m23 from "./08m_formacao.js";
+import * as m24 from "./09_criaturas.js";
+import * as m25 from "./09b_chefes.js";
+import * as m26 from "./09c_golpes.js";
+import * as m27 from "./10_desenho.js";
+import * as m28 from "./11_menu.js";
 
 /** variável → função de escrita no módulo dono */
 const ESCRITA: Record<string, string> = {
@@ -68,12 +69,13 @@ for (const m of [
   m19,
   m20,
   m21,
-  m21b,
   m22,
   m23,
   m24,
   m25,
-  m26
+  m26,
+  m27,
+  m28
 ]) {
   for (const nome of Object.keys(m)) {
     const escreve = ESCRITA[nome] && m[ESCRITA[nome]];

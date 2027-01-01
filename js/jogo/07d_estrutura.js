@@ -1,7 +1,28 @@
 // GERADO por "npm run compilar" a partir de src/jogo/07d_estrutura.ts. Edite o .ts, não este arquivo.
 // Elementar · estrutura do mapa: abismos, pontes, lagos, praças, construções, fauna e cena de abertura
 import "./07c_cenario_arte.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { $, COR, ctx, cv, H, hexRgb, J, lg, mistura, R, relatar, rnd, semente, SIM, UNIV, VH, VW, W } from "./01_nucleo.js";
+import {
+  $,
+  COR,
+  ctx,
+  cv,
+  FONTE_TEXTO,
+  FONTE_TITULO,
+  H,
+  hexRgb,
+  J,
+  lg,
+  mistura,
+  R,
+  relatar,
+  rnd,
+  semente,
+  SIM,
+  UNIV,
+  VH,
+  VW,
+  W
+} from "./01_nucleo.js";
 import { morrer, texto } from "./02_combate.js";
 import { CEL, frio, hash2, pontilhar, soloEm } from "./04_ambiente.js";
 import { ARTE_IMG } from "./05_arte.js";
@@ -1201,7 +1222,7 @@ export function desenharAbertura() {
     cy = H * (H > W * 1.05 ? 0.74 : 0.76),
     larguraMax = W * 0.86,
     medir = (txt, f) => {
-      g.font = `800 ${f}px "Cinzel", Georgia, serif`;
+      g.font = `800 ${f}px ${FONTE_TITULO}`;
       return g.measureText(txt).width;
     };
   // nome numa linha se couber grande; senão quebra na vírgula ("Santuário dos 12 Signos" / "Grécia") e cada linha cabe na largura
@@ -1227,16 +1248,21 @@ export function desenharAbertura() {
     g.globalAlpha = Math.max(0, Math.min(1, tt / 0.6) * fade);
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = `600 ${fe}px "Nunito", system-ui, sans-serif`;
+    g.font = `600 ${fe}px ${FONTE_TEXTO}`;
     const era = (D.eras[I.u.era].nome + (R.ciclo ? ` · ciclo ${R.ciclo + 1}` : "") + ` · mapa ${R.profundidade + 1}`)
       .toUpperCase()
       .split("")
       .join(" ");
+    // contorno escuro fechado, como os letreiros do combate (lê sobre qualquer arte)
+    g.lineJoin = "round";
     g.shadowColor = "rgba(0,0,0,.9)";
     g.shadowBlur = fe * 0.6;
+    g.strokeStyle = "#140f1c";
+    g.lineWidth = Math.max(2.5, fe * 0.28);
+    g.strokeText(era, W / 2, cy - fs * 0.95);
+    g.shadowBlur = 0;
     g.fillStyle = "#f0c96a";
     g.fillText(era, W / 2, cy - fs * 0.95);
-    g.shadowBlur = 0;
     const yl = cy + fs * 0.72 + alto * 1.2,
       lw = suaveO((tt - 0.2) / 0.9) * Math.min(W * 0.32, fs * 5.2);
     if (lw > 1) {
@@ -1258,7 +1284,7 @@ export function desenharAbertura() {
     linhas.forEach((txt, li) => {
       const f = li ? fs2 : fs,
         yb = li ? cy + fs * 0.55 + fs2 * 0.55 : cy;
-      g.font = `800 ${f}px "Cinzel", Georgia, serif`;
+      g.font = `800 ${f}px ${FONTE_TITULO}`;
       const larg = g.measureText(txt).width;
       let xx = W / 2 - larg / 2;
       g.textAlign = "left";
@@ -1277,9 +1303,12 @@ export function desenharAbertura() {
         g.fillStyle = "#140f1c";
         g.fillText(ch, xx + f * 0.05, yy + f * 0.06);
         g.shadowBlur = f * 0.3;
+        g.lineWidth = Math.max(2.5, f * 0.1);
+        g.strokeStyle = "#140f1c";
+        g.strokeText(ch, xx, yy);
+        g.shadowBlur = 0;
         g.fillStyle = k < 1 ? mistura("#ffffff", li ? "#ffe6a6" : "#f6ead0", k) : li ? "#ffe6a6" : "#f6ead0";
         g.fillText(ch, xx, yy);
-        g.shadowBlur = 0;
         xx += cw;
       }
       atraso += txt.length * 0.035;

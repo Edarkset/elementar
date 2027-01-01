@@ -1,12 +1,29 @@
 // GERADO por "npm run compilar" a partir de src/jogo/08_horda.ts. Edite o .ts, não este arquivo.
 // Elementar · diretor de horda (ritmo, ondas, ameaça) e contorno de leitura dos inimigos
 import "./07d_estrutura.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { agendar, calcularSinergia, ctx, H, J, MAPA_SEG, R, rnd, SIM, som, VH, VW, W } from "./01_nucleo.js";
+import {
+  agendar,
+  calcularSinergia,
+  ctx,
+  FONTE_TEXTO,
+  FONTE_TITULO,
+  H,
+  HUD_BAIXO,
+  J,
+  MAPA_SEG,
+  R,
+  rnd,
+  SIM,
+  som,
+  VH,
+  VW,
+  W
+} from "./01_nucleo.js";
 import { DIF, MOD, ondaCerco, particulas, spawnInimigo } from "./02_combate.js";
 import { abismoEm, estruturaU, pecasPerto } from "./07d_estrutura.js";
 import { evento } from "./08e_conquistas.js";
 import { relatorioAmostra } from "./08i_relatorio.js";
-import { perigo } from "./09b_chefes.js";
+import { perigo, telaCurta } from "./09b_chefes.js";
 import { chao } from "./10_desenho.js";
 // ================================================================ diretor de horda: ajusta o ritmo pelo que está acontecendo na tela
 // Mede a cada meio segundo quantos inimigos estão na tela, quantos estão colados no jogador e a vida.
@@ -329,19 +346,25 @@ export function atualizarAvisos(dt) {
 }
 export function desenharAvisos() {
   if (J.aviso && !(J.chefeVivo && J.chefeVivo.hp > 0)) {
+    // mesma letra do anúncio do chefe (fonte de título com contorno fechado, linha de baixo na de texto). No celular deitado o alto fica para
+    // o HUD e o meio para o herói: o aviso vai para o lugar do anúncio, embaixo no centro (com um anúncio na tela, logo acima dele)
     const a = J.aviso,
-      y = Math.round(H * 0.2) + 46 + (J.conqAtual ? 60 : 0);
+      y = telaCurta() ? H - 74 - (J.anuncio ? 70 : 0) : Math.max(Math.round(H * 0.2) + 46, HUD_BAIXO + 30) + (J.conqAtual ? 60 : 0);
     ctx.globalAlpha = Math.min(1, a.vida * 1.5);
     ctx.textAlign = "center";
-    ctx.font = `800 20px "Cinzel", Georgia, serif`;
-    ctx.fillStyle = "#120e1a";
-    ctx.fillText(a.txt, W / 2 + 2, y + 2);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(18,14,26,.92)";
+    ctx.font = `800 20px ${FONTE_TITULO}`;
+    ctx.lineWidth = 5;
+    ctx.strokeText(a.txt, W / 2, y);
     ctx.fillStyle = a.cor;
     ctx.fillText(a.txt, W / 2, y);
     if (a.sub) {
-      ctx.font = `13px "Nunito", system-ui, sans-serif`;
+      ctx.font = `700 13px ${FONTE_TEXTO}`;
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(a.sub, W / 2, y + 19);
       ctx.fillStyle = "#f2e7c9";
-      ctx.fillText(a.sub, W / 2, y + 18);
+      ctx.fillText(a.sub, W / 2, y + 19);
     }
     ctx.globalAlpha = 1;
   }

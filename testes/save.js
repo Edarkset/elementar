@@ -207,6 +207,16 @@ const RAIZ = path.join(__dirname, "..");
     assert.equal("ira" in r2.meta, false);
     assert.equal(r2.avisos.length, 1);
   });
+  caso("Mesa dos Juramentos vista: sim/não abre como foi salvo; outro valor vira sim/não com aviso", () => {
+    const r = ler(comMeta({ jornadas: 1, mesaVista: true }));
+    assert.deepEqual(r.avisos, []);
+    assert.equal(r.meta.mesaVista, true);
+    const r2 = ler(comMeta({ mesaVista: "sim" }));
+    assert.equal(r2.meta.mesaVista, true);
+    assert.equal(r2.avisos.length, 1);
+    const r3 = ler(comMeta({ mesaVista: 0 }));
+    assert.equal(r3.meta.mesaVista, false);
+  });
   caso("Ira dos Reinos: run com juramentos abre como foi salva", () => {
     const s = comRun(r => {
       r.ira = { sel: { horda: 1, furia: 1 }, pts: 2 };

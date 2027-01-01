@@ -363,9 +363,29 @@ export let RUN_SALVA: Run | null = salvo.run;
 
 // ================================================================ sprites procedurais (placeholders da arte final)
 export const cacheSpr = new Map();
-if (document.fonts && document.fonts.load) {
-  for (const f of ['800 20px "Cinzel"', '900 20px "Nunito"', '600 14px "Nunito"']) document.fonts.load(f).catch(() => {});
+// ================================================================ fontes
+// As famílias moram no css (:root, --fonte-titulo, --fonte-texto e --fonte-numero em css/estilo.css; os arquivos em css/fontes.css).
+// O canvas usa estas três, lidas de lá na carga: trocar a fonte do jogo é mudar só o css. O valor inicial vale até a leitura
+// (e no Node, onde não há css)
+/** títulos e letreiros (combo, brado, anúncio, nome do mapa) */
+export let FONTE_TITULO = "serif";
+/** texto corrido, rótulos e falas */
+export let FONTE_TEXTO = "sans-serif";
+/** números (dano, combo, placar, % do chefe) */
+export let FONTE_NUM = "sans-serif";
+export function lerFontes() {
+  if (typeof getComputedStyle !== "function") return;
+  const st = getComputedStyle(document.documentElement),
+    v = (k: string, atual: string) => st.getPropertyValue(k).trim() || atual;
+  FONTE_TITULO = v("--fonte-titulo", FONTE_TITULO);
+  FONTE_TEXTO = v("--fonte-texto", FONTE_TEXTO);
+  FONTE_NUM = v("--fonte-numero", FONTE_NUM);
+  // baixa já os pesos que o canvas usa: o primeiro letreiro não sai na fonte reserva (o canvas não troca sozinho como o html)
+  if (document.fonts && document.fonts.load)
+    for (const f of [`800 20px ${FONTE_TITULO}`, `900 20px ${FONTE_NUM}`, `600 14px ${FONTE_TEXTO}`, `800 14px ${FONTE_TEXTO}`])
+      document.fonts.load(f).catch(() => {});
 }
+lerFontes();
 export function semente(s: string) {
   let h = 2166136261;
   for (const c of s) {
@@ -435,6 +455,7 @@ export function gerarSprite(seed: string, n: number, base: string, op: { olhos?:
 export const cacheBranco = new WeakMap();
 // versão de alta resolução (se a arte tiver original) para silhuetas e clarões: senão viram blocos quando ampliados
 export function baseHi(spr: HTMLCanvasElement) {
+  if (spr && spr._hi && typeof Q !== "undefined" && Q > 1) return spr._hi; // versão lisa pronta (herói, estátua): silhuetas do mesmo desenho
   return (spr && spr._src && typeof Q !== "undefined" && Q > 1 && typeof versaoHi === "function" && versaoHi(spr, Q * 1.25)) || spr;
 }
 export function branco(spr: HTMLCanvasElement) {
@@ -713,6 +734,9 @@ export function medirHud() {
   if (!h || !h.offsetHeight) return;
   HUD_BAIXO = h.offsetTop + h.offsetHeight;
   $("jogo")?.style.setProperty("--hud-baixo", HUD_BAIXO + "px"); // combo, brado e queda do combo ficam logo abaixo do HUD (css)
+  // fim da linha do XP (selo "Nv"): no celular deitado o combo começa logo abaixo dele, ao lado dos chips (css)
+  const xp = h.querySelector<HTMLElement>(".linha-xp");
+  if (xp) $("jogo")?.style.setProperty("--hud-xp", h.offsetTop + xp.offsetTop + xp.offsetHeight + "px");
 }
 if (typeof ResizeObserver === "function") new ResizeObserver(medirHud).observe($("hud"));
 /** a run em andamento (null no menu) */
@@ -1227,8 +1251,10 @@ export function calcularSinergia() {
     J.vidaMax = Math.max(1, nova);
     if (antes > 1) J.vida = Math.min(J.vidaMax, (J.vida * J.vidaMax) / antes);
   }
+  // Ira dos Reinos: chip nas cores da Mesa enquanto a run leva juramentos (fora de SIN.chips: só exibição)
   $("chips").innerHTML =
     R.pacto.map(el => `<span class="chip el" style="color:${COR[el]}">${NOME_EL(el)}</span>`).join("") +
+    (R.ira && R.ira.pts > 0 ? `<span class="chip ira">Ira ${R.ira.pts}</span>` : "") +
     chips.map(c => `<span class="chip">${c}</span>`).join("");
 }
 // ajuste fino por classe, a partir de 40 partidas simuladas: assassino, xamã, caçador e invocador chegavam ~2 mapas

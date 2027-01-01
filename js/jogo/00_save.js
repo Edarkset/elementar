@@ -180,7 +180,7 @@ function sanearMeta(m, cat, avisos) {
     tirar("codice", "não era uma lista de nomes");
   // o modo moderador vale só na sessão (?moderador ou 5 toques): um save com ele ligado não libera nada
   if ("moderador" in out) delete out.moderador;
-  for (const k of ["modUsado", "escolhaManual", "escolhaRapida", "dicaReacao", "efReduzidos", "vibrar"])
+  for (const k of ["modUsado", "escolhaManual", "escolhaRapida", "dicaReacao", "efReduzidos", "vibrar", "mesaVista"])
     if (k in out && typeof out[k] !== "boolean") {
       out[k] = !!out[k];
       avisos.push(`${k}: não era sim/não`);

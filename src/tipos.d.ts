@@ -62,6 +62,10 @@ interface MarcasDeArte {
   _hi?: HTMLCanvasElement;
   hi?: HTMLCanvasElement;
   hiK?: number;
+  /** recorte de personagem (herói, equipe, inimigo, chefe): a versão grande ganha a tinta comum de contorno */
+  _tinta?: boolean;
+  /** versão da tinta com que a versão grande foi feita (0 = sem tinta) */
+  hiT?: number;
   _suave?: boolean;
   /** recorte de folha que tira pedaços da pose vizinha também na versão grande */
   _limpar?: boolean;
@@ -351,6 +355,8 @@ interface Meta {
   recordeEss?: number;
   /** Ira dos Reinos: juramentos escolhidos na Mesa (id → nível) e o recorde de Ira vencida por Guardião (era → pontos) */
   ira?: { sel: Record<string, number>; rec: Record<string, number> };
+  /** a Mesa dos Juramentos já foi aberta (some o selo "novo" do botão e o aviso da tela de fim) */
+  mesaVista?: boolean;
   diarias?: AindaSemTipo;
 }
 // ---------------------------------------------------------------- save conferido na leitura (00_save.js)
@@ -1109,6 +1115,7 @@ interface OpcoesCartas {
   /** cartas entram viradas e se revelam */ revelar?: boolean;
   /** título como carimbo (tela de nível) */ carimbo?: boolean;
   /** tela de fim de run: placar que rola e botões presos no rodapé */ fim?: boolean;
+  /** menu de pausa (espaçamento compacto no celular deitado) */ pausa?: boolean;
 }
 
 /** uma carta das telas de escolha (mostrarCartas) */

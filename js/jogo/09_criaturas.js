@@ -12,12 +12,14 @@ import {
   elementoDe,
   escolha,
   FONTE,
+  FONTE_TEXTO,
   J,
   lg,
   linhagemDe,
   Q,
   R,
   REAC,
+  relogioDesenho,
   rnd,
   S,
   SIM,
@@ -25,8 +27,7 @@ import {
   tom,
   UNIV,
   VH,
-  VW,
-  relogioDesenho
+  VW
 } from "./01_nucleo.js";
 import {
   anel,
@@ -51,7 +52,7 @@ import { silhueta, silhuetaMundo } from "./07b_cenario_desenho.js";
 import { celulaArte, desenharSprite, folhaArte, folhaU, versaoHi } from "./07c_cenario_arte.js";
 import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
-import { rimLuz, sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
+import { rimLuz, silhuetaSuave, sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
 import { bala, criarProp, feriJogador, perigo, silhuetaBrilho } from "./09b_chefes.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
 // Cada inimigo vem de dados/fonte_combate.py: corpo, jeito de andar, golpe, derrota, mania e detalhes.
@@ -881,6 +882,11 @@ export function spriteCriatura(def, tam, cor, q, pose, semente) {
   cacheCri.set(k, c);
   return c;
 }
+// recorte de personagem: a versão grande ganha a tinta comum de contorno (ver tingirContorno)
+function tinta(c) {
+  if (c) c._tinta = true;
+  return c;
+}
 // ---------------------------------------------------------------- arte importada (folhas 8x6 de inimigos, 6x4 de mini, 6x5 de chefe, 6x6 de Guardião)
 export function arteCriatura(e, pose, q) {
   const u = UNIV[R.universo];
@@ -915,10 +921,11 @@ export function arteCriatura(e, pose, q) {
       const q = quadroAnim(img, row, Math.min(col, L.qs.length - 1), tam / 1.3, null, rows, 1.3);
       if (q) {
         q.base = q._pe / q.height;
+        q._tinta = true;
         return q;
       }
     }
-    return celulaArte(img, 6, rows, col, row, tam, tam, 0.85);
+    return tinta(celulaArte(img, 6, rows, col, row, tam, tam, 0.85));
   }
   if (e.especial || e.tipo > 2 || e.clone) return null;
   const img = folhaU("inimigos");
@@ -940,7 +947,7 @@ export function arteCriatura(e, pose, q) {
     row = r0 + 1;
     col = 5 + (q % 3);
   } else col = q % 2;
-  return celulaArte(img, 8, 6, col, row, tam, tam, 0.85);
+  return tinta(celulaArte(img, 8, 6, col, row, tam, tam, 0.85));
 } // grade simples: o recorte inteligente trazia pedaços de outras poses nestas folhas (ver docs/ARTES_PARA_REFAZER.md)
 // ---------------------------------------------------------------- aquecimento dos recortes
 // Cada quadro de arte da horda é recortado, ampliado e ganha silhuetas (sombra, véu, brilho do golpe) na primeira vez que
@@ -960,10 +967,10 @@ export function aquecerHorda() {
           f: () => {
             const img = folhaU("inimigos");
             if (!img) return false; // arte ainda chegando: tenta de novo mais tarde
-            const c = celulaArte(img, 8, 6, col, row, tam, tam, 0.85);
+            const c = tinta(celulaArte(img, 8, 6, col, row, tam, tam, 0.85));
             if (!c) return true;
             if (Q > 1 && c._src) versaoHi(c, Q * 1.25);
-            silhueta(c, "#05030a");
+            silhuetaSuave(c); // a sombra (a silhueta escura cheia não é mais usada)
             silhueta(c, "#140c1c");
             branco(c);
             const rim = contornoLeitura(c);
@@ -2443,19 +2450,30 @@ export function desenharCadaveres(ox, oy) {
 export function desenharFalas(ox, oy) {
   if (!J.falas) return;
   ctx.textAlign = "center";
-  ctx.font = `600 13px "Nunito", system-ui, sans-serif`;
+  ctx.font = `800 12px ${FONTE_TEXTO}`;
+  // balão redondo com ponta e filete na cor da fala (antes um retângulo cru): lê como fala, não como número de dano
   for (const f of J.falas) {
     const e = f.e,
       x = (e.x - ox) * S,
       y = (e.y - oy - (e.tam || 10) * 1.1 - (1.6 - f.vida) * 6) * S,
-      w = ctx.measureText(f.txt).width + 10;
-    ctx.globalAlpha = Math.min(1, f.vida * 2);
-    ctx.fillStyle = "rgba(18,14,26,.82)";
-    ctx.fillRect(x - w / 2, y - 13, w, 17);
+      w = ctx.measureText(f.txt).width + 14;
+    const al = Math.min(1, f.vida * 2);
+    ctx.globalAlpha = al;
     ctx.beginPath();
-    ctx.moveTo(x - 3, y + 4);
-    ctx.lineTo(x + 3, y + 4);
-    ctx.lineTo(x, y + 8);
+    if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 13, w, 18, 9);
+    else ctx.rect(x - w / 2, y - 13, w, 18);
+    ctx.fillStyle = "rgba(18,14,26,.88)";
+    ctx.fill();
+    ctx.globalAlpha = al * 0.55;
+    ctx.strokeStyle = f.cor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = al;
+    ctx.fillStyle = "rgba(18,14,26,.88)";
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + 4.5);
+    ctx.lineTo(x, y + 9);
+    ctx.lineTo(x + 4, y + 4.5);
     ctx.fill();
     ctx.fillStyle = f.cor;
     ctx.fillText(f.txt, x, y);

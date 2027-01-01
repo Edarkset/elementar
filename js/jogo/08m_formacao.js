@@ -11,7 +11,7 @@
 // - O movimento é em volta do herói (ângulo e distância), então numa virada brusca cada um contorna pelo seu lado e ninguém
 //   atravessa o corpo dele. Corpos têm raio pelo tamanho da arte; os monstros se afastam uns dos outros com folga, e os
 //   inimigos comuns são empurrados para fora do corpo do herói e dos monstros (sem tirar o contato: o herói ainda é tocado).
-import "./08k_ira.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
+import "./08l_cenario_vivo.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
 import { estBase, J, L, LINHA, R } from "./01_nucleo.js";
 import { ALVO_ARTE } from "./07c_cenario_arte.js";
 // lugar de cada papel (distância ao centro do herói, px) com inimigo perto e com a área calma

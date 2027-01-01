@@ -10,8 +10,8 @@ import {
   cv,
   elementoDe,
   est,
-  NIV,
-  ramoAtual,
+  FONTE_NUM,
+  FONTE_TEXTO,
   H,
   hexRgb,
   J,
@@ -20,25 +20,27 @@ import {
   lo,
   MAPA_SEG,
   META,
+  NIV,
   nomeForma,
   passoRelogioDesenho,
   pausado,
   Q,
   R,
+  ramoAtual,
+  relogioDesenho,
   rnd,
   S,
   semente,
+  SIM,
   SIN,
   som,
-  SIM,
   spriteLinha,
   spriteOvo,
   spriteSelo,
   tom,
   VH,
   VW,
-  W,
-  relogioDesenho
+  W
 } from "./01_nucleo.js";
 import { anel, cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato, texto } from "./02_combate.js";
 import { abrirEquipe, CINE, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
@@ -81,6 +83,7 @@ import {
   sombraProjetada,
   variacaoChao
 } from "./08g_luz.js";
+import { desenharMarcasChao, desenharVivoAr, desenharVivoLuz, pisoRelevo } from "./08l_cenario_vivo.js";
 import {
   desenharBrilhoCadaveres,
   desenharCadaveres,
@@ -202,9 +205,10 @@ export function desenhar(dt) {
     px = ((ox % TC) + TC) % TC,
     py = ((oy % TC) + TC) % TC,
     kc = TC / chao.cv.width;
-  if (!chao.pat || chao.patCv !== chao.cv) {
-    chao.pat = lg.createPattern(chao.cv, "repeat");
-    chao.patCv = chao.cv;
+  const cvPiso = pisoRelevo(chao.cv); // piso com relevo assado (08l_cenario_vivo), ou o original enquanto não fica pronto
+  if (!chao.pat || chao.patCv !== cvPiso) {
+    chao.pat = lg.createPattern(cvPiso, "repeat");
+    chao.patCv = cvPiso;
   }
   lg.save();
   lg.translate(-px, -py);
@@ -220,6 +224,7 @@ export function desenhar(dt) {
   desenharSolo(ox, oy);
   desenharFauna(ox, oy, "agua");
   desenharCenaChao(ox, oy);
+  desenharMarcasChao(ox, oy); // queimado, raio, geada e poças dos golpes (08l_cenario_vivo), por cima das lajes e mosaicos
   desenharFauna(ox, oy, "chao");
   desenharPerigos(ox, oy);
   desenharVfx(ox, oy, "chao");
@@ -439,6 +444,7 @@ export function desenhar(dt) {
   desenharFauna(ox, oy, "ar");
   desenharQuedas(ox, oy);
   desenharCenaAr(ox, oy);
+  desenharVivoAr(ox, oy); // vapor e gotas (08l_cenario_vivo)
   desenharFauna(ox, oy, "ceu");
   J._nuvemFeita = false;
   desenharMapaLuz(ox, oy);
@@ -501,6 +507,7 @@ export function desenhar(dt) {
   lg.lineCap = "butt";
   lg.lineJoin = "miter";
   desenharCenaLuz(ox, oy);
+  desenharVivoLuz(ox, oy); // brasas, brilho do raio, brilhos da água e da neve (08l_cenario_vivo)
   desenharGolpesLuz(ox, oy);
   desenharVfx(ox, oy, "luz");
   lg.globalAlpha = 1;
@@ -577,7 +584,7 @@ export function desenhar(dt) {
       Y = (n.y - oy) * S,
       fs = Math.round(n.tam * 0.78 * esc * (crit ? 1.1 : 1)); /* números menores: menos poluição */
     ctx.globalAlpha = Math.min(1, n.vida * 3);
-    ctx.font = `900 ${fs}px "Nunito", system-ui, sans-serif`;
+    ctx.font = `900 ${fs}px ${FONTE_NUM}`;
     ctx.lineWidth = Math.max(2.5, fs * 0.2);
     ctx.strokeStyle = "rgba(18,14,26,.92)";
     ctx.strokeText(v, X, Y);
@@ -597,7 +604,7 @@ export function desenhar(dt) {
   for (const t of J.textos) {
     ctx.globalAlpha = Math.min(1, t.vida * 2);
     const k = t.vida > 0.95 ? 1 + (t.vida - 0.95) * 4 : 1;
-    ctx.font = `800 ${Math.round(t.tam * k)}px "Nunito", system-ui, sans-serif`;
+    ctx.font = `800 ${Math.round(t.tam * k)}px ${FONTE_TEXTO}`;
     ctx.lineJoin = "round";
     ctx.lineWidth = Math.max(3, t.tam * 0.24);
     ctx.strokeStyle = "rgba(18,14,26,.92)";
@@ -713,6 +720,8 @@ export function desenharSelo(s, ox, oy, sombra) {
     alvo = spr._alvo || spr.width,
     pe = y + alvo / 2,
     t = J.t;
+  if (spr._src) spr._tinta = true; // tinta comum de contorno (ver tingirContorno)
+  if (s._prox && s._prox._src) s._prox._tinta = true;
   const dt = Math.min(0.1, Math.max(0, t - (s._td ?? t)));
   s._td = t;
   const vel = s._vel || 0,
@@ -1120,6 +1129,73 @@ export function quadroHeroi(pernas, bob, pisca, corGema) {
   HEROI.cache.set(k, c);
   return c;
 }
+// ---------------------------------------------------------------- herói na mesma grade dos monstros
+// A arte dos monstros tem ~2 pixels de arte por pixel de mundo e é ampliada "nítida e lisa"; o herói tinha 1 pixel de arte
+// por pixel de mundo, ampliado bloco a bloco (4-5 pixels do aparelho cada, e blocos de tamanhos diferentes porque a escala
+// não é inteira). Aqui o herói passa pelo mesmo caminho dos monstros: dobra a resolução com a regra clássica de pixel art
+// (Scale2x/EPX: só arredonda as diagonais em escada; nenhuma cor nova, nenhum pixel isolado some), amplia por um fator inteiro
+// e a tela reduz suave até o tamanho certo. Mesmo desenho, mesmo tamanho, meio bloco de grão: do tamanho do grão dos monstros.
+function escala2x(src, tinta) {
+  const w = src.width,
+    h = src.height,
+    o = document.createElement("canvas");
+  o.width = w * 2;
+  o.height = h * 2;
+  try {
+    const a = new Uint32Array(src.getContext("2d").getImageData(0, 0, w, h).data.buffer),
+      im = o.getContext("2d").createImageData(w * 2, h * 2),
+      b = new Uint32Array(im.data.buffer),
+      px = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : a[y * w + x]);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const P = a[y * w + x],
+          A = px(x, y - 1),
+          B = px(x + 1, y),
+          C = px(x - 1, y),
+          D = px(x, y + 1),
+          i = y * 2 * w * 2 + x * 2;
+        b[i] = C === A && C !== D && A !== B ? A : P;
+        b[i + 1] = A === B && A !== C && B !== D ? B : P;
+        b[i + w * 2] = D === C && D !== B && C !== A ? C : P;
+        b[i + w * 2 + 1] = B === D && B !== A && D !== C ? D : P;
+      }
+    // contorno de fora com meio bloco: a linha escura que toca o vazio sai, a de dentro fica. O herói fica com a linha da
+    // grossura da tinta dos monstros (ver tingirContorno) e 1 pixel de mundo mais estreito, o que não se nota
+    if (tinta) {
+      const W2 = w * 2,
+        H2 = h * 2,
+        vazio = (x, y) => x < 0 || y < 0 || x >= W2 || y >= H2 || b[y * W2 + x] >>> 24 === 0,
+        sai = [];
+      for (let y = 0; y < H2; y++)
+        for (let x = 0; x < W2; x++)
+          if (b[y * W2 + x] === tinta && (vazio(x - 1, y) || vazio(x + 1, y) || vazio(x, y - 1) || vazio(x, y + 1))) sai.push(y * W2 + x);
+      for (const i of sai) b[i] = 0;
+    }
+    o.getContext("2d").putImageData(im, 0, 0);
+  } catch (err) {
+    const g = o.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(src, 0, 0, w * 2, h * 2);
+  }
+  return o;
+}
+/** versão lisa do quadro do herói para a resolução atual (presa no próprio quadro; o desenho comum troca sozinho por ela) */
+export function heroiLiso(c) {
+  if (SIM.ativo || Q <= 1) return null;
+  const m = Math.max(1, Math.min(4, Math.ceil((Q * 1.25) / 2)));
+  if (c._hi && c.hiK === m) return c._hi;
+  const [r, g0, b0] = hexRgb(HEROI.pal.o),
+    e = escala2x(c, ((255 << 24) | (b0 << 16) | (g0 << 8) | r) >>> 0),
+    h = document.createElement("canvas");
+  h.width = e.width * m;
+  h.height = e.height * m;
+  const g = h.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  g.drawImage(e, 0, 0, h.width, h.height);
+  c._hi = h;
+  c.hiK = m;
+  return h;
+}
 export let LADO_INVOCADOR = 1; // para que lado o herói olhava por último (antes ficava pendurado na própria função)
 export function desenharInvocador(x, y) {
   const vel = Math.hypot(J.pvx || 0, J.pvy || 0),
@@ -1138,10 +1214,13 @@ export function desenharInvocador(x, y) {
     bob = f % 2 === 0 ? 1 : 0;
   } else bob = Math.floor(t * 1.6) % 2; // passada; parado respira
   const pisca = t % 3.4 < 0.12,
-    spr = quadroHeroi(pernas, bob, pisca, cor);
+    spr = quadroHeroi(pernas, bob, pisca, cor),
+    liso = heroiLiso(spr);
   const suave = lg.imageSmoothingEnabled;
-  lg.imageSmoothingEnabled = false;
+  lg.imageSmoothingEnabled = !!liso; // a versão lisa reduz suave (como a arte dos monstros); sem ela, bloco a bloco
   luzPesHeroi(Math.round(x), Math.round(y) + 8, cor);
+  // a mesma sombra de contato dos inimigos e da equipe (o herói era o único sem ela e parecia colado por cima do chão)
+  if (!SIM.ativo) sombraContato(Math.round(x), Math.round(y) + 7, spr.width * 0.62, 0.45);
   sombraProjetada(spr, Math.round(x), Math.round(y) + 7, spr.width, spr.height, lado < 0, 1, J.jogador);
   lg.save();
   lg.translate(Math.round(x), Math.round(y) + 7);
@@ -1258,6 +1337,8 @@ function vinhetaPerigo() {
   }
   return vinhetaPerigoC;
 }
+/** celular deitado (a mesma consulta do css): combo e brado vão para a coluna da direita */
+const TELA_DEITADA = "(max-height:500px) and (orientation:landscape)";
 /** run em que o recorde de combo já foi anunciado (o brado "NOVO RECORDE!" sai uma vez por run) */
 let recBatido = null;
 /** "NOVO RECORDE!" que caiu durante um anúncio do chefe: sai quando o anúncio termina (guarda a run, para não vazar para a próxima) */
@@ -1278,7 +1359,19 @@ function brado(nome, m, cor, g) {
   el.textContent = nome;
   // logo abaixo do combo do jeito que ele está agora (com chefe, cadeia ou recorde o combo fica mais alto)
   const cb = $("combo");
-  const poe = () => (el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "");
+  const poe = () => {
+    el.style.top = cb && cb.classList.contains("vis") ? cb.offsetTop + cb.offsetHeight + 2 + "px" : "";
+    el.style.right = "";
+    // celular deitado: o brado fica na coluna da direita, acima dos botões de ação. Se não couber com 8 px de folga (tela mais
+    // baixa, chips em duas linhas), ele sai da frente dos anéis e passa para a esquerda deles
+    if (!matchMedia(TELA_DEITADA).matches) return;
+    const bd = document.querySelector(".botoes-dir"),
+      jg = $("jogo");
+    if (!bd || !jg) return;
+    const rb = bd.getBoundingClientRect(),
+      rj = jg.getBoundingClientRect();
+    if (el.offsetTop + el.offsetHeight > rb.top - rj.top - 8) el.style.right = Math.round(rj.right - rb.left + 8) + "px";
+  };
   poe();
   requestAnimationFrame(poe); // o combo pode ganhar a linha do recorde neste mesmo quadro: mede de novo depois dela
   el.style.setProperty("--c", cor || COR_BRADO[m] || "#fff3c4");

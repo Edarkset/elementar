@@ -161,22 +161,36 @@ export function iraGuardiao() {
   }
 }
 // ================================================================ Mesa dos Juramentos (antes da run)
-/** botão da tela da Aliança; voltar redesenha a tela de onde veio */
-export function botaoMesa(voltar) {
+/** a Mesa abriu e o jogador ainda não entrou nela (selo "novo" no botão e linha na tela de fim). Save de antes do selo com
+ * juramento ou recorde de Ira já conta como visitado */
+export function mesaNova() {
+  if (!iraAberta() || META.mesaVista) return false;
+  const ira = META.ira;
+  return !(ira && (Object.keys(ira.sel || {}).length || Object.keys(ira.rec || {}).length));
+}
+/** botão da tela da Aliança; voltar redesenha a tela de onde veio. Sem destino, vai para o rodapé (no celular deitado a Aliança
+ * o põe ao lado da roda, à vista sem rolar) */
+export function botaoMesa(voltar, destino) {
   if (!iraAberta()) return;
   const pts = pontosIra(selMesa()),
     b = document.createElement("button");
-  b.className = "botao sec ira-botao";
-  b.textContent = pts ? `Mesa dos Juramentos · Ira ${pts}` : "Mesa dos Juramentos";
+  b.className = "botao sec ira-botao" + (mesaNova() ? " nova" : "");
+  b.innerHTML = `Mesa dos Juramentos${pts ? ` · <b>Ira ${pts}</b>` : ""}`;
   b.onclick = () => telaMesa(voltar);
-  $("cartasRodape").appendChild(b);
+  (destino || $("cartasRodape")).appendChild(b);
 }
 export function telaMesa(voltar) {
   const sel = selMesa();
+  if (!META.mesaVista) {
+    META.mesaVista = true; // o selo "novo" sai na primeira visita
+    gravar();
+  }
   for (const k in sel) if (!JURAMENTOS.some(j => j.id === k)) delete sel[k]; // juramento que saiu do jogo
   mostrarCartas(
     "Mesa dos Juramentos",
-    `Cada juramento deixa a run mais difícil; cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair; ao vencer a Jornada, até ×${num(multIraDe(IRA_TETO_PTS, true) * 1.5)} no total (já com o ×1,5 dela). Os juramentos crescem mapa a mapa e param num teto junto com o Presságio e as Cartas Proibidas.`,
+    // curto (no celular deitado, 2 linhas): a regra do prêmio fica inteira; o teto somado com o Presságio e as Cartas Proibidas é
+    // detalhe de equilíbrio e não entra aqui
+    `Cada juramento endurece a run; cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b>: até ×${num(multIraDe(IRA_TETO_PTS, false))} se a equipe cair, até ×${num(multIraDe(IRA_TETO_PTS, true) * 1.5)} no total ao vencer a Jornada. Crescem mapa a mapa.`,
     []
   );
   const box = $("cartas");

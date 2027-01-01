@@ -9,6 +9,11 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
     <link href="css/fontes.css" rel="stylesheet" />
+    <!-- as fontes da primeira tela (título, texto e botões do menu) chegam junto com a página: sem troca de fonte visível na
+         abertura. A de números o canvas pede sozinho (lerFontes, em 01_nucleo.ts) -->
+    <link rel="preload" href="fontes/alegreya-sc-800-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fontes/alegreya-sans-700-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fontes/alegreya-sans-800-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Elementar" />

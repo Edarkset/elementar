@@ -119,6 +119,7 @@ addEventListener("keydown", e => {
   pularAbertura();
   const k = e.key.toLowerCase();
   teclas.add(k);
+  if (document.body.classList.contains("controle")) document.body.classList.remove("controle"); // voltou ao teclado: selos Shift/E/Espaço
   if (e.repeat && (k === "escape" || k === "p")) return; // segurar Esc não liga e desliga a pausa
   if (e.key === " ") usarDespertar();
   if (k === "shift") esquivar();
@@ -282,6 +283,7 @@ function lerControle(dt) {
   if (!gp) return;
   const bt = gp.buttons.map(b => b.pressed),
     novo = i => bt[i] && !padAnt[i];
+  if (bt.some(b => b) && !document.body.classList.contains("controle")) document.body.classList.add("controle"); // selos dos botões mostram A/B/X
   const ax = gp.axes[0] || 0,
     ay = gp.axes[1] || 0;
   const frente = telaNaFrente();

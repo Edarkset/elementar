@@ -25,6 +25,7 @@ import * as m18 from "./08h_interface.js";
 import * as m19 from "./08i_relatorio.js";
 import * as m20 from "./08j_elementais.js";
 import * as m21 from "./08k_ira.js";
+import * as m21b from "./08m_formacao.js";
 import * as m22 from "./09_criaturas.js";
 import * as m23 from "./09b_chefes.js";
 import * as m24 from "./09c_golpes.js";
@@ -67,6 +68,7 @@ for (const m of [
   m19,
   m20,
   m21,
+  m21b,
   m22,
   m23,
   m24,

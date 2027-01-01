@@ -33,6 +33,7 @@ O código que se edita fica em `src/jogo/*.ts`. O `js/jogo/*.js` é gerado por `
 | `08i` | relatório da partida: as medidas do robô registradas no jogo de verdade, copiadas na tela de fim |
 | `08j` | Poder do Elemento: o poder da equipe que abre quando um monstro chega à forma Suprema |
 | `08k` | Ira dos Reinos: juramentos da Mesa (antes da run, depois da 1ª Jornada) que endurecem a run e multiplicam a Essência; recorde de Ira por Guardião |
+| `08m` | movimento da equipe: lugar de cada papel em volta do herói (vanguarda, flanco, retaguarda, suporte), jeito de andar de cada espécie (voa, serpenteia, pesado, saltita...), roda com o herói parado, corpos e espaçamento (`moverEquipe`, `empurrarCorpos`) |
 | `09_criaturas` | inimigos comuns e mini-chefes: corpo, passo, golpe, derrota e desenho |
 | `09b_chefes` | chefes: inteligência, escolha do golpe, perigos anunciados, segunda fase |
 | `09c_golpes` | **um golpe por função** (leque, espiral, chuva, investida...) e a tabela `GOLPES` |
@@ -47,9 +48,10 @@ O código que se edita fica em `src/jogo/*.ts`. O `js/jogo/*.js` é gerado por `
 passoAbertura     (só enquanto a cena de abertura do mapa roda)
 passoRelogios     agenda de golpes marcados, recargas, combo, Despertar
 passoMovimento    herói e esquiva
-passoFormacao     a equipe segue atrás do herói
+passoFormacao     a equipe anda até o lugar do seu papel (08m_formacao) e golpeia
 passoSurgimentos  inimigos, ovos e filhotes que surgem com o tempo
 passoInimigos     movimento, golpes, status e mortes
+empurrarCorpos    inimigos comuns saem de dentro do corpo do herói e dos monstros (08m_formacao)
 passoProjeteis    da equipe e dos inimigos
 passoCriasZonas   crias, totens, armadilhas e zonas
 passoOvosSelvagens

@@ -86,6 +86,7 @@ import { atualizarConquistas } from "./08e_conquistas.js";
 import { atualizarLenda, custo, lendaReviver, passiva } from "./08f_lendas.js";
 import { atualizarLuz, luzFlash } from "./08g_luz.js";
 import { passoElementais } from "./08j_elementais.js";
+import { empurrarCorpos, moverEquipe } from "./08m_formacao.js";
 import { atualizarCriaturas, passoAquecer, passoCriatura } from "./09_criaturas.js";
 import { atualizarPerigos, criarProp, feriJogador, iaChefe, pintarSolo } from "./09b_chefes.js";
 import { chao, desenhar, desenharEquipe, desenharNinho, hud, quadroHeroi, toast } from "./10_desenho.js";
@@ -407,6 +408,7 @@ export function atualizar(dt: number) {
   passoElementais(dt);
   passoSurgimentos(dt);
   if (!passoInimigos(dt, P)) return;
+  empurrarCorpos(dt, P);
   passoProjeteis(dt);
   defAutor(null);
   passoCriasZonas(dt, P);
@@ -511,34 +513,12 @@ function passoMovimento(dt: number, P: Ponto, rm: Sinergia["rm"]) {
   }
   atualizarSolo(dt);
 }
-/** formação: a equipe segue ATRÁS do herói, em leque e espaçada (antes ficava a 13 px, colada em cima dele). O "atrás" gira devagar para o lado oposto ao movimento, então ninguém fica pulando de um lado para o outro. */
+/** a equipe: cada monstro anda até o lugar do seu papel, com o jeito da sua espécie (moverEquipe, 08m_formacao), e depois golpeia. */
 function passoFormacao(dt: number, P: Ponto, rm: Sinergia["rm"]) {
-  {
-    const alvo = Math.hypot(J.pvx || 0, J.pvy || 0) > 6 && J.dir ? { x: -J.dir.x, y: -J.dir.y } : null;
-    J.costas = J.costas || { x: 0, y: -1 };
-    if (alvo) {
-      J.costas.x += (alvo.x - J.costas.x) * Math.min(1, dt * 2.5);
-      J.costas.y += (alvo.y - J.costas.y) * Math.min(1, dt * 2.5);
-      const m = Math.hypot(J.costas.x, J.costas.y) || 1;
-      J.costas.x /= m;
-      J.costas.y /= m;
-    }
-  }
-  const bx = J.costas.x,
-    by = J.costas.y,
-    form = [
-      [bx * 22 - by * 24, by * 22 + bx * 24],
-      [bx * 22 + by * 24, by * 22 - bx * 24],
-      [bx * 40, by * 40]
-    ];
-  R.selos.forEach((s, i) => {
+  moverEquipe(dt, P);
+  R.selos.forEach(s => {
     if (!s.mon) return;
-    const dxF = P.x + form[i][0] - s.x;
-    if (dxF < -1) s.esq = true;
-    else if (dxF > 1) s.esq = false;
-    s.x += dxF * Math.min(1, dt * 5);
-    s.y += (P.y + form[i][1] - s.y) * Math.min(1, dt * 5);
-    defAutor(s.mon ? s.mon.id : null);
+    defAutor(s.mon.id);
     agirSelo(s, dt);
     defAutor(null);
   });

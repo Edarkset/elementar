@@ -51,7 +51,7 @@ import { silhueta, silhuetaMundo } from "./07b_cenario_desenho.js";
 import { celulaArte, desenharSprite, folhaArte, folhaU, versaoHi } from "./07c_cenario_arte.js";
 import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
-import { rimLuz, sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
+import { rimLuz, silhuetaSuave, sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
 import { bala, criarProp, feriJogador, perigo, silhuetaBrilho } from "./09b_chefes.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
 // Cada inimigo vem de dados/fonte_combate.py: corpo, jeito de andar, golpe, derrota, mania e detalhes.
@@ -971,7 +971,7 @@ export function aquecerHorda() {
             const c = tinta(celulaArte(img, 8, 6, col, row, tam, tam, 0.85));
             if (!c) return true;
             if (Q > 1 && c._src) versaoHi(c, Q * 1.25);
-            silhueta(c, "#05030a");
+            silhuetaSuave(c); // a sombra (a silhueta escura cheia não é mais usada)
             silhueta(c, "#140c1c");
             branco(c);
             const rim = contornoLeitura(c);

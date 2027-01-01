@@ -4,6 +4,7 @@ import "./09_criaturas.js"; // ordem de carga: o módulo anterior primeiro (docs
 import {
   agendar,
   ativos,
+  baseHi,
   COR,
   ctx,
   ELS,
@@ -31,7 +32,7 @@ import { anel, danoSimples, parar, particulas, raio, texto, tremor } from "./02_
 import { aplicarElementoNoSolo, CEL, DUR, frio, soloEm } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { brasa, CH, danificarProp, gerarPedaco, MAT, novoProp, quebrar } from "./07_cenario.js";
-import { silhueta, silhuetaMundo, spriteProp } from "./07b_cenario_desenho.js";
+import { silhuetaMundo, spriteProp } from "./07b_cenario_desenho.js";
 import { impactoArte, quadroEfeito } from "./07c_cenario_arte.js";
 import { estruturaU, sairDoAbismo } from "./07d_estrutura.js";
 import { ameacaDiretor } from "./08_horda.js";
@@ -968,27 +969,37 @@ export let ESCURO = null;
 // silhueta para o brilho: corta o fundo quase transparente de algumas artes (virava um quadrado aceso em volta do bicho)
 export const cacheSilB = new WeakMap();
 export function silhuetaBrilho(spr, cor) {
-  let m = cacheSilB.get(spr);
+  // chave pela versão nítida: quando ela é refeita (tinta de contorno, qualidade) o brilho acompanha e o velho é liberado
+  const b = baseHi(spr);
+  let m = cacheSilB.get(b);
   if (!m) {
     m = {};
-    cacheSilB.set(spr, m);
+    cacheSilB.set(b, m);
   }
   if (m[cor]) return m[cor];
-  const c = silhueta(spr, cor),
+  // o corte do alfa (leitura da imagem de volta, cara: trava o quadro com GPU) é feito uma vez por quadro de arte, na
+  // máscara branca; as outras cores saem dela tingidas, sem ler de novo. Direto da versão nítida: a silhueta cheia de
+  // antes era só um passo (um canvas a mais, do mesmo tamanho, guardado para sempre por quadro de arte e cor)
+  const branca = cor !== "#ffffff" ? silhuetaBrilho(spr, "#ffffff") : null,
     o = document.createElement("canvas");
-  o.width = c.width;
-  o.height = c.height;
+  o.width = b.width;
+  o.height = b.height;
   const g = o.getContext("2d");
-  g.drawImage(c, 0, 0);
-  try {
-    const im = g.getImageData(0, 0, o.width, o.height),
-      d = im.data;
-    for (let i = 3; i < d.length; i += 4) d[i] = d[i] < 70 ? 0 : Math.min(255, (d[i] - 70) * 1.4);
-    g.putImageData(im, 0, 0);
-  } catch (e) {
-    relatar("brilho dos inimigos: imagem não pôde ser lida", e);
-  }
-  if (c._suave) o._suave = true;
+  g.drawImage(branca || b, 0, 0);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = cor;
+  g.fillRect(0, 0, o.width, o.height);
+  g.globalCompositeOperation = "source-over";
+  if (!branca)
+    try {
+      const im = g.getImageData(0, 0, o.width, o.height),
+        d = im.data;
+      for (let i = 3; i < d.length; i += 4) d[i] = d[i] < 70 ? 0 : Math.min(255, (d[i] - 70) * 1.4);
+      g.putImageData(im, 0, 0);
+    } catch (e) {
+      relatar("brilho dos inimigos: imagem não pôde ser lida", e);
+    }
+  if (b !== spr) o._suave = true;
   m[cor] = o;
   return o;
 }

@@ -537,20 +537,21 @@ export function detalhePedaco(C: Cena, cx: number, cy: number) {
     const pk = C.detalhes.keys().next().value;
     C.detalhes.delete(pk);
   }
-  const c = document.createElement("canvas");
-  c.width = c.height = CH;
-  const g = c.getContext("2d")!,
-    r = semente(C.u.id + "d" + k),
-    base = COR[C.u.elemento];
-  const px = (x: number, y: number, cor: string, w?: number, h?: number) => {
-    g.fillStyle = cor;
-    g.fillRect(Math.floor(x), Math.floor(y), w || 1, h || 1);
-  };
+  const r = semente(C.u.id + "d" + k);
+  // arte importada: a lista de enfeites basta (o canvas do pedaço era criado antes e jogado fora, um por pedaço novo)
   const lista = detalhesArte(r);
   if (lista) {
     C.detalhes.set(k, lista);
     return lista;
   }
+  const c = document.createElement("canvas");
+  c.width = c.height = CH;
+  const g = c.getContext("2d")!,
+    base = COR[C.u.elemento];
+  const px = (x: number, y: number, cor: string, w?: number, h?: number) => {
+    g.fillStyle = cor;
+    g.fillRect(Math.floor(x), Math.floor(y), w || 1, h || 1);
+  };
   for (const tipo of C.kit.chao || []) {
     switch (tipo) {
       case "pedras":

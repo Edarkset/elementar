@@ -38,6 +38,10 @@ export function defVivoDesligado(v) {
 function ligado() {
   return !SIM.ativo && !vivoDesligado && QUAL > 0 && !!J && !!J.cena;
 }
+/** o cenário vivo está valendo neste quadro (07b usa para a sombra firme dos objetos) */
+export function cenarioVivoLigado() {
+  return ligado();
+}
 /** avança o estado visual uma vez por quadro (chamado por qualquer passe de desenho deste módulo) */
 function passoVivo() {
   if (!carimbosProntos) {
@@ -170,8 +174,8 @@ function assarRelevo() {
   const esc = percentil(sh, 0.95),
     escC = percentil(cav, 0.95),
     forte = job.q >= 2,
-    A = (forte ? 0.15 : 0.09) * (noite ? 0.8 : 1),
-    B = forte ? 0.11 : 0.05;
+    A = (forte ? 0.28 : 0.16) * (noite ? 0.85 : 1),
+    B = forte ? 0.24 : 0.12;
   // luz quente de dia, fria à noite, nas faces acesas (bem pouco: o relevo não pode mudar a cor do piso)
   const tr = noite ? 0.96 : 1.04,
     tb = noite ? 1.05 : 0.95;
@@ -203,6 +207,7 @@ function assarRelevo() {
 // Os pixels quentes do piso (laranja claro) viram uma máscara pequena, borrada, assada uma vez. No mapa de luz (1/4 da tela) ela
 // fura a escuridão e pinta um pouco de laranja: a lava respira sem custo (o mapa de luz é pequeno e já é desenhado).
 const EMISSIVO = new Map();
+const QUENTE = new WeakMap(); // onde o piso é quente (para as brasas que sobem da lava)
 let emFila = null,
   emPat = null,
   emPatG = null,
@@ -229,7 +234,8 @@ function assarEmissivo() {
     g.imageSmoothingQuality = "high";
     g.drawImage(cv, 0, 0, m, m);
     const im = g.getImageData(0, 0, m, m),
-      d = im.data;
+      d = im.data,
+      quente = new Uint8Array(m * m);
     let n = 0;
     for (let i = 0; i < d.length; i += 4) {
       const r = d[i],
@@ -241,6 +247,7 @@ function assarEmissivo() {
       d[i + 1] = 150;
       d[i + 2] = 70;
       d[i + 3] = Math.round(q * 255);
+      quente[i >> 2] = q > 0.5 ? 1 : 0;
     }
     if (n > m * m * 0.006) {
       g.putImageData(im, 0, 0);
@@ -254,6 +261,7 @@ function assarEmissivo() {
       g.globalAlpha = 0.6;
       g.drawImage(t, 0, 0, m, m);
       out = c;
+      QUENTE.set(c, quente);
     }
   } catch {
     out = null;
@@ -290,7 +298,7 @@ export function emissivoNoMapaLuz(g, bx, by, k, w, h) {
   g.globalAlpha = Math.min(1, resp);
   g.fillRect(0, 0, (w + TC * k + 2) / e, (h + TC * k + 2) / e);
   g.globalCompositeOperation = "source-over";
-  g.globalAlpha = resp * 0.3;
+  g.globalAlpha = resp * 0.5;
   g.fillRect(0, 0, (w + TC * k + 2) / e, (h + TC * k + 2) / e);
   g.restore();
 }
@@ -321,7 +329,7 @@ export function aoPe(xc, yPe, w, forca) {
   const larg = Math.max(6, w * 0.78),
     alt = Math.max(2.2, larg * 0.2),
     a0 = lg.globalAlpha;
-  lg.globalAlpha = a0 * (QUAL >= 2 ? 0.42 : 0.3) * forca;
+  lg.globalAlpha = a0 * (QUAL >= 2 ? 0.62 : 0.45) * forca;
   lg.drawImage(texturaAO(), xc - larg / 2, yPe - alt * 0.62, larg, alt);
   lg.globalAlpha = a0;
 }
@@ -411,11 +419,11 @@ export function propVivo(p, spr, x, y, w, h, ox, oy) {
       lg.globalCompositeOperation = "lighter";
       lg.translate(dx + dw / 2, by);
       lg.transform(1, 0, vento + 0.02 * f, 1, 0, 0);
-      lg.globalAlpha = (QUAL >= 2 ? 0.34 : 0.24) + 0.16 * f;
+      lg.globalAlpha = (QUAL >= 2 ? 0.5 : 0.36) + 0.2 * f;
       lg.drawImage(ch.c, sx * kx, sy * ky, sw * kx, sh * ky, -dw / 2, -dh, dw, dh);
       // língua de cima: a mesma chama, mais estreita e mais alta, bem fraca (a ponta da chama "lambe" o ar)
       if (QUAL >= 2) {
-        lg.globalAlpha = 0.12 + 0.1 * Math.max(0, f);
+        lg.globalAlpha = 0.2 + 0.14 * Math.max(0, f);
         lg.drawImage(ch.c, sx * kx, sy * ky, sw * kx, sh * ky * 0.6, -dw * 0.35, -dh * 1.22, dw * 0.7, dh * 0.75);
       }
       lg.restore();
@@ -427,7 +435,7 @@ export function propVivo(p, spr, x, y, w, h, ox, oy) {
     // brilho frio que cintila de vez em quando: uma estrela de luz num ponto da metade de cima
     const slot = Math.floor(J.t * 1.3 + hash2(Math.round(p.x), Math.round(p.y), 5) * 7),
       hh = hash2(slot, Math.round(p.x) * 7 + Math.round(p.y), 11);
-    if (hh < (efeitosReduzidos() ? 0.12 : 0.3)) {
+    if (hh < (efeitosReduzidos() ? 0.2 : 0.5)) {
       const q = (J.t * 1.3 + hash2(Math.round(p.x), Math.round(p.y), 5) * 7) % 1,
         a = Math.sin(q * Math.PI);
       if (a > 0.05) {
@@ -508,7 +516,7 @@ const VAPOR = 0,
 const PARTS = [];
 let nPart = 0,
   semPart = 0;
-const PART_MAX = 60;
+const PART_MAX = 90;
 function novaPart(k, x, y, z) {
   if (nPart >= PART_MAX) return;
   let p = PARTS[nPart];
@@ -568,6 +576,8 @@ function atualizarParts(dt) {
 }
 // ---------------------------------------------------------------- relâmpago: acende o chão por um instante; relâmpago ao longe
 let raiosVistos = new WeakSet();
+let nLava = 0,
+  semLava = 0;
 const luzRaio = { x: 0, y: 0, t: -9 };
 let tRelampLonge = 6,
   pulsoLonge = -9,
@@ -630,7 +640,7 @@ function brilhosChao(ox, oy) {
     c1 = Math.ceil((ox + VW) / CEL),
     r0 = Math.floor(oy / CEL),
     r1 = Math.ceil((oy + VH) / CEL),
-    dens = QUAL >= 2 ? 0.045 : 0.025,
+    dens = QUAL >= 2 ? 0.08 : 0.04,
     vel = red ? 0.5 : 1;
   let n = 0;
   for (let cy = r0; cy <= r1; cy++)
@@ -704,6 +714,7 @@ const DEC_MAX = 40;
 let nDec = 0,
   decSujo = true,
   tUltDec = -9,
+  orcDec = 6,
   contaGolpe = 0;
 // carimbos: assados uma vez (3 variações por tipo), na grade do mundo (1 px = 1 px de mundo), já achatados no chão
 const CARIMBO = [];
@@ -870,8 +881,11 @@ export function marcarElemento(x, y, el, n) {
   const forte = n >= 6;
   // golpe comum (2 partículas): só um a cada quatro deixa marca, e no máximo 6 marcas novas por segundo
   if (!forte && ++contaGolpe % 4) return;
-  if (J.t - tUltDec < (forte ? 0.05 : 0.16)) return;
+  // orçamento de marcas: enche 7 por segundo, até 6 guardadas (golpes fortes juntos marcam; a horda não cobre o chão)
+  orcDec = Math.min(6, orcDec + (J.t - tUltDec) * 7);
   tUltDec = J.t;
+  if (orcDec < 1) return;
+  orcDec--;
   const yc = y + (forte ? 0 : 4),
     solo = soloLido(x, yc);
   if (el === "fogo") {
@@ -882,14 +896,14 @@ export function marcarElemento(x, y, el, n) {
       if (Math.abs(p.x - x) < 26 && Math.abs(p.y - yc) < 20) esquentarGelo(p, forte ? 0.7 : 0.35);
     }
     if (solo === "gelo") {
-      novoDec(POCA, x, yc, forte ? 1.1 : 0.85);
+      novoDec(POCA, x, yc, forte ? 1.35 : 0.9);
       for (let i = 0; i < (forte ? 3 : 2); i++) novaPart(VAPOR, x + (i - 1) * 4, yc - 1, 1 + i * 2);
-    } else if (solo !== "agua") novoDec(QUEIMA, x, yc, forte ? 1.15 : 0.8);
+    } else if (solo !== "agua") novoDec(QUEIMA, x, yc, forte ? 1.4 : 0.85);
     else novaPart(VAPOR, x, yc, 1);
   } else if (el === "raio") {
-    if (solo !== "agua") novoDec(RAIO, x, yc, forte ? 1 : 0.7);
+    if (solo !== "agua") novoDec(RAIO, x, yc, forte ? 1.3 : 0.75);
   } else if (el === "agua") {
-    if (frio() || solo === "gelo") novoDec(GEADA, x, yc, forte ? 1.1 : 0.85);
+    if (frio() || solo === "gelo") novoDec(GEADA, x, yc, forte ? 1.4 : 0.9);
     else if (solo !== "agua" && (forte || contaGolpe % 8 === 0)) novoDec(MOLHADO, x, yc, forte ? 1 : 0.8);
   }
 }
@@ -984,6 +998,9 @@ export function desenharMarcasChao(ox, oy) {
       i--;
       decSujo = true;
     }
+  poçasDeLuz(ox, oy);
+  nevoaFria(ox, oy);
+  lavaRespira(ox, oy);
   if (!nDec) return;
   // a vista saiu da folga do canvas (ou andou mais de 3/4 dela): ancora de novo
   const mudou = !DCV || Math.abs(ox - MARG - dAx) > MARG * 0.75 || Math.abs(oy - MARG - dAy) > MARG * 0.75 || DCV.width !== VW + MARG * 2;
@@ -1033,7 +1050,6 @@ function atualizarVivo(dt) {
     luzRaio.y = fim[1];
     luzRaio.t = J.t;
     novoDec(RAIO, fim[0], fim[1], 1.35);
-    tUltDec = J.t;
   }
   // relâmpago ao longe nos reinos de tempestade (só com efeitos completos)
   if (C.kit.relampago && !efeitosReduzidos() && QUAL >= 2) {
@@ -1044,6 +1060,27 @@ function atualizarVivo(dt) {
       pulsoLonge = J.t;
     }
   }
+  // calor no ar do piso quente: brasas sobem das fendas de lava (pontos sorteados por hash na vista, só onde a máscara é quente)
+  const pc = piso();
+  if (pc && pc.cv && pc.suave && EMISSIVO.has(pc.cv)) {
+    const em = EMISSIVO.get(pc.cv),
+      qt = em ? QUENTE.get(em) : undefined;
+    if (em && qt) {
+      const TC = pc.tam || pc.cv.width,
+        m = em.width,
+        P = J.jogador;
+      nLava += dt * (QUAL >= 2 ? 14 : 6);
+      while (nLava >= 1) {
+        nLava--;
+        const s2 = ++semLava,
+          wx = P.x + (hash2(s2, 1, 141) - 0.5) * VW,
+          wy = P.y + (hash2(s2, 2, 143) - 0.5) * VH,
+          tx = Math.floor(((((wx % TC) + TC) % TC) / TC) * m),
+          ty = Math.floor(((((wy % TC) + TC) % TC) / TC) * m);
+        if (qt[ty * m + tx]) novaPart(BRASA, wx, wy, 0);
+      }
+    }
+  }
   // brasas raras das tochas: cada tocha solta uma a cada ~1 a 2 s
   let nt = 0;
   for (const p of C.lista) {
@@ -1051,10 +1088,119 @@ function atualizarVivo(dt) {
     const pc = POS_CHAMA.get(p);
     if (!pc || J.t - pc.t > 0.2) continue;
     if (++nt > 8) break;
-    const per = 1.1 + hash2(Math.round(p.x), Math.round(p.y), 61) * 1.2,
+    const per = 0.45 + hash2(Math.round(p.x), Math.round(p.y), 61) * 0.5,
       a = Math.floor((J.t - dt) / per + p.x * 0.013),
       b = Math.floor(J.t / per + p.x * 0.013);
     if (b !== a) novaPart(BRASA, pc.x + (hash2(b, 1, 63) - 0.5) * 4, pc.y + 4, 4);
+  }
+}
+// ---------------------------------------------------------------- poça de luz quente no chão em volta de tochas, braseiros e fogo
+// desenhada junto do chão (antes dos objetos): só o chão esquenta; o raio é ~3 vezes o objeto e tremula com a chama
+function poçasDeLuz(ox, oy) {
+  const C = J.cena,
+    noite = !!((UNIV[R.universo] || {}).luz || {}).noite,
+    op = lg.globalCompositeOperation;
+  let n = 0;
+  lg.globalCompositeOperation = "lighter";
+  for (const p of C.lista) {
+    if (p.morto || !(p.tipo === "luz" || p.queima > 0)) continue;
+    if (p.x < ox - 80 || p.x > ox + VW + 80 || p.y < oy - 60 || p.y > oy + VH + 80) continue;
+    if (++n > 8) break;
+    const f = tremula(p.x, (p.x * 0.37 + p.y * 0.11) % 6.28),
+      r = (p.tipo === "luz" ? 62 : 44) * (1 + 0.05 * f),
+      x = p.x - ox,
+      y = p.y + p.r * 0.6 - oy,
+      a = (noite ? 0.34 : 0.24) * (1 + 0.16 * f);
+    lg.globalAlpha = a;
+    lg.drawImage(bolhaCor(C, "#ff9a3c"), x - r, y - r * 0.62, r * 2, r * 1.24);
+    lg.globalAlpha = a * 0.8;
+    lg.drawImage(bolhaCor(C, "#ffd890"), x - r * 0.42, y - r * 0.26, r * 0.84, r * 0.52);
+  }
+  lg.globalAlpha = 1;
+  lg.globalCompositeOperation = op;
+}
+// ---------------------------------------------------------------- lava que respira: a máscara quente do piso somada por cima do chão
+// (QUAL 2): as fendas ganham brilho que pulsa devagar e um halo; o mapa de luz faz o resto na escuridão
+let lvPat = null,
+  lvC = null;
+function lavaRespira(ox, oy) {
+  const pc = piso();
+  if (QUAL < 2 || !pc || !pc.cv || !pc.suave || !EMISSIVO.has(pc.cv)) return;
+  const m = EMISSIVO.get(pc.cv);
+  if (!m) return;
+  if (!lvPat || lvC !== m) {
+    lvPat = lg.createPattern(m, "repeat");
+    lvC = m;
+  }
+  if (!lvPat) return;
+  const TC = pc.tam || pc.cv.width,
+    e = TC / m.width,
+    px = ((ox % TC) + TC) % TC,
+    py = ((oy % TC) + TC) % TC,
+    resp = efeitosReduzidos() ? 0.3 : 0.3 + 0.16 * Math.sin(J.t * 1.6) + 0.06 * Math.sin(J.t * 3.7 + 1),
+    suave = lg.imageSmoothingEnabled;
+  lg.save();
+  lg.imageSmoothingEnabled = true;
+  lg.globalCompositeOperation = "lighter";
+  lg.globalAlpha = resp;
+  lg.translate(-px, -py);
+  lg.scale(e, e);
+  lg.fillStyle = lvPat;
+  lg.fillRect(0, 0, (VW + TC + 2) / e, (VH + TC + 2) / e);
+  lg.restore();
+  lg.imageSmoothingEnabled = suave;
+}
+// ---------------------------------------------------------------- névoa fria baixa nos reinos gelados: bancos claros que deslizam no chão
+function nevoaFria(ox, oy) {
+  if (!frio() || QUAL < 2) return;
+  const C = J.cena,
+    Z = 150,
+    c0 = Math.floor((ox - Z) / Z),
+    c1 = Math.floor((ox + VW + Z) / Z),
+    r0 = Math.floor((oy - Z) / Z),
+    r1 = Math.floor((oy + VH + Z) / Z);
+  for (let cy = r0; cy <= r1; cy++)
+    for (let cx = c0; cx <= c1; cx++) {
+      const h = hash2(cx, cy, 131);
+      if (h > 0.7) continue;
+      const w = 120 + h * 90,
+        x = cx * Z + hash2(cx, cy, 133) * Z + Math.sin(J.t * 0.12 + h * 9) * 30 + J.t * 3 - ox,
+        y = cy * Z + hash2(cx, cy, 137) * Z - oy;
+      if (x + w < 0 || x - w > VW || y + 30 < 0 || y - 30 > VH) continue;
+      lg.globalAlpha = 0.1 + 0.04 * Math.sin(J.t * 0.5 + h * 6);
+      lg.drawImage(bolhaCor(C, "#dcefff"), x - w / 2, y - w * 0.14, w, w * 0.28);
+    }
+  lg.globalAlpha = 1;
+}
+// ---------------------------------------------------------------- ar quente acima da chama: fatias da tela deslocadas de leve (QUAL 2)
+function calorAcima(ox, oy) {
+  const C = J.cena;
+  let n = 0;
+  const T = lg.getTransform(),
+    cv = lg.canvas;
+  for (const p of C.lista) {
+    if (p.morto || p.tipo !== "luz") continue;
+    const pc = POS_CHAMA.get(p);
+    if (!pc || J.t - pc.t > 0.2) continue;
+    if (++n > 2) break;
+    const x0 = pc.x - 7 - ox,
+      y0 = pc.y - 22 - oy,
+      sx = Math.round(T.a * x0 + T.e),
+      sw = Math.round(T.a * 14),
+      fat = 8,
+      fh = (T.d * 20) / fat;
+    if (sx < 0 || sx + sw > cv.width) continue;
+    lg.save();
+    lg.setTransform(1, 0, 0, 1, 0, 0);
+    for (let i = 0; i < fat; i++) {
+      const sy = Math.round(T.d * y0 + T.f + i * fh),
+        hh = Math.max(1, Math.round(fh));
+      if (sy < 0 || sy + hh > cv.height) continue;
+      const k = i / fat, // mais forte perto da chama (embaixo)
+        d = Math.round(Math.sin(J.t * 9 + i * 1.3 + p.x) * T.a * 0.55 * k);
+      if (d) lg.drawImage(cv, sx, sy, sw, hh, sx + d, sy, sw, hh);
+    }
+    lg.restore();
   }
 }
 /** depois do ar do cenário (fumaça, névoa), antes da escuridão: vapor e gotas */
@@ -1062,6 +1208,7 @@ export function desenharVivoAr(ox, oy) {
   if (!ligado()) return;
   passoVivo();
   const C = J.cena;
+  if (QUAL >= 2 && !efeitosReduzidos()) calorAcima(ox, oy);
   for (let i = 0; i < nPart; i++) {
     const p = PARTS[i],
       q = p.vida / p.max;

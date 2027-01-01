@@ -28,7 +28,7 @@ import { bolhaCor, CH, tufoInfo, VEG, vento, VREF } from "./07_cenario.js";
 import { detalhesArte, spriteMarco, spriteObjetoArte } from "./07c_cenario_arte.js";
 import { vEl } from "./08b_efeitos.js";
 import { crepusculo, nivelEscuro, sombraProjetada } from "./08g_luz.js";
-import { alturaDerretendo, aoPe, propVivo } from "./08l_cenario_vivo.js";
+import { alturaDerretendo, aoPe, cenarioVivoLigado, propVivo } from "./08l_cenario_vivo.js";
 import { chao } from "./10_desenho.js";
 // ================================================================ desenho do cenário
 export function spriteCena(
@@ -409,9 +409,10 @@ export function desenharUmProp(p: PropCena, ox: number, oy: number) {
     lg.beginPath();
     lg.ellipse(x + w / 2, y + h - 1.5, w * 0.6, 1.2, 0, 0, Math.PI * 2);
     lg.fill();
-  } else sombraContato(p.x - ox, p.y - oy + p.r * 0.6 + 1, w * 1.05, 0.4);
+  } else sombraContato(p.x - ox, p.y - oy + p.r * 0.6 + 1, w * 1.05, cenarioVivoLigado() ? 0.6 : 0.4);
   if (!p.flut && !p.levita && !(p.subindo > 0)) {
-    sombraProjetada(spr, x + w / 2, y + h, w, h, false, 1.1);
+    const sv = cenarioVivoLigado(); // sombra longa e firme com o cenário vivo (08l)
+    sombraProjetada(spr, x + w / 2, y + h, w, sv ? h * 1.3 : h, false, sv ? 1.45 : 1.1);
     aoPe(x + w / 2, y + h, w, h > 22 ? 1 : 0.75); // oclusão onde o objeto toca o chão (08l_cenario_vivo)
   }
   if (p.flash > 0) {

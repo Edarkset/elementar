@@ -1,5 +1,5 @@
 // Elementar · criaturas: inimigos comuns e mini-chefes (corpo, passo, golpe, derrota e desenho)
-import "./08k_ira.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
+import "./08l_cenario_vivo.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
 import {
   agendar,
   ativos,

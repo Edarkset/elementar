@@ -10,6 +10,7 @@ import { nuvensEm } from "./07b_cenario_desenho.js";
 import { lumChao } from "./08_horda.js";
 import { VFX_EL } from "./08b_efeitos.js";
 import { passiva } from "./08f_lendas.js";
+import { emissivoNoMapaLuz, luzesVivas } from "./08l_cenario_vivo.js";
 // ================================================================ luz: tom de cada universo, crepúsculo do fim do mapa e luzes que vêm dos poderes
 export function luzFlash(x, y, cor, r, dur) {
   J.flashes = J.flashes || [];
@@ -156,6 +157,7 @@ export function luzesDoQuadro() {
       const pul = 1 + 0.25 * Math.sin((J.t || 0) * 2.6 + e.x * 0.01);
       novaLuz(e.x, e.y, 46, 0.55, COR[e.el] || "#ffffff", 30 * (0.9 + 0.1 * pul), 0.18 * pul, 0, 0, e);
     }
+  luzesVivas(novaLuz); // relâmpago no chão, relâmpago ao longe, brasas do chão queimado (08l_cenario_vivo)
   // entradas paradas além do fim não seguram personagens mortos na memória
   for (let i = nLuzes; i < LUZES.length && LUZES[i].quem; i++) LUZES[i].quem = null;
   return LUZES;
@@ -291,6 +293,7 @@ export function desenharMapaLuz(ox, oy) {
   };
   const Ls = luzesDoQuadro();
   for (let i = 0; i < nLuzes; i++) furo(Ls[i].x, Ls[i].y, Ls[i].r, Ls[i].forca);
+  emissivoNoMapaLuz(g, ox - 1, oy - 1, k, w, h); // lava e brasa do piso respiram na escuridão (08l_cenario_vivo)
   // à noite os inimigos são visíveis: cada um abre um pouco de luz em volta de si (só na escuridão, não é uma luz do mundo)
   if (L.noite) {
     let ne = 0;

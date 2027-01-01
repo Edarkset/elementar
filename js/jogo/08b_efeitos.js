@@ -7,6 +7,7 @@ import { QUAL } from "./06_loop.js";
 import { bolhaCor, rajada } from "./07_cenario.js";
 import { celulaArte, folhaArte } from "./07c_cenario_arte.js";
 import { luzFlash } from "./08g_luz.js";
+import { marcarElemento } from "./08l_cenario_vivo.js";
 // ================================================================ poderes: identidade visual de cada elemento e de cada classe
 // Cada golpe dos monstros tem forma (corte, onda, feixe, projétil) dada pela classe e "material" dado pelo elemento.
 // Quando as folhas de efeito forem importadas (arte/efeitos/...), especiais, reações e combinados tocam a animação da folha.
@@ -23,6 +24,7 @@ export const VFX_EL = {
 export const vEl = el => VFX_EL[el] || VFX_EL.luz;
 // partículas com forma (usa o mesmo J.parts; "forma" e "g" são opcionais)
 export function particulasEl(x, y, el, n, vel) {
+  if (!SIM.ativo) marcarElemento(x, y, el, n); // marca no chão e gelo derretendo (08l_cenario_vivo; só desenho)
   const v = vEl(el),
     L = J.parts.length;
   if (L > 380) n = Math.ceil(n / 4);

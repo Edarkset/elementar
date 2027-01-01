@@ -505,3 +505,29 @@ body.efReduzidos .cine-clarao{opacity:.15!important}
 .retrato.skin-lendario{box-shadow:0 0 9px rgba(255,211,74,.85),inset 0 0 9px rgba(255,211,74,.32);animation:skinLend 2.4s ease-in-out infinite}
 @keyframes skinLend{50%{box-shadow:0 0 15px rgba(255,211,74,1),inset 0 0 12px rgba(255,211,74,.45)}}
 @media (prefers-reduced-motion:reduce){.retrato.skin-lendario{animation:none}}
+/* ---- recompensa na tela: combo que pipoca, brados, borda que esquenta, soma do golpe e moedas voando ---- */
+.combo .num{display:inline-block; font-size:calc(1em + var(--k,0) * .6em); animation:tic .16s ease-out; text-shadow:0 0 calc(var(--k,0) * 10px) currentColor}
+@keyframes tic{from{transform:scale(1.22)} to{transform:scale(1)}}
+.brado{position:absolute; left:0; right:0; top:calc(var(--hud-baixo,96px) + 58px); text-align:center; pointer-events:none; font-family:var(--fonte-titulo,inherit); font-size:22px; font-weight:800; letter-spacing:.04em; color:var(--c,#fff3c4); text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 12px var(--c,#fff3c4); opacity:0; z-index:3}
+.brado[data-g="1"]{font-size:27px} .brado[data-g="2"]{font-size:33px}
+.brado.vis{animation:brado 1.15s ease-out forwards}
+@keyframes brado{0%{opacity:0; transform:scale(2.2)} 12%{opacity:1; transform:scale(.92)} 22%{transform:scale(1.06)} 30%{transform:scale(1)} 75%{opacity:1} 100%{opacity:0; transform:translateY(-14px)}}
+.febre{position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .5s; z-index:1}
+.febre[data-n="1"]{opacity:.5; box-shadow:inset 0 0 60px rgba(255,200,70,.35)}
+.febre[data-n="2"]{opacity:.75; box-shadow:inset 0 0 80px rgba(255,150,50,.45); animation:febre 1.4s ease-in-out infinite}
+.febre[data-n="3"]{opacity:.9; box-shadow:inset 0 0 100px rgba(255,90,170,.5),inset 0 0 30px rgba(255,210,90,.4); animation:febre .9s ease-in-out infinite}
+@keyframes febre{50%{opacity:.45}}
+.soma-golpe{position:absolute; left:0; right:0; top:38%; text-align:center; pointer-events:none; opacity:0; z-index:3; color:#ffe08a; font-weight:800; font-size:30px; text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 14px rgba(255,200,80,.7)}
+.soma-golpe[data-g="1"]{font-size:36px} .soma-golpe[data-g="2"]{font-size:44px; color:#fff0a8}
+.soma-golpe small{display:block; font-size:13px; font-weight:600; color:var(--pergaminho,#f2e7c9); text-shadow:0 1px 0 rgba(0,0,0,.6)}
+.soma-golpe.vis{animation:soma 2.4s ease-out forwards}
+@keyframes soma{0%{opacity:0; transform:scale(.6)} 8%{opacity:1; transform:scale(1.12)} 16%{transform:scale(1)} 80%{opacity:1} 100%{opacity:0; transform:translateY(-18px) scale(.96)}}
+.combo-fim{position:absolute; left:0; right:0; top:calc(var(--hud-baixo,96px) + 6px); text-align:center; pointer-events:none; opacity:0; color:#c9c0d8; font-size:22px; font-weight:700; text-shadow:0 2px 0 rgba(0,0,0,.5); z-index:3}
+.combo-fim small{display:block; font-size:12px; color:#ffd34a}
+.combo-fim.cai{animation:comboCai 1.3s ease-in forwards}
+@keyframes comboCai{0%{opacity:1; transform:none} 35%{opacity:1; transform:translateY(4px) rotate(-3deg)} 100%{opacity:0; transform:translateY(60px) rotate(8deg)}}
+.moeda-voa{position:absolute; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; pointer-events:none; z-index:4; background:radial-gradient(circle at 35% 35%,#fff6c8,#ffd34a 45%,#b8861c); box-shadow:0 0 8px rgba(255,211,74,.8); transition:transform .5s cubic-bezier(.5,-0.3,.7,.5), opacity .5s}
+@media (prefers-reduced-motion:reduce){.combo .num,.febre,.brado.vis,.soma-golpe.vis,.combo-fim.cai{animation:none}.brado.vis,.soma-golpe.vis{opacity:1}}
+/* avisos abaixo do herói: o topo fica para o combo, o brado e a soma do golpe (antes o aviso cobria os três) */
+.toast{top:auto; bottom:calc(19% + 8px)}
+.soma-golpe{top:29%}

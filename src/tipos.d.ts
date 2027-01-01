@@ -873,6 +873,8 @@ interface Mapa {
   furiosa?: boolean;
   /** vida zerou sem nada que levante: a queda em câmera lenta está tocando antes da tela de fim */
   caindo?: boolean;
+  /** soma dos golpes grandes em andamento (só desenho): fonte, início, último acerto, dano total e alvos atingidos */
+  somaG?: { f: FonteDano; t0: number; t: number; total: number; alvos: Set<Alvo>; fechado: boolean; mostrado?: boolean };
   /** dano de contato somado no quadro atual (teto de 30% da vida por segundo) */
   contQ?: number;
   /** até quando as balas atravessam o herói depois de uma acertar (0,2 s) */

@@ -25,6 +25,7 @@ import {
   S,
   semente,
   SIN,
+  som,
   SIM,
   spriteLinha,
   spriteOvo,
@@ -34,7 +35,7 @@ import {
   VW,
   W
 } from "./01_nucleo.js";
-import { cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato } from "./02_combate.js";
+import { anel, cadeiaReacao, reacoesNaCadeia, efeitosReduzidos, itemUsavelAgora, particulas, sombraContato, texto } from "./02_combate.js";
 import { abrirEquipe, desenharMoedasBaus, setaFora, tipoCombinado } from "./03_progressao.js";
 import { desenharSolo } from "./04_ambiente.js";
 import { arteMonstro, artesQue, MANIFESTO, movSelo, preCarregar, quadroAnimSelo, rarArte } from "./05_arte.js";
@@ -389,6 +390,7 @@ export function desenhar(dt: number) {
         if (TEM_FILTRO) lg.filter = "brightness(2.4)";
         else (lg as CanvasRenderingContext2D).globalAlpha = 0.45; // sem filtro no canvas (Safari antigo): o herói pisca pela transparência
       }
+      if (!SIM.ativo) auraPoder(P.x - ox, P.y - oy);
       if (!(LENDA() && desenharLenda(ox, oy))) desenharInvocador(P.x - ox, P.y - oy);
       if (pisca && TEM_FILTRO) lg.filter = "none";
       lg.globalAlpha = 1;
@@ -1155,6 +1157,148 @@ export function aplicarBloom() {
   ctx.drawImage(BL2, -W * 0.015, -H * 0.015, W * 1.03, H * 1.03);
   ctx.restore();
 }
+// ---------------------------------------------------------------- recompensa na tela (só desenho)
+const BRADOS: [number, string][] = [
+  [10, "Bom!"],
+  [25, "Ótimo!"],
+  [50, "Incrível!"],
+  [100, "Insano!"],
+  [150, "Lendário!"],
+  [200, "ELEMENTAR!"],
+  [300, "IMPARÁVEL!"]
+];
+const COR_BRADO: Record<number, string> = {
+  10: "#fff3c4",
+  25: "#ffe08a",
+  50: "#ffb040",
+  100: "#ff8a5a",
+  150: "#ffd34a",
+  200: "#ff6ad0",
+  300: "#9fe0ff"
+};
+function brado(nome: string, m: number) {
+  const el = $("brado");
+  if (!el) return;
+  el.textContent = nome;
+  el.style.setProperty("--c", COR_BRADO[m] || "#fff3c4");
+  el.dataset.g = m >= 100 ? "2" : m >= 50 ? "1" : "0";
+  el.classList.remove("vis");
+  void el.offsetWidth;
+  el.classList.add("vis");
+  som("degrau", Math.min(12, 2 + BRADOS.findIndex(b => b[0] === m) * 2));
+  if (m >= 100) som("jackpot");
+}
+// soma do golpe grande: aparece quando a explosão termina, conta de 0 até o total em 0,7 s com notas subindo
+let somaT0 = 0,
+  somaAlvo = 0,
+  somaDegrau = 0,
+  somaFim = 0;
+const NOME_SOMA: Partial<Record<FonteDano, string>> = { combinado: "Combinado", despertar: "Despertar", especial: "Especial" };
+function passoSomaGolpe() {
+  const g = J.somaG,
+    el = $("somaGolpe");
+  if (!el) return;
+  if (g && !g.mostrado && (g.fechado || J.t - g.t > 0.4) && !(g.f === "despertar" && J.desp > 0)) {
+    g.mostrado = true;
+    if (g.alvos.size >= 3 && g.total >= 1) {
+      somaAlvo = Math.round(g.total);
+      somaT0 = performance.now();
+      somaDegrau = 0;
+      somaFim = somaT0 + 2400;
+      el.innerHTML = `<b>0</b><small>${g.alvos.size} inimigos · ${NOME_SOMA[g.f] || ""}</small>`;
+      el.dataset.g = g.alvos.size >= 25 ? "2" : g.alvos.size >= 10 ? "1" : "0";
+      el.classList.remove("vis");
+      void el.offsetWidth;
+      el.classList.add("vis");
+    }
+  }
+  if (somaAlvo) {
+    const agora = performance.now(),
+      k = Math.min(1, (agora - somaT0) / 700),
+      v = Math.round(somaAlvo * (1 - Math.pow(1 - k, 3))),
+      b = el.firstElementChild as HTMLElement | null;
+    if (b) b.textContent = v.toLocaleString("pt-BR");
+    const deg = Math.floor(k * 4);
+    if (deg > somaDegrau) {
+      somaDegrau = deg;
+      som("degrau", deg * 2 + (el.dataset.g === "2" ? 3 : 0));
+    }
+    if (agora > somaFim) {
+      somaAlvo = 0;
+      el.classList.remove("vis");
+    }
+  }
+}
+// aura de poder do herói: cresce nos níveis 10, 20 e 30 (o jogador vê que a equipe está ficando forte)
+const COR_PODER = ["", "#9fe0ff", "#c48aff", "#ffd34a"];
+let tierPoder = 0;
+function nivelPoder() {
+  return J.nivel >= 30 ? 3 : J.nivel >= 20 ? 2 : J.nivel >= 10 ? 1 : 0;
+}
+function passoPoder() {
+  const n = nivelPoder();
+  if (n > tierPoder && J.t > 1) {
+    const P = J.jogador,
+      c = COR_PODER[n];
+    anel(P.x, P.y, 40 + n * 12, c, 0.6);
+    luzFlash(P.x, P.y, c, 80, 0.5);
+    texto(P.x, P.y - 30, "Poder ↑", c, 15);
+    particulas(P.x, P.y, c, 18, 90);
+  }
+  tierPoder = n;
+}
+function auraPoder(x: number, y: number) {
+  const n = nivelPoder();
+  if (!n || !J.cena) return;
+  const c = COR_PODER[n],
+    pul = 0.5 + 0.5 * Math.sin(J.t * 2),
+    r = 12 + n * 3;
+  lg.globalCompositeOperation = "lighter";
+  lg.globalAlpha = (0.1 + 0.05 * n) * (0.8 + 0.2 * pul);
+  lg.drawImage(bolhaCor(J.cena, c), x - r * 1.4, y + 6 - r * 0.45, r * 2.8, r * 0.9); // luz no chão
+  lg.globalAlpha = (0.05 + 0.03 * n) * (0.7 + 0.3 * pul);
+  lg.drawImage(bolhaCor(J.cena, c), x - r, y - 12 - r, r * 2, r * 2); // halo no corpo
+  lg.globalAlpha = 1;
+  lg.globalCompositeOperation = "source-over";
+  if (n >= 2 && QUAL > 0 && Math.random() < 0.08 * n)
+    J.parts.push({
+      x: J.jogador.x + rnd(-8, 8),
+      y: J.jogador.y + rnd(-2, 6),
+      vx: rnd(-3, 3),
+      vy: -rnd(16, 30),
+      vida: rnd(0.5, 0.9),
+      max: 0.9,
+      cor: c,
+      tam: 1,
+      g: 0
+    });
+}
+// moeda voando até o contador de Essência (a recompensa "entra" no placar)
+let voando = 0;
+export function moedaVoa(wx: number, wy: number) {
+  if (voando >= 8 || efeitosReduzidos()) return;
+  const alvo = $("essHud"),
+    jogo = $("jogo");
+  if (!alvo || !jogo || !alvo.offsetWidth) return;
+  const r = cv.getBoundingClientRect(),
+    a = alvo.getBoundingClientRect(),
+    jg = jogo.getBoundingClientRect(),
+    x = r.left + (wx - ((J.camX ?? wx) - VW / 2)) * S - jg.left,
+    y = r.top + (wy - ((J.camY ?? wy) - VH / 2)) * S - jg.top,
+    m = document.createElement("i");
+  m.className = "moeda-voa";
+  m.style.left = x + "px";
+  m.style.top = y + "px";
+  jogo.appendChild(m);
+  voando++;
+  requestAnimationFrame(() => {
+    m.style.transform = `translate(${a.left + a.width / 2 - jg.left - x}px, ${a.top + a.height / 2 - jg.top - y}px) scale(.55)`;
+  });
+  setTimeout(() => {
+    m.remove();
+    voando--;
+  }, 560);
+}
 export let comboAnt = 0;
 let cadAnt = "";
 export let hudQuadro = 0;
@@ -1164,9 +1308,12 @@ export function hud() {
   {
     const ev = R.essenciaRun + Math.floor((R.abatesPeso ?? R.abates) / 15),
       el = $("essHud");
+    // o contador gira até o valor novo (como a máquina de moedas), em vez de pular de uma vez
     if (el && el._v !== ev) {
-      el._v = ev;
-      el.textContent = String(ev);
+      const at = el._v ?? ev,
+        nv = ev > at ? Math.min(ev, at + Math.max(1, Math.ceil((ev - at) * 0.3))) : ev;
+      el._v = nv;
+      el.textContent = String(nv);
       el.classList.remove("pop");
       void el.offsetWidth;
       el.classList.add("pop");
@@ -1216,10 +1363,13 @@ export function hud() {
     cb.classList.add("vis");
     if (J.combo !== comboAnt || txtCad !== cadAnt) {
       cadAnt = txtCad;
+      // o número é um elemento novo a cada abate: a animação "tic" roda sozinha e o combo pipoca a cada golpe
       cb.innerHTML =
         (J.combo >= 5
-          ? `Combo ${J.combo}<small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP</small>`
+          ? `Combo <b class="num">${J.combo}</b><small>+${Math.round(Math.min(D.combo.xp_max, (J.combo / 10) * D.combo.xp_por_10) * 100)}% XP</small>`
           : "") + txtCad;
+      cb!.style.setProperty("--k", Math.min(1, J.combo / 150).toFixed(3)); // cresce aos poucos até o combo 150
+      for (const [m, nome] of BRADOS) if (comboAnt < m && J.combo >= m) brado(nome, m);
       cb!.dataset.n = J.combo >= 100 ? "3" : J.combo >= 50 ? "2" : J.combo >= 25 ? "1" : "0"; // o combo cresce em cor e tamanho
       if (J.combo !== comboAnt && J.combo >= 10 && J.combo % (J.combo >= 50 ? 5 : 10) === 0) {
         cb.classList.remove("pop");
@@ -1230,7 +1380,25 @@ export function hud() {
     // relógio do combo: a linha embaixo encolhe até zerar (a janela de 2,5 s fica visível)
     if (J.combo >= 5) cb!.style.setProperty("--t", (Math.max(0, J.comboT) / D.combo.janela_seg).toFixed(2));
   } else cb.classList.remove("vis");
+  // borda da tela esquenta com o combo (dourado, laranja, magenta) e esfria quando ele cai
+  {
+    const f = $("febre"),
+      n = J.combo >= 100 ? "3" : J.combo >= 50 ? "2" : J.combo >= 25 ? "1" : "0";
+    if (f && f.dataset.n !== n) f.dataset.n = n;
+  }
+  // o combo quebrou: o número cai e mostra até onde chegou (e se foi o melhor da run)
+  if (comboAnt >= 20 && J.combo < comboAnt && J.combo <= 1) {
+    const el = $("comboFim");
+    if (el) {
+      el.innerHTML = `Combo ${comboAnt}${comboAnt >= J.comboMax && comboAnt >= 25 ? "<small>melhor da run!</small>" : ""}`;
+      el.classList.remove("cai");
+      void el.offsetWidth;
+      el.classList.add("cai");
+    }
+  }
   comboAnt = J.combo;
+  passoSomaGolpe();
+  passoPoder();
   R.selos.forEach((s, i) => {
     const el = document.getElementById("cd" + i);
     if (el) el.style.height = s.trocaCd > 0 ? `${(s.trocaCd / 15) * 100}%` : "0";

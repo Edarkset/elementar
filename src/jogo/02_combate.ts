@@ -979,6 +979,7 @@ export function ferir(e: Alvo, dano: number, el: Elemento, o: { crit?: boolean }
     }
   }
   for (const z of J.zonas) if (z.tipo === "circulo" && dist2(z, e) < z.r * z.r) d *= z.amp;
+  if (!SIM.ativo && (FONTE === "combinado" || FONTE === "despertar" || FONTE === "especial")) somarGolpe(Math.min(d, Math.max(0, e.hp)), e);
   R.st.porFonte[FONTE] = (R.st.porFonte[FONTE] || 0) + Math.min(d, Math.max(0, e.hp));
   contarAutor(Math.min(d, Math.max(0, e.hp)));
   e.hp -= d;
@@ -1026,6 +1027,19 @@ export function ferir(e: Alvo, dano: number, el: Elemento, o: { crit?: boolean }
   }
   e.status = { el, t: J.t };
   if (e.hp <= 0) morrer(e);
+}
+/** soma dos golpes grandes (Combinado, Despertar, especial): o dano de todos os alvos de uma explosão vira um número só,
+ * que conta na tela (recompensa imediata: "esse golpe fez 12.345 em 23 inimigos"). Só desenho: nunca roda na simulação. */
+export function somarGolpe(v: number, e: Alvo) {
+  let g = J.somaG;
+  const vivo = g && g.f === FONTE && (J.t - g.t < 0.45 || (FONTE === "despertar" && J.desp > 0));
+  if (!vivo) {
+    if (g && !g.fechado) g.fechado = true;
+    g = J.somaG = { f: FONTE, t0: J.t, t: J.t, total: 0, alvos: new Set(), fechado: false };
+  }
+  g!.t = J.t;
+  g!.total += v;
+  g!.alvos.add(e);
 }
 /** dano por monstro, para o resumo de fim de run: só o que um monstro causou (básico, habilidade, especial e as reações que ele disparou) */
 const FONTES_DE_MONSTRO = new Set<FonteDano>(["basico", "habilidade", "especial", "reacao", "elemental"]);

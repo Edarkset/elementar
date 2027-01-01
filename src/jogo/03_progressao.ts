@@ -121,7 +121,7 @@ import { copiarRelatorio, fecharRelatorio, relatorioEscolha } from "./08i_relato
 import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } from "./08j_elementais.js";
 import { arteCriatura } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
-import { desenharEquipe, desenharNinho, toast } from "./10_desenho.js";
+import { desenharEquipe, desenharNinho, moedaVoa, toast } from "./10_desenho.js";
 import { escolherInicial, menu, MODERADOR_DISPONIVEL, telaPacto } from "./11_menu.js";
 // ================================================================ progressão: níveis, poderes, evolução
 export function aplicarNivel(s: Selo, qtd: number) {
@@ -1648,6 +1648,7 @@ export function atualizarMoedasBaus(dt: number, ima: number) {
         m.pega = true;
         R.essenciaRun += m.v;
         som("moeda");
+        if (!SIM.ativo) moedaVoa(m.x, m.y);
         particulas(m.x, m.y, "#ffd34a", 3, 40);
       }
     }

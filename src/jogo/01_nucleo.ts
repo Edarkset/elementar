@@ -712,6 +712,7 @@ export function medirHud() {
   if (!h || !h.offsetHeight) return;
   HUD_BAIXO = h.offsetTop + h.offsetHeight;
   $("combo").style.top = HUD_BAIXO + 4 + "px";
+  $("jogo")?.style.setProperty("--hud-baixo", HUD_BAIXO + "px"); // brado e queda do combo ficam logo abaixo do HUD
 }
 if (typeof ResizeObserver === "function") new ResizeObserver(medirHud).observe($("hud"));
 /** a run em andamento (null no menu) */

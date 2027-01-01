@@ -2,6 +2,7 @@
 // node testes/rodar_bot.js --n 24 --paralelo 4 --mapas 12 --saida testes/res.json [--dif '{"vida":1.6}'] [--url http://localhost:8765/]
 // --classe cacador: toda partida começa com um monstro dessa classe (escolhido pela semente entre os liberados no começo) e um
 // Pacto com o elemento dele e mais um ou dois, também pela semente. Serve para comparar classes com o resto igual.
+// --ira '{"horda":2,"estreita":1}': juramentos da Mesa (Ira dos Reinos, src/jogo/08k_ira.ts) em toda partida da bateria
 const { chromium } = require("playwright");
 const arg = (k, d) => {
   const i = process.argv.indexOf("--" + k);
@@ -18,6 +19,7 @@ const N = +arg("n", 12),
   CLASSE = arg("classe", null),
   PODERES = arg("poderes", null), // --poderes '{"chance_carta_sem_poder":0.8}': muda D.poderes só nesta bateria
   UNIVERSO = arg("universo", null), // --universo andes: o primeiro mapa é este reino
+  IRA = arg("ira", null), // --ira '{"horda":1}': liga juramentos da Ira dos Reinos (id → nível)
   POLITICA = arg("politica", null); // --politica sinergia: escolhe a carta mais valiosa em vez de uma ao acaso
 // impressão digital do jogo compilado e do robô (testes/bot.js, carregado de novo a cada partida): uma bateria que atravessa
 // uma recompilação ou uma edição do robô mistura duas versões e não serve de medida
@@ -56,8 +58,9 @@ const VERSAO = versaoJogo();
       await p.addScriptTag({ url: "testes/bot.js" });
       const t0 = Date.now();
       const r = await p.evaluate(
-        ([sem, m, dif, loja, classe, poderes, universo, politica]) => {
+        ([sem, m, dif, loja, classe, poderes, universo, politica, ira]) => {
           if (poderes) Object.assign(D.poderes, JSON.parse(poderes));
+          if (ira) META.ira = { sel: JSON.parse(ira), rec: {} }; // novaRun leva os juramentos da Mesa
           if (loja === "max") {
             META.loja = {};
             LOJA.forEach(it => (META.loja[it.id] = it.max));
@@ -75,9 +78,10 @@ const VERSAO = versaoJogo();
           }
           return ElementarBot.rodar(cfg);
         },
-        [sem, MAPAS, DIF, LOJA, CLASSE, PODERES, UNIVERSO, POLITICA]
+        [sem, MAPAS, DIF, LOJA, CLASSE, PODERES, UNIVERSO, POLITICA, IRA]
       );
       r.versao = VERSAO;
+      if (IRA) r.ira = JSON.parse(IRA);
       if (versaoJogo() !== VERSAO) {
         console.error("BATERIA MISTA: js/ ou testes/bot.js mudou no meio da bateria. Rode de novo com o código parado.");
         process.exit(2);

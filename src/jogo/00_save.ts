@@ -13,14 +13,14 @@
 // conferido. Por isso é testado direto no Node (testes/save.js). Os tipos Catalogo e SaveLido estão em src/tipos.d.ts.
 
 /** versão do formato gravado; suba e escreva a migração em MIGRACOES quando o formato mudar */
-export const VERSAO_SAVE = 1;
+export const VERSAO_SAVE = 2;
 
 type Obj = Record<string, unknown>;
 
 /** catálogo a partir do conteúdo (D). Monstros são as linhas e também os Dragões Ancestrais (os mesmos que LINHA conhece).
  * O jogo (01_nucleo) e o teste (testes/save.js) usam esta mesma função: os dois não podem divergir. */
 export function catalogoDe(
-  d: Pick<Dados, "linhas" | "ancestrais" | "universos" | "lendas" | "panteao" | "poderes" | "elementos">
+  d: Pick<Dados, "linhas" | "ancestrais" | "universos" | "lendas" | "panteao" | "poderes" | "elementos" | "eras">
 ): Catalogo {
   return {
     linhas: new Set([...d.linhas, ...(d.ancestrais || [])].map(l => l.id)),
@@ -29,7 +29,8 @@ export function catalogoDe(
     lendas: new Set(d.lendas.map(l => l.universo)),
     deuses: new Set(d.panteao.map(g => g.id)),
     talismas: new Set(Object.keys(d.poderes.talismas)),
-    elementos: new Set(Object.keys(d.elementos))
+    elementos: new Set(Object.keys(d.elementos)),
+    eras: new Set(Object.keys(d.eras))
   };
 }
 
@@ -61,7 +62,9 @@ const ehNumNaoNeg = (v: unknown): v is number => ehNum(v) && v >= 0;
 
 // Migrações: MIGRACOES[n] leva um save da versão n para a n + 1. Saves sem número de versão são a versão 0,
 // que tem o mesmo formato da 1 (a versão passou a ser gravada a partir da 1).
-const MIGRACOES: ((s: Obj) => Obj)[] = [s => s];
+// 1 → 2: a Ira dos Reinos (meta.ira e run.ira). Um save da versão 1 não tem Ira, e a falta dela é o padrão do jogo (Mesa vazia,
+// run sem juramentos): nada a converter. A versão sobe para que um jogo mais velho avise que o save é de uma versão mais nova.
+const MIGRACOES: ((s: Obj) => Obj)[] = [s => s, s => s];
 
 /** lê o texto gravado e devolve o save conferido */
 export function lerTextoSave(texto: string | null | undefined, cat: Catalogo): SaveLido {
@@ -103,6 +106,26 @@ function sanearMeta(m: unknown, cat: Catalogo, avisos: string[]): SaveLido["meta
   };
   for (const k of ["essencia", "recorde", "jornadas"]) if (k in out && !ehNumNaoNeg(out[k])) tirar(k, "não era um número válido");
   if ("dexMarco" in out && !ehNumNaoNeg(out.dexMarco)) tirar("dexMarco", "não era um número válido");
+  // Ira dos Reinos: juramentos (id → nível) e recorde por Guardião (era → pontos). Nível ou ponto ilegível sai; era desconhecida
+  // sai do recorde. Os ids de juramento são conferidos pelo jogo (08k_ira), que ignora os que não conhece
+  if ("ira" in out) {
+    const ira = out.ira;
+    if (!ehObj(ira)) tirar("ira", "não era uma tabela (Mesa dos Juramentos vazia)");
+    else {
+      const tab = (v: unknown, ok: (k: string) => boolean) =>
+        ehObj(v) ? Object.fromEntries(Object.entries(v).filter(([k, n]) => ok(k) && ehNumNaoNeg(n) && Number.isInteger(n))) : {};
+      const sel = tab(ira.sel, k => k.length < 40),
+        rec = tab(ira.rec, k => cat.eras.has(k));
+      if (
+        !ehObj(ira.sel) ||
+        !ehObj(ira.rec) ||
+        Object.keys(sel).length !== Object.keys(ira.sel).length ||
+        Object.keys(rec).length !== Object.keys(ira.rec).length
+      )
+        avisos.push("ira: juramentos ou recordes ilegíveis removidos");
+      out.ira = { ...ira, sel, rec };
+    }
+  }
   // listas de ids: só ficam os que o conteúdo tem (um id desconhecido quebrava o Pacto e as telas de coleção)
   const listas: [string, ReadonlySet<string>][] = [
     ["liberados", cat.linhas],
@@ -222,5 +245,9 @@ function problemaRun(r: unknown, cat: Catalogo): string | null {
     return "regras vistas ilegíveis";
   if ("ovoEpicoMapa" in r && !ehNumNaoNeg(r.ovoEpicoMapa)) return "Ovo Épico do mapa ilegível";
   if ("elementais" in r && r.elementais != null && !ehObj(r.elementais)) return "Poder do Elemento ilegível";
+  // Ira da run: mexer nela pela metade mudaria a dificuldade da partida salva
+  const tabNum = (v: unknown) => ehObj(v) && Object.values(v).every(ehNum);
+  if ("ira" in r && !(ehObj(r.ira) && tabNum(r.ira.sel) && ehNumNaoNeg(r.ira.pts))) return "Ira ilegível";
+  if ("iraAplic" in r && !tabNum(r.iraAplic)) return "Ira ilegível";
   return null;
 }

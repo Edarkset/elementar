@@ -105,6 +105,7 @@ import { aoDisparar, atribPoder, bauDesperto, tal } from "./08d_poderes.js";
 import { evento } from "./08e_conquistas.js";
 import { custo, multDanoLenda, passiva } from "./08f_lendas.js";
 import { luzFlash } from "./08g_luz.js";
+import { ajustarIra } from "./08k_ira.js";
 import { aoMorrerCriatura, aquecerHorda, defInimigo, prepararCriatura } from "./09_criaturas.js";
 import { anunciar, fadigaChefe, faseDois } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, gerarChao, limparToasts, toast } from "./10_desenho.js";
@@ -113,6 +114,7 @@ export function iniciarMapa() {
   defMapaSeg(R.profundidade < 3 ? 110 : 150);
   defMiniSeg(Math.round(MAPA_SEG / 2));
   const u = UNIV[R.universo];
+  ajustarIra(); // Ira dos Reinos: no Abismo os juramentos de inimigo valem a metade
   aquecerHorda(); // recortes da horda preparados aos poucos durante a abertura (sem travada no primeiro quadro)
   if (!SIM.ativo) {
     liberarMemoria(u);
@@ -279,6 +281,7 @@ export function MOD(k) {
 export function somarMods(m) {
   R.mods = R.mods || {};
   for (const k in m) R.mods[k] = (R.mods[k] || 0) + m[k];
+  ajustarIra(); // a parte da Ira cede quando o Presságio ou uma Carta Proibida encostam no teto
   if (typeof calcularSinergia === "function" && J) calcularSinergia();
 }
 export const PRESSAGIOS = [

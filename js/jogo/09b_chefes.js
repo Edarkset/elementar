@@ -36,6 +36,7 @@ import { particulasEl } from "./08b_efeitos.js";
 import { tal } from "./08d_poderes.js";
 import { evento } from "./08e_conquistas.js";
 import { custo, passiva } from "./08f_lendas.js";
+import { limiarFase2 } from "./08k_ira.js";
 import { GOLPES } from "./09c_golpes.js";
 // ================================================================ chefes: golpes característicos, perigos anunciados e segunda fase
 // Regra de justiça: tudo o que machuca aparece antes como uma marca no chão (círculo, linha, cone ou anel).
@@ -268,7 +269,7 @@ export function iaChefe(e, dt, P) {
     return true;
   }
   // segunda fase: o cenário muda
-  if (e.chefe && ia.fase === 1 && e.hp < e.max * 0.5 && def.fase2) {
+  if (e.chefe && ia.fase === 1 && e.hp < e.max * limiarFase2(e) && def.fase2) {
     ia.fase = 2;
     ia.trocaFase = 1.4;
     faseDois(e, def.fase2);

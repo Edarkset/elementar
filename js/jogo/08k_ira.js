@@ -1,0 +1,202 @@
+// GERADO por "npm run compilar" a partir de src/jogo/08k_ira.ts. Edite o .ts, não este arquivo.
+// Elementar · Ira dos Reinos: juramentos que deixam a run mais difícil em troca de mais Essência no fim (no molde do Pacto
+// de Punição do Hades). Abre depois da primeira Jornada vencida, na Mesa dos Juramentos (botão na tela da Aliança).
+// Cada nível de juramento soma pontos de Ira; a Ira multiplica a Essência do fim da run. O recorde de Ira vencida fica
+// guardado por Guardião da Era (META.ira.rec).
+//
+// Com a Mesa vazia nada muda: a run não ganha campo novo, nenhum número é sorteado e a partida sai idêntica.
+// Os juramentos de inimigo entram em R.mods (os mesmos modificadores do Presságio e das Cartas Proibidas), com teto
+// somado com eles e pela metade no Abismo, onde a dificuldade já cresce sozinha.
+import "./08j_elementais.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
+import { $, gravar, J, META, R, SIM, som, UNIV } from "./01_nucleo.js";
+import { JORNADA } from "./02_combate.js";
+import { mostrarCartas } from "./03_progressao.js";
+import { toast } from "./10_desenho.js";
+export const JURAMENTOS = [
+  { id: "horda", nome: "Horda Voraz", max: 3, pts: 1, mods: { horda: 0.15 }, txt: nv => `Hordas ${15 * nv}% maiores.` },
+  { id: "couro", nome: "Couro Grosso", max: 3, pts: 1, mods: { inimigoVida: 0.12 }, txt: nv => `Inimigos com +${12 * nv}% de vida.` },
+  { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos ${10 * nv}% mais rápidos.` },
+  { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 1, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
+  { id: "avarentos", nome: "Portais Avarentos", max: 1, pts: 1, txt: () => "Os portais não oferecem Cura total nem Ovo Raro." },
+  { id: "estreita", nome: "Escolha Estreita", max: 1, pts: 2, txt: () => "2 cartas por tela de nível em vez de 3." },
+  {
+    id: "furia",
+    nome: "Fúria do Guardião",
+    max: 1,
+    pts: 1,
+    txt: () => "Os Guardiões da Era entram na 2ª fase aos 70% da vida (não aos 50%)."
+  }
+];
+/** Essência a mais por ponto de Ira, e até quantos pontos ela rende */
+export const IRA_BONUS = 0.1,
+  IRA_TETO_PTS = 15;
+/** teto do prêmio somado: Jornada vencida (×1,5) vezes a Ira não passa disto */
+export const IRA_TETO_ESS = 3;
+/** teto de cada modificador de inimigo somando Ira, Presságio e Cartas Proibidas (a parte da Ira é a que cede) */
+const TETO_MOD = { horda: 1, inimigoVida: 0.8, inimigoVel: 0.4, danoRec: 0.9 };
+const selMesa = () => {
+  META.ira = META.ira || { sel: {}, rec: {} };
+  META.ira.sel = META.ira.sel || {};
+  META.ira.rec = META.ira.rec || {};
+  return META.ira.sel;
+};
+/** a Mesa abre depois da primeira Jornada vencida */
+export const iraAberta = () => (META.jornadas || 0) >= 1;
+/** nível de um juramento na run em andamento */
+export function iraNv(id) {
+  return (R && R.ira && R.ira.sel[id]) || 0;
+}
+export function pontosIra(sel) {
+  return JURAMENTOS.reduce((t, j) => t + Math.max(0, Math.min(j.max, Math.floor(sel[j.id] || 0))) * j.pts, 0);
+}
+/** chamada por novaRun: a run leva os juramentos da Mesa (nada, com a Mesa vazia) */
+export function comecarIra() {
+  if (!META.ira || !(iraAberta() || SIM.ativo)) return;
+  const sel = {};
+  for (const j of JURAMENTOS) {
+    const nv = Math.max(0, Math.min(j.max, Math.floor(META.ira.sel[j.id] || 0)));
+    if (nv) sel[j.id] = nv;
+  }
+  const pts = pontosIra(sel);
+  if (!pts) return;
+  R.ira = { sel, pts };
+  ajustarIra();
+}
+// parte da Ira em R.mods: refeita no começo de cada mapa e depois de cada somarMods (Presságio, Carta Proibida), sempre pela
+// diferença entre o que ela deve valer agora e o que já pôs. Chamar de novo não muda nada (vale também para a run continuada)
+export function ajustarIra() {
+  if (!R || !R.ira) return;
+  const quer = {},
+    abismo = R.profundidade >= JORNADA || R.ciclo > 0;
+  for (const j of JURAMENTOS) {
+    const nv = R.ira.sel[j.id] || 0;
+    if (nv && j.mods) for (const k in j.mods) quer[k] = (quer[k] || 0) + j.mods[k] * nv * (abismo ? 0.5 : 1);
+  }
+  R.mods = R.mods || {};
+  const ja = (R.iraAplic = R.iraAplic || {});
+  for (const k of new Set([...Object.keys(quer), ...Object.keys(ja)])) {
+    const outros = (R.mods[k] || 0) - (ja[k] || 0),
+      alvo = Math.max(0, Math.min(quer[k] || 0, (TETO_MOD[k] ?? Infinity) - Math.max(0, outros))),
+      d = alvo - (ja[k] || 0);
+    if (Math.abs(d) < 1e-9) continue;
+    R.mods[k] = outros + alvo;
+    ja[k] = alvo;
+  }
+}
+/** multiplicador de Essência do fim da run (1 sem Ira) */
+export function multIra() {
+  if (!R || !R.ira || !R.ira.pts) return 1;
+  const base = R.vitoria || R.abismo ? 1.5 : 1;
+  return Math.min(1 + IRA_BONUS * Math.min(R.ira.pts, IRA_TETO_PTS), IRA_TETO_ESS / base);
+}
+const num = x =>
+  x
+    .toFixed(2)
+    .replace(/\.?0+$/, "")
+    .replace(".", ",");
+/** linha da tela de fim ("" sem Ira) */
+export function textoIra() {
+  if (!R || !R.ira || !R.ira.pts) return "";
+  return ` <span class="ira-fim">Ira ${R.ira.pts}: Essência ×${num(multIra())}</span>`;
+}
+/** cartas por tela de nível (Escolha Estreita tira uma) */
+export const cartasPorTela = () => 3 - (iraNv("estreita") ? 1 : 0);
+/** recompensas dos portais (Portais Avarentos tira Cura total e Ovo Raro) */
+export function recompensasPortal(l) {
+  return iraNv("avarentos") ? l.filter(r => r !== "Cura total" && r !== "Ovo Raro") : l;
+}
+/** vida em que o chefe entra na 2ª fase */
+export function limiarFase2(e) {
+  return e.eraChefe && iraNv("furia") ? 0.7 : 0.5;
+}
+/** Guardião da Era vencido: guarda o recorde de Ira vencida contra ele */
+export function iraGuardiao() {
+  if (!R || !R.ira || !R.ira.pts || R.teste || !J) return;
+  const era = UNIV[R.universo] && UNIV[R.universo].era;
+  if (!era) return;
+  selMesa();
+  const rec = META.ira.rec;
+  if (R.ira.pts > (rec[era] || 0)) {
+    rec[era] = R.ira.pts;
+    if (!SIM.ativo) toast(`Recorde de Ira contra ${D.eras[era].guardiao}: <b>${R.ira.pts}</b>`);
+  }
+}
+// ================================================================ Mesa dos Juramentos (antes da run)
+/** botão da tela da Aliança; voltar redesenha a tela de onde veio */
+export function botaoMesa(voltar) {
+  if (!iraAberta()) return;
+  const pts = pontosIra(selMesa()),
+    b = document.createElement("button");
+  b.className = "botao sec ira-botao";
+  b.textContent = pts ? `Mesa dos Juramentos · Ira ${pts}` : "Mesa dos Juramentos";
+  b.onclick = () => telaMesa(voltar);
+  $("cartasRodape").appendChild(b);
+}
+export function telaMesa(voltar) {
+  const sel = selMesa();
+  mostrarCartas(
+    "Mesa dos Juramentos",
+    `Cada juramento deixa a run mais difícil. Cada ponto de Ira dá <b>+${Math.round(IRA_BONUS * 100)}% de Essência</b> no fim (até ${IRA_TETO_PTS} pontos). No Abismo os juramentos de inimigo valem pela metade.`,
+    []
+  );
+  const box = $("cartas");
+  box.className = "cartas mesa-ira";
+  const render = () => {
+    const pts = pontosIra(sel),
+      mult = 1 + IRA_BONUS * Math.min(pts, IRA_TETO_PTS);
+    const linhas = JURAMENTOS.map(j => {
+      const nv = Math.min(j.max, sel[j.id] || 0);
+      let pips = "";
+      for (let i = 1; i <= j.max; i++) pips += `<i class="${i <= nv ? "tem" : ""}"></i>`;
+      return `<div class="ira-linha${nv ? " ativa" : ""}" data-id="${j.id}">
+        <button class="ira-menos" aria-label="Menos ${j.nome}"${nv ? "" : " disabled"}>−</button>
+        <div class="ira-nome"><b>${j.nome}</b><small>${j.txt(nv || 1)}</small></div>
+        <span class="ira-pips">${pips}</span>
+        <span class="ira-pts">${j.pts}/nível</span>
+        <button class="ira-mais" aria-label="Mais ${j.nome}"${nv < j.max ? "" : " disabled"}>+</button>
+      </div>`;
+    }).join("");
+    const rec = META.ira.rec,
+      recs = D.eras_ordem
+        .filter((id, i) => i < Math.ceil(JORNADA / 3) || rec[id])
+        .map(id => `<span>${D.eras[id].guardiao}: <b>${rec[id] || 0}</b></span>`)
+        .join("");
+    box.innerHTML = `${linhas}<div class="ira-total"><b>Ira ${pts}</b> · Essência ×${num(mult)}</div><div class="ira-recordes"><small>Recorde de Ira vencida por Guardião</small>${recs}</div>`;
+    box.querySelectorAll(".ira-linha").forEach(el => {
+      const id = el.dataset.id,
+        j = JURAMENTOS.find(x => x.id === id);
+      el.querySelector(".ira-menos").onclick = () => {
+        sel[id] = Math.max(0, (sel[id] || 0) - 1);
+        if (!sel[id]) delete sel[id];
+        som("tic");
+        render();
+      };
+      el.querySelector(".ira-mais").onclick = () => {
+        sel[id] = Math.min(j.max, (sel[id] || 0) + 1);
+        som("tic");
+        render();
+      };
+    });
+    const rod = $("cartasRodape");
+    rod.innerHTML = "";
+    const ok = document.createElement("button");
+    ok.className = "botao";
+    ok.textContent = pts ? `Jurar (Ira ${pts})` : "Voltar sem juramentos";
+    ok.onclick = () => {
+      gravar();
+      voltar();
+    };
+    rod.appendChild(ok);
+    if (pts) {
+      const z = document.createElement("button");
+      z.className = "botao sec";
+      z.textContent = "Desfazer todos";
+      z.onclick = () => {
+        for (const k in sel) delete sel[k];
+        render();
+      };
+      rod.appendChild(z);
+    }
+  };
+  render();
+}

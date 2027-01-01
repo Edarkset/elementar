@@ -69,6 +69,7 @@ import { passo } from "./06_loop.js";
 import { checarGlobais, metaConq, telaConquistas } from "./08e_conquistas.js";
 import { metaDeuses, telaInvocador } from "./08f_lendas.js";
 import { aplicarArteUI, UI_ARQ } from "./08h_interface.js";
+import { botaoMesa } from "./08k_ira.js";
 import { desenharEquipe, toast } from "./10_desenho.js";
 // ================================================================ menu, Pacto, pausa
 export function pausar() {
@@ -805,6 +806,7 @@ export function telaPacto() {
     b.disabled = sel.size < D.pacto.min;
     b.onclick = () => escolherInicial([...sel]);
     $("cartasRodape").appendChild(b);
+    botaoMesa(render); // Ira dos Reinos: só depois da primeira Jornada
     const v = document.createElement("button");
     v.className = "botao sec";
     v.textContent = "Voltar";

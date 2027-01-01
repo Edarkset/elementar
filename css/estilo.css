@@ -631,3 +631,26 @@ body.efReduzidos .circ.pronto,html.ui-acao body.efReduzidos .circ.pronto{animati
 .painel h2{padding-top:.14em; line-height:1.25}
 @media (prefers-reduced-motion:reduce){ .placar .pl-total{transition:none} }
 body.efReduzidos .placar .pl-total{transition:none}
+/* ---- Ira dos Reinos: Mesa dos Juramentos (08k_ira.ts) ---- */
+.cartas.mesa-ira{gap:7px}
+.ira-linha{display:grid; grid-template-columns:40px minmax(0,1fr) auto 40px; grid-template-rows:auto auto; column-gap:9px; align-items:center; padding:8px 9px; border-radius:10px; background:linear-gradient(180deg,rgba(40,30,52,.82),rgba(20,16,32,.82)); border:1px solid rgba(214,171,79,.28); transition:border-color .2s, box-shadow .2s}
+.ira-linha.ativa{border-color:rgba(255,96,72,.8); box-shadow:0 0 12px rgba(255,80,60,.28), inset 0 0 14px rgba(255,80,60,.12)}
+.ira-linha .ira-menos{grid-column:1; grid-row:1 / 3} .ira-linha .ira-mais{grid-column:4; grid-row:1 / 3}
+.ira-linha .ira-nome{grid-column:2; grid-row:1 / 3; min-width:0}
+.ira-nome b{display:block; color:#ffe6a6; font-size:15px} .ira-nome small{display:block; color:#cfc4dc; font-size:12.5px; margin-top:2px}
+.ira-linha.ativa .ira-nome b{color:#ffb39a}
+.ira-nome .ira-pts{font-size:11px; font-weight:700; color:#ff9a78; margin-left:4px; white-space:nowrap}
+.ira-pips{grid-column:3; grid-row:1 / 3; display:flex; gap:4px; justify-content:flex-end}
+.ira-pips i{width:10px; height:10px; transform:rotate(45deg); background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.ira-pips i.tem{background:#ff6a4a; box-shadow:0 0 6px rgba(255,100,70,.85)}
+.ira-menos,.ira-mais{width:40px; height:40px; border-radius:50%; font:inherit; font-size:22px; font-weight:800; line-height:1; cursor:pointer; color:#fff1cf; background:rgba(60,44,80,.9); border:1.5px solid rgba(214,171,79,.6)}
+.ira-mais:not([disabled]){border-color:#ff7a5a; background:radial-gradient(circle at 40% 35%,#8a3428,#4a1a1e)}
+.ira-menos[disabled],.ira-mais[disabled]{opacity:.3; cursor:default}
+.ira-total{flex:1 1 100%; text-align:center; margin-top:2px; font-size:14px; color:#e8dcc0} .ira-total b{color:#ff8a66; font-size:19px; text-shadow:0 0 10px rgba(255,90,60,.5)}
+/* o rodapé da Mesa (total e Jurar) fica preso embaixo da rolagem */
+#cartasRodape:has(.ira-total){position:sticky; bottom:0; z-index:2; padding:8px 0 4px; background:linear-gradient(180deg,rgba(18,14,30,.6),rgba(18,14,30,.97) 22%)}
+#cartasRodape:has(.ira-total) .botao{flex:1 1 0; min-width:0; margin-top:4px}
+.ira-recordes{display:flex; flex-wrap:wrap; justify-content:center; gap:4px 12px; font-size:12.5px; color:#cfc4dc}
+.ira-recordes small{flex-basis:100%; text-align:center; color:#a99fba} .ira-recordes b{color:#ffd34a}
+.ira-fim{color:#ff9a78; font-weight:800}
+#cartasRodape .botao.sec.ira-botao{flex:1 1 100%; color:#ffc2a8}

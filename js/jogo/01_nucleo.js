@@ -9,6 +9,7 @@ import { arteMonstro } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
 import { versaoHi } from "./07c_cenario_arte.js";
 import { custo, LENDA, passiva } from "./08f_lendas.js";
+import { comecarIra } from "./08k_ira.js";
 import { toast } from "./10_desenho.js";
 import { menu } from "./11_menu.js";
 // ================================================================ utilidades
@@ -790,6 +791,7 @@ export function novaRun(pacto, inicial) {
   } // Herança do Santuário
   R.reviverMeta = nivelLoja("chance");
   R.recordeAntes = META.recorde;
+  comecarIra(); // juramentos da Mesa (Ira dos Reinos); com a Mesa vazia não muda nada
 }
 export const ativos = () => R.selos.filter(s => s.mon);
 export const L = s => LINHA[s.mon.id];

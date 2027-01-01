@@ -119,6 +119,7 @@ import { luzFlash } from "./08g_luz.js";
 import { UI_ARQ } from "./08h_interface.js";
 import { copiarRelatorio, fecharRelatorio, relatorioEscolha } from "./08i_relatorio.js";
 import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } from "./08j_elementais.js";
+import { cartasPorTela, iraGuardiao, multIra, textoIra } from "./08k_ira.js";
 import { arteCriatura, iniciarQuedaChefe, prepararQuedaChefe } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
 import { desenharEquipe, desenharNinho, moedaVoa, toast } from "./10_desenho.js";
@@ -623,7 +624,7 @@ export function cartasNivel() {
   }
   const sorteio: CartaNivel[] = [],
     pool = cand.slice();
-  while (sorteio.length < 3 && pool.length) {
+  while (sorteio.length < cartasPorTela() && pool.length) {
     const tot = pool.reduce((t, c) => t + c.peso, 0);
     let x = Math.random() * tot;
     const i = pool.findIndex(c => (x -= c.peso) <= 0);
@@ -2164,6 +2165,7 @@ export function vencerChefe(e: Inimigo) {
       if (estBase(s) === 3) checarEvolucao(s, antes);
     });
   if (J.eraChefe) {
+    iraGuardiao();
     R.eraIdx++;
     R.mapaNaEra = 0;
     if (R.eraIdx >= D.eras_ordem.length) {
@@ -2494,7 +2496,8 @@ export function placarFim(o: { ess: number; baseEss: number; comboRun: number; r
       [1 + passiva("essencia"), "Lenda"],
       [R.vitoria || R.abismo ? 1.5 : 1, "Jornada"],
       [relMods().ess, "Relíquias"],
-      [bonusLoja("ganancia"), "Santuário"]
+      [bonusLoja("ganancia"), "Santuário"],
+      [multIra(), "Ira"]
     ] as [number, string][]
   ).filter(([f]) => Math.abs(f - 1) > 0.001);
   const conta = fatores.length
@@ -2630,7 +2633,8 @@ export function derrota() {
       (1 + passiva("essencia")) *
       (R.vitoria || R.abismo ? 1.5 : 1) * // Jornada vencida: +50% (também para quem seguiu e caiu no Abismo)
       relMods().ess * // o bônus de ouro já entrou nas moedas (antes era aplicado de novo aqui: moedas ×4 na Maré de Ouro)
-      bonusLoja("ganancia")
+      bonusLoja("ganancia") *
+      multIra() // Ira dos Reinos: +10% por ponto (com teto junto do +50% da Jornada)
   );
   META.essencia += ess;
   // recordes só de exibição (placar e "recorde N" do combo no HUD): lidos antes de atualizar, para a tela comparar
@@ -2679,7 +2683,7 @@ export function derrota() {
   mostrarCartas(
     R.vitoria ? "Vitória!" : R.abismo ? "O Abismo venceu" : recorde ? "Novo recorde!" : "A equipe caiu",
     placarFim({ ess, baseEss, comboRun, recComboAntes, recEssAntes }) +
-      `<span class="pl-nota">${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`}. ${dica}${txtMis}</span>` +
+      `<span class="pl-nota">${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`}. ${textoIra()} ${dica}${txtMis}</span>` +
       (resumo ? `<details class="pl-det"><summary>De onde veio o dano · Quem carregou</summary>${resumo}</details>` : ""),
     [
       // "só mais uma" em 1 toque: a mesma Aliança, direto na escolha do monstro inicial

@@ -298,6 +298,10 @@ interface Run {
   banidos?: string[];
   banir?: number;
   mods?: Record<string, number>;
+  /** Ira dos Reinos (08k_ira.ts): juramentos da run (id → nível) e o total de pontos; só existe com Ira acima de 0 */
+  ira?: { sel: Record<string, number>; pts: number };
+  /** parte da Ira que está somada em mods agora (refeita a cada mapa, com teto e pela metade no Abismo) */
+  iraAplic?: Record<string, number>;
   pressagio?: string;
   /** "Jogar de novo": o Presságio da run anterior, aplicado sem tela no começo do mapa 1 */
   pressagioRepetir?: string;
@@ -345,6 +349,8 @@ interface Meta {
   recordeCombo?: number;
   /** maior Essência ganha numa run (barra do placar da tela de fim) */
   recordeEss?: number;
+  /** Ira dos Reinos: juramentos escolhidos na Mesa (id → nível) e o recorde de Ira vencida por Guardião (era → pontos) */
+  ira?: { sel: Record<string, number>; rec: Record<string, number> };
   diarias?: AindaSemTipo;
 }
 // ---------------------------------------------------------------- save conferido na leitura (00_save.js)
@@ -357,6 +363,8 @@ interface Catalogo {
   deuses: ReadonlySet<string>;
   talismas: ReadonlySet<string>;
   elementos: ReadonlySet<string>;
+  /** eras (cada uma tem o seu Guardião): chaves do recorde de Ira */
+  eras: ReadonlySet<string>;
   /** quantos ramos (caminhos de Adulto) cada monstro tem: o ramo salvo precisa caber */
   ramos: ReadonlyMap<string, number>;
 }

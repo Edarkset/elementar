@@ -28,12 +28,14 @@ As definições de cada papel ficam em `.claude/agents/`.
 | Juiz da área | Coordenador | `coordenador.md` | Revisa e testa o trabalho da área; nota e ajustes |
 | Juiz das áreas | Gerente | `gerente.md` | Conflitos entre áreas e prioridade |
 | Decisão final | Board | `board-ceo/cto/cfo/cmo/rh.md` | Voto: aprova, aprova com condições ou veta |
+| Produtividade | Cobrança (3) | `cobranca.md` | Durante a rodada: confere commits, fotos e processos de cada área, cobra quem está lento ou parado e leva ao RH |
 | Pessoas | RH (no board) | `board-rh.md` | Nota de cada agente da rodada; pede a troca de quem ficou abaixo de 6 |
 
 ## Fluxo de uma rodada
 
 1. **Produção (eu)** escolhe os itens da rodada a partir dos relatórios e divide por área.
 2. **Áreas** trabalham em paralelo, cada uma no seu ramo isolado, com testes e fotos.
+2b. **Cobrança** (3 fiscais, um para a Gerência Visual, um para a de Produto e um para o Cenário vivo) confere a cada ~30 min se cada área fez commit e se a mudança aparece nas fotos. Área lenta recebe cobrança com prazo; parada de novo vai para o RH, que troca o agente.
 3. **Coordenador** de cada área julga o ramo: aprovado, com ajustes ou reprovado.
 4. **Gerentes** julgam o conjunto das suas áreas e resolvem conflitos.
 5. **Board** vota. Com condição, a área corrige e volta só para quem pediu.
@@ -46,3 +48,6 @@ As definições de cada papel ficam em `.claude/agents/`.
 - Simulação idêntica, salvo mudança de equilíbrio medida com o robô.
 - `npx prettier --write src` (nunca no css), `tsc`, catraca sem subir, `npm run testar`.
 - Tudo visual atrás de `!SIM.ativo`, respeitando `QUAL` e "Efeitos reduzidos".
+- Commit a cada etapa pronta (nada de 1 hora sem commit). O que dá para ver vem primeiro; medições longas no fim.
+- A máquina tem 4 núcleos: no máximo 1 lote do robô por vez, e fotos numa rodada só no fim.
+- "Sutil" não é "invisível": cada efeito precisa ser notado num print de celular, sem poluir.

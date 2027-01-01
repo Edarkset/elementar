@@ -287,6 +287,7 @@ function tingirContorno(h, r) {
     }
     cvMascara.getContext("2d").putImageData(im, 0, 0);
   } catch (err) {
+    cvMascara.width = cvMascara.height = 1;
     return; // arte de outra origem (canvas sujo): fica sem tinta
   }
   if (!cvTinta) cvTinta = document.createElement("canvas");
@@ -320,6 +321,8 @@ function tingirContorno(h, r) {
   gh.globalAlpha = TINTA.a;
   gh.drawImage(t, 0, 0, W2, H2, 0, 0, W2, H2);
   gh.restore();
+  // rascunhos de volta a 1×1 (como o da versão grande): não guardam a memória do maior chefe entre uma versão e outra
+  t.width = t.height = cvMascara.width = cvMascara.height = 1;
 }
 // Toda célula de arte importada (tem _src) desenhada no mundo usa a versão em alta resolução no lugar
 // da miniatura. Funciona para qualquer chamada lg.drawImage, então nenhum desenho precisa mudar.

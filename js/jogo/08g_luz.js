@@ -315,12 +315,14 @@ const SIL_SUAVE = new WeakMap();
 const FOLGA = 2;
 /** a silhueta macia da sombra (também chamada no aquecimento da horda, fora do quadro) */
 export function silhuetaSuave(spr) {
-  const ja = SIL_SUAVE.get(spr);
+  // a chave é a versão nítida: quando ela é refeita (tinta de contorno, qualidade que sobe) a sombra é refeita junto e a
+  // velha sai do WeakMap com ela
+  const src = baseHi(spr),
+    ja = SIL_SUAVE.get(src);
   if (ja) return ja;
   // reduzida direto da arte e tingida aqui: a silhueta escura no tamanho cheio (um canvas a mais por quadro de arte, do
   // tamanho da versão nítida) só servia de passo intermediário. Dá o mesmo resultado: a redução filtra o alfa igual
-  const src = baseHi(spr),
-    h = Math.max(6, Math.round(spr.height * 1.25)),
+  const h = Math.max(6, Math.round(spr.height * 1.25)),
     w = Math.max(4, Math.round((h * spr.width) / spr.height));
   const c = document.createElement("canvas");
   c.width = w + FOLGA * 2;
@@ -335,7 +337,7 @@ export function silhuetaSuave(spr) {
   g.globalCompositeOperation = "source-over";
   c._suave = true;
   const o = { c, w, h }; // w, h: tamanho útil (sem a folga)
-  SIL_SUAVE.set(spr, o);
+  SIL_SUAVE.set(src, o);
   return o;
 }
 /** desenha a silhueta macia no retângulo (dx, dy, w, h) do sprite, contando a folga */
@@ -425,8 +427,9 @@ function escalaRim(b) {
   return Math.min(1, RIM_LADO / Math.max(b.width, b.height));
 }
 function mascaraRim(spr, ux, uy, desl, cor) {
-  let id = ID_RIM.get(spr);
-  if (!id) ID_RIM.set(spr, (id = ++rimId));
+  const base = baseHi(spr); // chave pela versão nítida: refeita (tinta, qualidade), ganha máscaras novas
+  let id = ID_RIM.get(base);
+  if (!id) ID_RIM.set(base, (id = ++rimId));
   const k = id + "|" + ux + "|" + uy + "|" + desl;
   let m = RIM.get(k);
   if (m) {
@@ -440,8 +443,7 @@ function mascaraRim(spr, ux, uy, desl, cor) {
     RIM.delete(k0);
   } else m = document.createElement("canvas");
   // recortada direto da versão nítida (só o alfa conta: a silhueta branca era um canvas a mais, do tamanho cheio, por quadro)
-  const base = baseHi(spr),
-    e = escalaRim(base),
+  const e = escalaRim(base),
     mw = Math.max(1, Math.round(base.width * e)),
     mh = Math.max(1, Math.round(base.height * e));
   if (m.width !== mw || m.height !== mh) {

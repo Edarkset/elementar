@@ -966,17 +966,18 @@ export let ESCURO = null;
 // silhueta para o brilho: corta o fundo quase transparente de algumas artes (virava um quadrado aceso em volta do bicho)
 export const cacheSilB = new WeakMap();
 export function silhuetaBrilho(spr, cor) {
-  let m = cacheSilB.get(spr);
+  // chave pela versão nítida: quando ela é refeita (tinta de contorno, qualidade) o brilho acompanha e o velho é liberado
+  const b = baseHi(spr);
+  let m = cacheSilB.get(b);
   if (!m) {
     m = {};
-    cacheSilB.set(spr, m);
+    cacheSilB.set(b, m);
   }
   if (m[cor]) return m[cor];
   // o corte do alfa (leitura da imagem de volta, cara: trava o quadro com GPU) é feito uma vez por quadro de arte, na
   // máscara branca; as outras cores saem dela tingidas, sem ler de novo. Direto da versão nítida: a silhueta cheia de
   // antes era só um passo (um canvas a mais, do mesmo tamanho, guardado para sempre por quadro de arte e cor)
   const branca = cor !== "#ffffff" ? silhuetaBrilho(spr, "#ffffff") : null,
-    b = baseHi(spr),
     o = document.createElement("canvas");
   o.width = b.width;
   o.height = b.height;

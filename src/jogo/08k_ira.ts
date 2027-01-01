@@ -24,7 +24,16 @@ export interface Juramento {
   txt: (nv: number) => string;
 }
 export const JURAMENTOS: Juramento[] = [
-  { id: "horda", nome: "Horda Voraz", max: 3, pts: 1, mods: { horda: 0.15 }, txt: nv => `Hordas ${15 * nv}% maiores.` },
+  // mais inimigos sozinho não pesa: mais abates dão mais experiência, e o robô com critério vencia mais (+9 pontos, 48 sementes).
+  // A experiência por inimigo cai junto, para a horda maior ser só mais pressão
+  {
+    id: "horda",
+    nome: "Horda Voraz",
+    max: 3,
+    pts: 1,
+    mods: { horda: 0.15, xp: -0.1 },
+    txt: nv => `Hordas ${15 * nv}% maiores e ${10 * nv}% menos experiência.`
+  },
   { id: "couro", nome: "Couro Grosso", max: 3, pts: 1, mods: { inimigoVida: 0.12 }, txt: nv => `Inimigos com +${12 * nv}% de vida.` },
   { id: "passo", nome: "Passo Rápido", max: 2, pts: 1, mods: { inimigoVel: 0.1 }, txt: nv => `Inimigos ${10 * nv}% mais rápidos.` },
   { id: "ferida", nome: "Ferida Aberta", max: 3, pts: 1, mods: { danoRec: 0.2 }, txt: nv => `Você recebe ${20 * nv}% mais dano.` },
@@ -88,7 +97,9 @@ export function ajustarIra() {
   const ja = (R.iraAplic = R.iraAplic || {});
   for (const k of new Set([...Object.keys(quer), ...Object.keys(ja)])) {
     const outros = (R.mods[k] || 0) - (ja[k] || 0),
-      alvo = Math.max(0, Math.min(quer[k] || 0, (TETO_MOD[k] ?? Infinity) - Math.max(0, outros))),
+      q = quer[k] || 0,
+      // penalidade (valor positivo em modificador de inimigo) cede ao teto; um corte (experiência menor) entra inteiro
+      alvo = q <= 0 ? q : Math.max(0, Math.min(q, (TETO_MOD[k] ?? Infinity) - Math.max(0, outros))),
       d = alvo - (ja[k] || 0);
     if (Math.abs(d) < 1e-9) continue;
     R.mods[k] = outros + alvo;

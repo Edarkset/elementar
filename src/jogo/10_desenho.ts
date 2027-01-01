@@ -1255,9 +1255,17 @@ function vinhetaPerigo() {
 }
 /** run em que o recorde de combo já foi anunciado (o brado "NOVO RECORDE!" sai uma vez por run) */
 let recBatido: Run | null = null;
+/** "NOVO RECORDE!" que caiu durante um anúncio do chefe: sai quando o anúncio termina (guarda a run, para não vazar para a próxima) */
+let recPendente: Run | null = null;
 function brado(nome: string, m: number) {
   const el = $("brado");
   if (!el) return;
+  // com chefe e anúncio do golpe na tela o brado fica escondido: sem som também; o recorde espera o anúncio acabar
+  const bc = document.body.classList;
+  if (bc.contains("com-chefe") && bc.contains("com-anuncio")) {
+    if (nome === "NOVO RECORDE!") recPendente = R;
+    return;
+  }
   el.textContent = nome;
   // logo abaixo do combo do jeito que ele está agora (com chefe, cadeia ou recorde o combo fica mais alto)
   const cb = $("combo");
@@ -1459,6 +1467,11 @@ export function hud() {
     if (bc.contains("com-chefe") !== temChefe) bc.toggle("com-chefe", temChefe);
     // anúncio do golpe na tela: com chefe, o brado (prêmio) se esconde para o aviso (perigo) ler sozinho
     if (bc.contains("com-anuncio") !== !!J.anuncio) bc.toggle("com-anuncio", !!J.anuncio);
+    if (recPendente && !J.anuncio) {
+      const r = recPendente;
+      recPendente = null;
+      if (r === R) brado("NOVO RECORDE!", 150);
+    }
   }
   const cb = $("combo"),
     cad = J.cadeiaReac ? cadeiaReacao() : 1,

@@ -186,6 +186,7 @@ export function desenhar(dt: number) {
   lg.fillRect(0, 0, (VW + TC) / kc, (VH + TC) / kc);
   lg.restore();
   lg.imageSmoothingEnabled = false;
+  lg.imageSmoothingQuality = "low"; // "high" só no piso; o resto do quadro em "low" (mesma imagem, bem mais leve)
   desenharDetalhesChao(ox, oy);
   desenharEstrutura(ox, oy);
   desenharSolo(ox, oy);
@@ -1197,9 +1198,22 @@ export function desenharNinho() {
   const box = $("ninho");
   if (!R) {
     box.innerHTML = "";
+    box!.dataset.k = "";
     return;
   }
   const anc = R.ancestral && R.ancestral.estado === "chocando";
+  // o mesmo ninho (mesmos ovos): só as barras de progresso mudam; não recria os canvas a cada segundo
+  const bx = box!,
+    A0 = R.ancestral!;
+  const chave = (anc ? "a" + A0.id : "") + "|" + R.ninho.map(o => o.id + o.rar).join(",");
+  const barras = bx.querySelectorAll<HTMLElement>(".ovo i > b");
+  if (bx.dataset.k === chave && barras.length === R.ninho.length + (anc ? 1 : 0)) {
+    let i = 0;
+    if (anc) barras[i++].style.width = `${Math.min(100, ((A0.prog ?? 0) / A0.alvo) * 100)}%`;
+    for (const o of R.ninho) barras[i++].style.width = `${Math.min(100, (o.prog / o.alvo) * 100)}%`;
+    return;
+  }
+  bx.dataset.k = chave;
   box.innerHTML = R.ninho.length || anc ? "Ninho" : "";
   if (anc) {
     const A = R.ancestral,

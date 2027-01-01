@@ -673,7 +673,7 @@ export function desenharSolo(ox, oy) {
     }
     if (x1 <= x0 || y1 <= y0) {
       lg.imageSmoothingEnabled = suave;
-      lg.imageSmoothingQuality = "high";
+      lg.imageSmoothingQuality = "low";
       continue;
     }
     const sx = (ox - c0 * CEL + x0) * Kb,
@@ -690,7 +690,7 @@ export function desenharSolo(ox, oy) {
       lg.globalCompositeOperation = "source-over";
     }
     lg.imageSmoothingEnabled = suave;
-    lg.imageSmoothingQuality = "high";
+    lg.imageSmoothingQuality = "low";
   }
   lg.globalAlpha = 1;
 }

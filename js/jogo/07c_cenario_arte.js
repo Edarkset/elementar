@@ -145,8 +145,22 @@ export function celulaArte(img, cols, rows, col, row, w, h, base, limpar = true)
   if (!img) return null;
   if (!img._id) img._id = ++ID_IMG;
   const k = img._id + "|" + cols + "|" + rows + "|" + col + "|" + row + "|" + w + "|" + h + (limpar ? "" : "|s");
-  if (cacheCel.has(k)) return cacheCel.get(k);
-  if (cacheCel.size > 3000) cacheCel.clear();
+  const ja = cacheCel.get(k);
+  if (ja) {
+    // uso recente vai para o fim da fila (o cache descarta primeiro o que não aparece há mais tempo)
+    cacheCel.delete(k);
+    cacheCel.set(k, ja);
+    return ja;
+  }
+  // passou do limite: saem as 300 células menos usadas. Antes o cache esvaziava inteiro de uma vez e todas as versões
+  // nítidas dos inimigos na tela eram refeitas no mesmo quadro (uma travada do tamanho do início do mapa)
+  if (cacheCel.size > 1500) {
+    let n = 0;
+    for (const kk of cacheCel.keys()) {
+      cacheCel.delete(kk);
+      if (++n >= 300) break;
+    }
+  }
   const cw = img.width / cols,
     ch = img.height / rows,
     c = document.createElement("canvas");
@@ -253,10 +267,12 @@ export function versaoHi(c, K) {
     if (!hi) return desenhoOriginal.apply(null, arguments);
     const suave = lg.imageSmoothingEnabled;
     lg.imageSmoothingEnabled = true;
-    lg.imageSmoothingQuality = "high";
     const kx = hi.width / img.width,
       ky = hi.height / img.height,
       n = arguments.length;
+    // a versão nítida já vem no tamanho certo (até 1,25× a tela): "low" (bilinear) dá a mesma imagem e custa ~30% menos
+    // que "high" (bicúbica) no quadro inteiro. Só quando a redução passa da metade (qualidade baixa, tela grande) usa "medium".
+    lg.imageSmoothingQuality = Q / kx >= 0.55 ? "low" : "medium";
     if (n <= 3) desenhoOriginal(hi, a, b, img.width, img.height);
     else if (n <= 5) desenhoOriginal(hi, a, b, c, d);
     else desenhoOriginal(hi, a * kx, b * ky, c * kx, d * ky, e, f, g2, h2);

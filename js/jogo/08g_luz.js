@@ -144,7 +144,6 @@ export function desenharMapaLuz(ox, oy) {
   lg.imageSmoothingQuality = "low";
   lg.drawImage(LMAP, -1, -1, w / k, h / k);
   lg.imageSmoothingEnabled = suave;
-  lg.imageSmoothingQuality = "high";
 }
 // sombra projetada no chão (luz vinda de cima à esquerda): silhueta escura, achatada e inclinada a partir dos pés
 export function sombraProjetada(spr, x, yPe, w, h, virar, forca) {

@@ -121,24 +121,31 @@ export function somNota(f: number, dur: number, tipo: OscillatorType, vol: numbe
   o.start(t);
   o.stop(t + dur + 0.02);
 }
+// um segundo de ruído criado uma vez: cada som toca um trecho sorteado dele com o volume caindo (antes cada golpe criava e
+// preenchia um buffer novo em JS, até ~20 vezes por segundo)
+let RUIDO: AudioBuffer | null = null;
 export function somRuido(dur: number, vol: number, atraso: number, corte: number) {
   const c = SOM.ctx,
-    t = c.currentTime + (atraso || 0),
-    n = Math.ceil(c.sampleRate * dur),
-    buf = c.createBuffer(1, n, c.sampleRate),
-    d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    t = c.currentTime + (atraso || 0);
+  if (!RUIDO || RUIDO.sampleRate !== c.sampleRate) {
+    const n = c.sampleRate;
+    RUIDO = c.createBuffer(1, n, n);
+    const d = RUIDO.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  }
   const s = c.createBufferSource(),
     f = c.createBiquadFilter(),
-    g = c.createGain();
+    g = c.createGain(),
+    dd = Math.min(0.95, dur);
   f.type = "lowpass";
   f.frequency.value = corte || 2000;
-  g.gain.value = vol;
-  s.buffer = buf;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.linearRampToValueAtTime(0.0001, t + dd);
+  s.buffer = RUIDO;
   s.connect(f);
   f.connect(g);
   g.connect(SOM.mestre);
-  s.start(t);
+  s.start(t, Math.random() * (1 - dd), dd);
 }
 // cada som tem um intervalo mínimo para não virar chiado quando muita coisa acontece junto
 export function som(nome: string, x?: number) {
@@ -675,8 +682,10 @@ export function redimensionar() {
   W = cv.clientWidth;
   H = cv.clientHeight;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  cv.width = Math.round(W * dpr);
-  cv.height = Math.round(H * dpr);
+  // reatribuir width limpa e realoca o canvas: só quando o tamanho muda de fato (a barra de endereço do celular e a troca
+  // de qualidade chamavam isto sem mudar nada)
+  if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr);
+  if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   S = Math.max(2, Math.min(W, H) / ZOOM_MUNDO);
   VW = Math.ceil(W / S);
@@ -690,8 +699,8 @@ export function redimensionar() {
       k = Math.max(1, Math.ceil(Math.sqrt((VW * VH * cheio * cheio) / lim) - 1e-9));
     Q = SIM.ativo ? 1 : Math.max(1, cheio / k);
   }
-  lo.width = Math.round(VW * Q);
-  lo.height = Math.round(VH * Q);
+  if (lo.width !== Math.round(VW * Q)) lo.width = Math.round(VW * Q);
+  if (lo.height !== Math.round(VH * Q)) lo.height = Math.round(VH * Q);
   lg.setTransform(Q, 0, 0, Q, 0, 0);
 }
 addEventListener("resize", redimensionar);

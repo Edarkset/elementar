@@ -15,7 +15,7 @@ import { efeitosReduzidos } from "./02_combate.js";
 import { CEL, frio, hash2, pontilhar, soloNatural } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
-import { dirSol } from "./08g_luz.js";
+import { dirSol, luzDominante } from "./08g_luz.js";
 import { chao } from "./10_desenho.js";
 
 // ================================================================ relógio visual (segue o relógio do mapa: pausa para junto)
@@ -343,6 +343,63 @@ export function aoPe(xc: number, yPe: number, w: number, forca: number) {
   lg.drawImage(texturaAO(), xc - larg / 2, yPe - alt * 0.62, larg, alt);
   lg.globalAlpha = a0;
 }
+// ---------------------------------------------------------------- sombra longa dos objetos perto de luz forte
+// A sombra firme do cenário vivo segue o sol/lua. Com luz forte perto do pé (clarão de explosão, fogo, tocha), ela gira para
+// longe da luz, encurta e clareia, como a sombra dos personagens (dirSombra): antes a sombra escura atravessava o halo do
+// clarão e ainda apontava para o lado da luz. Só conta com a lista de luzes do quadro (nada de ler pixels); teto de objetos
+// consultados por quadro, e quem passa do teto fica com o último valor guardado. Luz fraca (equipe, projétil de passagem)
+// não mexe na sombra.
+type SombObj = { sx: number; sy: number; h: number; f: number; t: number };
+const SOMB_OBJ = new WeakMap<PropCena, SombObj>();
+const SOMB_TETO = 48,
+  SOMB_TETO_HORDA = 20;
+let sombQuadro = -1,
+  sombN = 0;
+/** direção, altura (×) e força (×) da sombra longa de um objeto com o pé em (x, yPe) no mundo; null = só o sol/lua */
+export function sombraObjeto(p: PropCena, x: number, yPe: number): SombObj | null {
+  if (!ligado()) return null;
+  if (sombQuadro !== J.t) {
+    sombQuadro = J.t;
+    sombN = 0;
+  }
+  const sol = dirSol();
+  let o = SOMB_OBJ.get(p);
+  if (sombN >= (J.inimigos.length > 110 ? SOMB_TETO_HORDA : SOMB_TETO)) return o && o.t > J.t - 0.5 ? o : null;
+  sombN++;
+  const L = (UNIV[R.universo] || {}).luz || {},
+    ld = luzDominante(x, yPe, p),
+    // só luz forte conta: a equipe (força até ~0,2) e um projétil passando não balançam as pedras
+    w = Math.max(0, Math.min(1, (ld.f - 0.22) / 0.5)) * (L.noite ? 1 : 0.92),
+    perto = 1 - Math.min(1, ld.d / ld.r),
+    comp = 0.34 + 0.4 * (1 - perto);
+  let sx = sol.sx,
+    sy = sol.sy,
+    h = 1,
+    f = 1;
+  if (w > 0) {
+    sx = sol.sx * (1 - w) + ld.dx * comp * w;
+    sy = sol.sy * (1 - w) + ld.dy * comp * 0.7 * w;
+    h = 1 - 0.3 * w; // a sombra longa (×1,3) volta ao tamanho comum
+    f = 1 - w * (0.35 + 0.35 * perto); // e clareia: no miolo da luz quase some
+  }
+  if (!o) {
+    if (w <= 0) return null; // nunca teve luz forte perto: o sol/lua de sempre, sem guardar nada
+    o = { sx, sy, h, f, t: J.t };
+    SOMB_OBJ.set(p, o);
+    return o;
+  }
+  if (o.t !== J.t) {
+    // acende rápido e volta devagar para o sol (efeitos reduzidos: sempre devagar)
+    const sobe = f < o.f,
+      k = J.t - o.t > 0.5 ? 1 : efeitosReduzidos() ? 0.1 : sobe ? 0.35 : 0.12;
+    o.sx += (sx - o.sx) * k;
+    o.sy += (sy - o.sy) * k;
+    o.h += (h - o.h) * k;
+    o.f += (f - o.f) * k;
+    o.t = J.t;
+  }
+  return o;
+}
 
 // ================================================================ 3) elemento onde tem elemento
 // ---------------------------------------------------------------- chama viva: a chama da própria arte tremula por cima
@@ -643,7 +700,7 @@ export function luzesVivas(
     const d = DEC[i];
     if (d.k !== QUEIMA) continue;
     const idade = J.t - d.t0;
-    if (idade > 2.6) continue;
+    if (idade > 2.6 || idade < 0) continue;
     nb++;
     nova(d.x, d.y, 0, 0, "#ff7a30", 9, 0.22 * (1 - idade / 2.6), 0, 0.5);
   }
@@ -730,7 +787,8 @@ const QUEIMA = 0,
   MOLHADO = 3,
   POCA = 4;
 const DUR_DEC = [7, 6, 9, 6, 8];
-type Decalque = { k: number; x: number; y: number; v: number; t0: number; dur: number; esc: number };
+// t0 pode ficar no futuro: o queimado espera o clarão do golpe apagar (ent = segundos para aparecer)
+type Decalque = { k: number; x: number; y: number; v: number; t0: number; dur: number; esc: number; ent: number };
 const DEC: Decalque[] = [];
 const DEC_MAX = 40;
 let nDec = 0,
@@ -836,61 +894,137 @@ function assarCarimbo(k: number, v: number, luz: boolean) {
   } else if (k === RAIO) {
     const n = 5 + v;
     if (!luz) {
-      mancha(70, 66, 70, 0.16, R0 * 0.8, 0.7, 3); // rocha vitrificada em volta: lê também em piso escuro
-      mancha(10, 8, 14, 0.62, 4.5, 0.7, 2, 0.45);
+      // chamuscado azulado, não sulco: o miolo preto e os riscos quase pretos liam como rachadura (e furavam a neve)
+      mancha(70, 84, 116, 0.18, R0 * 0.85, 0.7, 3); // vidrado frio em volta: lê na neve e no piso escuro
+      mancha(34, 38, 56, 0.46, 4.2, 0.7, 2, 0.4);
     } else mancha(200, 226, 255, 0.7, 3.2, 0.7, 1, 0.3);
     for (let i = 0; i < n; i++)
       risco(
         (i / n) * 6.283 + hash2(i, v, sem) * 0.8,
         R0 - 1 - hash2(i, 5, sem) * 4,
-        luz ? "rgba(214,234,255,0.9)" : "rgba(14,12,20,0.78)",
-        luz ? 1.1 : 0.9
+        luz ? "rgba(214,234,255,0.9)" : "rgba(40,46,74,0.56)",
+        luz ? 1.1 : 0.7
       );
   } else if (k === GEADA) {
-    mancha(214, 236, 250, 0.3, R0, 0.7, 4);
-    g.strokeStyle = "rgba(244,251,255,0.75)";
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * 6.283 + v * 0.3,
-        L = R0 - 1.5,
-        ex = cx + Math.cos(a) * L,
-        ey = cy + Math.sin(a) * L * 0.7;
-      g.lineWidth = 0.7;
+    // geada: véu azul frio por baixo (branco sobre neve branca sumia), cristais com um fio de sombra azul e brilho fino na borda
+    mancha(120, 168, 214, 0.2, R0, 0.7, 4, 0.45);
+    mancha(220, 240, 252, 0.26, R0 * 0.8, 0.7, 3);
+    for (const [cor, dy] of [
+      ["rgba(70,118,170,0.38)", 0.45],
+      ["rgba(246,252,255,0.8)", 0]
+    ] as [string, number][]) {
+      g.strokeStyle = cor;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * 6.283 + v * 0.3,
+          L = R0 - 1.5,
+          ex = cx + Math.cos(a) * L,
+          ey = cy + Math.sin(a) * L * 0.7 + dy;
+        g.lineWidth = 0.6;
+        g.beginPath();
+        g.moveTo(cx, cy + dy);
+        g.lineTo(ex, ey);
+        g.stroke();
+        g.lineWidth = 0.45;
+        for (const f of [0.45, 0.7])
+          for (const sg of [-1, 1]) {
+            const px = cx + Math.cos(a) * L * f,
+              py = cy + Math.sin(a) * L * f * 0.7 + dy;
+            g.beginPath();
+            g.moveTo(px, py);
+            g.lineTo(px + Math.cos(a + sg * 0.9) * 1.8, py + Math.sin(a + sg * 0.9) * 1.26);
+            g.stroke();
+          }
+      }
+    }
+    // borda: fio azul por fora e fio claro por dentro, em arcos quebrados (não um anel fechado)
+    for (let i = 0; i < 3; i++) {
+      const a0 = (i / 3) * 6.283 + v * 0.7 + hash2(i, v, sem) * 0.6,
+        a1 = a0 + 0.5 + hash2(i, 9, sem) * 0.4;
+      g.lineWidth = 0.4;
+      g.strokeStyle = "rgba(96,146,200,0.32)";
       g.beginPath();
-      g.moveTo(cx, cy);
-      g.lineTo(ex, ey);
+      g.ellipse(cx, cy, R0 - 0.6, (R0 - 0.6) * 0.7, 0, a0, a1);
       g.stroke();
-      g.lineWidth = 0.5;
-      for (const f of [0.45, 0.7])
-        for (const sg of [-1, 1]) {
-          const px = cx + Math.cos(a) * L * f,
-            py = cy + Math.sin(a) * L * f * 0.7;
-          g.beginPath();
-          g.moveTo(px, py);
-          g.lineTo(px + Math.cos(a + sg * 0.9) * 1.8, py + Math.sin(a + sg * 0.9) * 1.26);
-          g.stroke();
-        }
+      g.strokeStyle = "rgba(240,250,255,0.55)";
+      g.beginPath();
+      g.ellipse(cx, cy, R0 - 1.3, (R0 - 1.3) * 0.7, 0, a0 + 0.08, a1 - 0.08);
+      g.stroke();
     }
   } else if (k === MOLHADO) {
     mancha(10, 22, 34, 0.3, R0, 0.62, 4);
     mancha(200, 228, 255, 0.22, 1.6, 0.6, 1);
   } else {
-    mancha(12, 30, 46, 0.38, R0, 0.58, 4);
-    mancha(24, 50, 72, 0.22, R0 * 0.6, 0.58, 2);
-    g.strokeStyle = "rgba(214,238,255,0.5)";
-    g.lineWidth = 0.8;
+    // poça: água parada, escura e fria, com borda definida; em volta a neve/terra encharcada; o céu e a luz refletidos
+    const lobos: number[][] = [];
+    for (let i = 0; i < 5; i++) {
+      const an = (i / 4) * 6.283 + hash2(i, v, sem) * 1.2,
+        dd = i === 0 ? 0 : R0 * (0.28 + 0.18 * hash2(i, 3, sem)),
+        rr = R0 * (i === 0 ? 0.56 : 0.26 + 0.14 * hash2(i, 5, sem));
+      lobos.push([cx + Math.cos(an) * dd, cy + Math.sin(an) * dd * 0.58, rr]);
+    }
+    const corpo = (dx: number, dy: number) => {
+      g.beginPath();
+      for (const [x, y, r] of lobos) {
+        g.moveTo(x + dx + r, y + dy);
+        g.ellipse(x + dx, y + dy, r, r * 0.58, 0, 0, 6.283);
+      }
+    };
+    mancha(56, 86, 116, 0.22, R0, 0.6, 4, 0.5); // borda úmida, macia
+    mancha(24, 46, 70, 0.3, R0 * 0.82, 0.58, 4, 0.6); // a água desce macia até a borda (sem contorno de adesivo)
+    g.fillStyle = "rgba(214,238,255,0.3)"; // lábio de baixo pegando luz
+    corpo(0.2, 0.55);
+    g.fill();
+    const gr = g.createLinearGradient(0, cy - R0 * 0.5, 0, cy + R0 * 0.5);
+    gr.addColorStop(0, "rgba(16,34,56,0.58)");
+    gr.addColorStop(1, "rgba(30,58,88,0.48)");
+    g.fillStyle = gr;
+    corpo(0, 0);
+    g.fill();
+    g.save();
+    corpo(0, 0);
+    g.clip();
+    // céu refletido: faixa clara e fria do lado de cima
+    const ce = g.createRadialGradient(cx - R0 * 0.2, cy - R0 * 0.3, 0, cx - R0 * 0.2, cy - R0 * 0.3, R0 * 0.55);
+    ce.addColorStop(0, "rgba(130,172,214,0.4)");
+    ce.addColorStop(1, "rgba(130,172,214,0)");
+    g.fillStyle = ce;
+    g.fillRect(0, 0, T, T);
+    g.restore();
+    g.strokeStyle = "rgba(236,248,255,0.7)"; // reflexo da luz
+    g.lineWidth = 0.6;
     g.beginPath();
-    g.moveTo(cx - 3, cy - 2);
-    g.lineTo(cx + 1, cy - 2.4);
+    g.moveTo(cx - 3, cy - 1.6);
+    g.lineTo(cx + 0.5, cy - 2);
+    g.stroke();
+    g.lineWidth = 0.45;
+    g.beginPath();
+    g.moveTo(cx + 1.8, cy - 2.1);
+    g.lineTo(cx + 2.6, cy - 2.2);
     g.stroke();
   }
   return c;
 }
+/** o clarão mais demorado que ainda cobre (x, y): quanto falta para ele apagar (o brilho é somado por cima da marca, e a
+ *  fuligem escura no meio do halo aparecia como um buraco no clarão) */
+function restoClarao(x: number, y: number) {
+  let r = 0;
+  for (const f of J.flashes || []) {
+    const dx = x - f.x,
+      dy = y - f.y,
+      alc = f.r * 1.2;
+    if (dx * dx + dy * dy < alc * alc) r = Math.max(r, f.max - f.t);
+  }
+  return r > 0 ? r + 0.12 : 0; // mais a cauda do halo da explosão
+}
 function novoDec(k: number, x: number, y: number, esc: number) {
+  const atraso = k === QUEIMA ? restoClarao(x, y) : 0;
   // perto de uma marca do mesmo tipo: renova e cresce um pouco (não empilha)
   for (let i = 0; i < nDec; i++) {
     const d = DEC[i];
     if (d.k === k && Math.abs(d.x - x) < 7 && Math.abs(d.y - y) < 5) {
-      d.t0 = J.t;
+      // já à vista: segue inteira (antes apagava e reacendia a cada golpe); ainda esperando: espera o clarão novo também
+      const idade = J.t - d.t0;
+      d.t0 = idade >= d.ent ? J.t - d.ent : Math.max(d.t0, J.t + atraso);
       d.esc = Math.min(1.35, d.esc + 0.08);
       decSujo = true;
       return;
@@ -898,7 +1032,7 @@ function novoDec(k: number, x: number, y: number, esc: number) {
   }
   let d: Decalque;
   if (nDec < DEC_MAX) {
-    d = DEC[nDec] || (DEC[nDec] = { k: 0, x: 0, y: 0, v: 0, t0: 0, dur: 0, esc: 1 });
+    d = DEC[nDec] || (DEC[nDec] = { k: 0, x: 0, y: 0, v: 0, t0: 0, dur: 0, esc: 1, ent: 0.12 });
     nDec++;
   } else {
     // cheio: sai a marca mais velha
@@ -910,7 +1044,8 @@ function novoDec(k: number, x: number, y: number, esc: number) {
   d.x = Math.round(x);
   d.y = Math.round(y);
   d.v = Math.floor(hash2(d.x, d.y, 7) * 3);
-  d.t0 = J.t;
+  d.t0 = J.t + atraso;
+  d.ent = atraso > 0 ? 0.35 : 0.12; // depois do clarão a fuligem assenta devagar
   d.dur = DUR_DEC[k];
   d.esc = esc;
   decSujo = true;
@@ -947,7 +1082,7 @@ export function marcarElemento(x: number, y: number, el: Elemento, n: number) {
     }
     if (solo === "gelo" || frio()) {
       // fogo na neve e no gelo: derrete (poça e vapor), não queima
-      novoDec(solo === "gelo" || forte ? POCA : MOLHADO, x, yc, forte ? 1.35 : 0.95);
+      novoDec(POCA, x, yc, forte ? 1.35 : 0.8); // sempre água parada (a mancha molhada lia como borrão cinza na neve)
       for (let i = 0; i < (forte ? 3 : 2); i++) novaPart(VAPOR, x + (i - 1) * 4, yc - 1, 1 + i * 2);
     } else if (solo !== "agua") novoDec(QUEIMA, x, yc, forte ? 1.4 : 0.85);
     else novaPart(VAPOR, x, yc, 1);
@@ -972,8 +1107,8 @@ let blocos: Uint8Array = new Uint8Array(0),
   bRows = 0;
 function alfaDec(d: Decalque, idade: number) {
   const q = idade / d.dur;
-  if (q >= 1) return 0;
-  const ent = Math.min(1, idade / 0.12);
+  if (q >= 1 || idade <= 0) return 0;
+  const ent = Math.min(1, idade / d.ent);
   return ent * (q < 0.55 ? 1 : 1 - (q - 0.55) / 0.45);
 }
 function redesenharDec(ox: number, oy: number) {
@@ -1322,6 +1457,7 @@ export function desenharVivoLuz(ox: number, oy: number) {
   for (let i = 0; i < nDec; i++) {
     const d = DEC[i],
       idade = J.t - d.t0;
+    if (idade < 0) continue; // queimado esperando o clarão apagar
     if (d.k === QUEIMA && idade < 2.6) {
       const a = 1 - idade / 2.6;
       for (let j = 0; j < 3; j++) {

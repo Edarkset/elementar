@@ -355,13 +355,23 @@ function comLuzPropria(q) {
 }
 // sombra projetada no chão a partir dos pés: cenário e horda pela direção do sol/lua do reino; herói, equipe e chefe
 // (passe `quem`) pela luz mais forte por perto, misturada com o céu
-export function sombraProjetada(spr, x, yPe, w, h, virar, forca, quem) {
+export function sombraProjetada(
+  spr,
+  x,
+  yPe,
+  w,
+  h,
+  virar,
+  forca,
+  quem,
+  dir // direção pronta (objetos do cenário com luz forte perto: 08l_cenario_vivo)
+) {
   if (!spr || QUAL === 0 || SIM.ativo) return;
   const A = nivelEscuro(),
     a = (0.36 - A * 0.3) * (forca || 1);
   if (a < 0.03) return;
   const q = comLuzPropria(quem),
-    d = q ? dirSombra(q) : dirSol(),
+    d = dir || (q ? dirSombra(q) : dirSol()),
     a0 = lg.globalAlpha;
   lg.save();
   lg.globalAlpha = a0 * a;

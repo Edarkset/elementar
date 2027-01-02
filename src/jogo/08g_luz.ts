@@ -383,14 +383,15 @@ export function sombraProjetada(
   h: number,
   virar: boolean,
   forca: number,
-  quem?: Quem
+  quem?: Quem,
+  dir?: { sx: number; sy: number } // direção pronta (objetos do cenário com luz forte perto: 08l_cenario_vivo)
 ) {
   if (!spr || QUAL === 0 || SIM.ativo) return;
   const A = nivelEscuro(),
     a = (0.36 - A * 0.3) * (forca || 1);
   if (a < 0.03) return;
   const q = comLuzPropria(quem),
-    d = q ? dirSombra(q) : dirSol(),
+    d = dir || (q ? dirSombra(q) : dirSol()),
     a0 = lg.globalAlpha;
   lg.save();
   lg.globalAlpha = a0 * a;

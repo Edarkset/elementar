@@ -15,7 +15,9 @@ import "./08l_cenario_vivo.js"; // ordem de carga: o módulo anterior primeiro (
 import { estBase, J, L, LINHA, R } from "./01_nucleo.js";
 import { ALVO_ARTE } from "./07c_cenario_arte.js";
 // lugar de cada papel (distância ao centro do herói, px) com inimigo perto e com a área calma
-const RAIO_LUTA = { frente: 26, dano_fisico: 34, dano_magico: 44, suporte: 21 };
+// com inimigo perto a equipe fica junta do lado da ameaça (golpes de elementos diferentes no mesmo grupo = reações):
+// vanguarda na frente, flanco ao lado, retaguarda atrás e de lado do herói, suporte colado no herói do lado da luta
+const RAIO_LUTA = { frente: 26, dano_fisico: 31, dano_magico: 32, suporte: 21 };
 const RAIO_CALMO = { frente: 25, dano_fisico: 28, dano_magico: 32, suporte: 22 };
 // leque atrás do herói andando, pelo lugar na equipe (como na formação antiga: dois nos lados e o terceiro atrás)
 const LEQUE = [[0], [-0.6, 0.6], [-0.78, 0.78, 0]];
@@ -209,14 +211,15 @@ export function moverEquipe(dt, P) {
     const m = contaPapel[papel],
       j = idxPapel.get(s);
     if (papel === "frente") aL += (j - (m - 1) / 2) * 0.6;
-    else if (papel === "dano_magico") aL += Math.PI + (j - (m - 1) / 2) * 0.7 + 0.25 * Math.sin(t * 0.35 + f);
-    else if (papel === "suporte") aL += Math.PI + (m > 1 ? (j ? 0.8 : -0.8) : 0.8 * jt.lado);
+    else if (papel === "dano_magico") aL += (m > 1 ? (j ? 1 : -1) : jt.lado) * (2 + 0.2 * Math.sin(t * 0.35 + f));
+    else if (papel === "suporte")
+      aL += m > 1 ? (j ? 0.75 : -0.75) : 0.75 * jt.lado; // o totem do Xamã cai no caminho da horda
     else {
       // flanco: troca de lado devagar, procurando o lado com menos inimigos
       if (!s._fFlanco || (t + f) % (7 + jt.pausa * 0.4) < dt) s._fFlanco = ladoLivre(P, aL, rL, s._fFlanco || jt.lado);
       let lado = s._fFlanco;
       if (m > 1 && j === 1) lado = -(idxFlanco(eq, s) || jt.lado);
-      aL += lado * (1.5 + 0.2 * Math.sin(t * 0.5 + f));
+      aL += lado * (1.15 + 0.15 * Math.sin(t * 0.5 + f));
     }
     const w = EST.temTheta ? EST.w : 0;
     let at = misturaAng(aC, aL, w),
@@ -388,10 +391,10 @@ function maisPerto(s, P, coleira) {
 function ladoLivre(P, th, r, atual) {
   let c1 = 0,
     c2 = 0;
-  const x1 = P.x + Math.cos(th + 1.5) * r,
-    y1 = P.y + Math.sin(th + 1.5) * r,
-    x2 = P.x + Math.cos(th - 1.5) * r,
-    y2 = P.y + Math.sin(th - 1.5) * r;
+  const x1 = P.x + Math.cos(th + 1.15) * r,
+    y1 = P.y + Math.sin(th + 1.15) * r,
+    x2 = P.x + Math.cos(th - 1.15) * r,
+    y2 = P.y + Math.sin(th - 1.15) * r;
   for (const e of J.inimigos) {
     if (e.hp <= 0) continue;
     if ((e.x - x1) ** 2 + (e.y - y1) ** 2 < 900) c1++;

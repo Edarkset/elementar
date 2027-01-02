@@ -9,6 +9,7 @@ import { arteMonstro } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
 import { versaoHi } from "./07c_cenario_arte.js";
 import { custo, LENDA, passiva } from "./08f_lendas.js";
+import { comecarIra } from "./08k_ira.js";
 import { toast } from "./10_desenho.js";
 import { menu } from "./11_menu.js";
 // ================================================================ utilidades
@@ -121,30 +122,37 @@ export function somNota(f, dur, tipo, vol, atraso, f2) {
   o.start(t);
   o.stop(t + dur + 0.02);
 }
+// um segundo de ruído criado uma vez: cada som toca um trecho sorteado dele com o volume caindo (antes cada golpe criava e
+// preenchia um buffer novo em JS, até ~20 vezes por segundo)
+let RUIDO = null;
 export function somRuido(dur, vol, atraso, corte) {
   const c = SOM.ctx,
-    t = c.currentTime + (atraso || 0),
-    n = Math.ceil(c.sampleRate * dur),
-    buf = c.createBuffer(1, n, c.sampleRate),
-    d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    t = c.currentTime + (atraso || 0);
+  if (!RUIDO || RUIDO.sampleRate !== c.sampleRate) {
+    const n = c.sampleRate;
+    RUIDO = c.createBuffer(1, n, n);
+    const d = RUIDO.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  }
   const s = c.createBufferSource(),
     f = c.createBiquadFilter(),
-    g = c.createGain();
+    g = c.createGain(),
+    dd = Math.min(0.95, dur);
   f.type = "lowpass";
   f.frequency.value = corte || 2000;
-  g.gain.value = vol;
-  s.buffer = buf;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.linearRampToValueAtTime(0.0001, t + dd);
+  s.buffer = RUIDO;
   s.connect(f);
   f.connect(g);
   g.connect(SOM.mestre);
-  s.start(t);
+  s.start(t, Math.random() * (1 - dd), dd);
 }
 // cada som tem um intervalo mínimo para não virar chiado quando muita coisa acontece junto
 export function som(nome, x) {
   if (!SOM.ctx || SIM.ativo || (META.som && META.som.mudo)) return;
   const agora = performance.now(),
-    min = { acerto: 45, moeda: 35, tic: 30, gema: 28, critico: 70 }[nome] || 0;
+    min = { acerto: 45, moeda: 35, tic: 30, gema: 28, critico: 70, abate: 40, contato: 200 }[nome] || 0;
   if (agora - (SOM.ult[nome] || 0) < min) return;
   SOM.ult[nome] = agora;
   const v = META.som && META.som.vol != null ? META.som.vol : 1;
@@ -154,8 +162,9 @@ export function som(nome, x) {
       somNota(2093, 0.16, "square", 0.05 * v, 0.06);
       break;
     case "gema": {
+      // sobe uma nota a cada 2 cristais: um ímã de 200 cristais ainda sobe a escala inteira em vez de ficar na nota mais alta
       const ESC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],
-        n = Math.min(ESC.length - 1, x || 0),
+        n = Math.min(ESC.length - 1, Math.floor((x || 0) / 2)),
         f = 880 * Math.pow(2, ESC[n] / 12);
       somNota(f, 0.07, "sine", 0.045 * v);
       somNota(f * 2, 0.05, "triangle", 0.015 * v, 0.01);
@@ -192,17 +201,49 @@ export function som(nome, x) {
       somNota(1568, 1, "sine", 0.06 * v, 0.5);
       break;
     case "acerto":
-      somRuido(0.05, 0.05 * v, 0, 1600);
+      somRuido(0.05, 0.05 * v, 0, 1600 * (0.94 + Math.random() * 0.12)); // tom variando ±6%: não cansa o ouvido
+      break;
+    case "abate": {
+      // "pop" do abate, mais grave para inimigo grande (x = tamanho). O tom sobe com a sequência de abates (até uma quinta
+      // na Aniquilação): entre um degrau da Sequência e o próximo, o ouvido sente a onda crescendo
+      const nSeq = J && J.janelaAbates ? Math.min(40, J.janelaAbates.length) : 0,
+        f = (x && x > 1 ? 420 : 640) * Math.pow(2, ((nSeq / 40) * 7) / 12) * (0.98 + Math.random() * 0.04);
+      somNota(f, 0.06, "triangle", 0.035 * v, 0, f * 0.6);
+      break;
+    }
+    case "contato":
+      somNota(150 * (0.94 + Math.random() * 0.12), 0.09, "sawtooth", 0.05 * v, 0, 90);
       break;
     case "critico":
       somNota(880, 0.08, "square", 0.06 * v, 0, 1760);
       somRuido(0.06, 0.08 * v, 0, 3000);
       break;
+    case "degrau": {
+      // escada do cassino: cada passo (casa do baú que para, anel da Detonação, balanço do selo) uma nota acima na pentatônica
+      const E = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],
+        f = 523 * Math.pow(2, E[Math.max(0, Math.min(10, x || 0))] / 12);
+      somNota(f, 0.12, "triangle", 0.08 * v);
+      somNota(f * 1.5, 0.18, "sine", 0.035 * v, 0.03);
+      break;
+    }
     case "combo":
       [659, 880, 1175].forEach((f, i) => somNota(f, 0.18, "square", 0.06 * v, i * 0.05));
       break;
     case "dano":
       somNota(160, 0.15, "sawtooth", 0.07 * v, 0, 70);
+      break;
+    case "fase2":
+      somNota(98, 0.9, "sawtooth", 0.12 * v, 0, 49);
+      somRuido(0.5, 0.08 * v, 0, 1200);
+      [392, 370, 349].forEach((f, i) => somNota(f, 0.3, "square", 0.05 * v, 0.1 + i * 0.12));
+      break;
+    case "codice":
+      somRuido(0.12, 0.05 * v, 0, 5000);
+      [784, 1047, 1568].forEach((f, i) => somNota(f, 0.4, "sine", 0.07 * v, 0.06 + i * 0.09));
+      break;
+    case "estouro":
+      [220, 277, 330, 440].forEach((f, i) => somNota(f, 0.25, "sawtooth", 0.06 * v, i * 0.08));
+      somRuido(0.7, 0.06 * v, 0.1, 2500);
       break;
     case "chefe":
       somNota(73, 1.2, "sawtooth", 0.12 * v, 0, 55);
@@ -224,8 +265,10 @@ export const PLAT = window.Plataforma || {
   gravarSave: (k, t) => {
     try {
       localStorage.setItem(k, t);
+      return true;
     } catch (e) {
       relatar("save: o navegador recusou gravar (modo privado ou sem espaço)", e, true);
+      return false;
     }
   },
   conquista() {}
@@ -254,11 +297,46 @@ export function lerSave(texto = PLAT.lerSave(CHAVE)) {
   }
   return lido;
 }
+// gravação recusada (disco cheio, arquivo preso pelo antivírus/OneDrive, cota do navegador): avisa o jogador na tela,
+// no máximo a cada 60 s, em vez de deixar ele jogar achando que está salvo
+let avisoSaveT = -1e9;
+export function avisarSaveFalhou(erro) {
+  relatar("save: não foi possível gravar o progresso", erro, true);
+  const agora = performance.now();
+  if (agora - avisoSaveT < 60000 || typeof document === "undefined" || !document.body) return;
+  avisoSaveT = agora;
+  let el = document.getElementById("avisoSave");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "avisoSave";
+    el.setAttribute("role", "alert");
+    el.style.cssText =
+      "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;max-width:min(92vw,520px);padding:10px 14px;border-radius:10px;background:#5a1620;color:#fff;font:600 14px/1.35 system-ui,sans-serif;box-shadow:0 4px 18px #0008;text-align:center";
+    document.body.append(el);
+  }
+  el.textContent = "Não foi possível salvar o progresso. Libere espaço no aparelho ou feche o programa que está usando o arquivo.";
+  el.hidden = false;
+  setTimeout(() => el && (el.hidden = true), 7000);
+}
+// gravar no meio do combate trava o quadro no desktop (arquivo + antivírus/OneDrive): o que não é urgente marca o save
+// como pendente e ele sai na próxima gravação normal (fim de mapa, telas, pausa) ou quando o jogo some da tela
+let gravarPendente = false;
+export function gravarDepois() {
+  gravarPendente = true;
+}
+export function gravarSePendente() {
+  if (gravarPendente) gravar();
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => document.hidden && gravarSePendente());
+  addEventListener("pagehide", gravarSePendente);
+}
 export function gravar() {
+  gravarPendente = false;
   try {
-    PLAT.gravarSave(CHAVE, textoSave(META, RUN_SALVA));
+    if (PLAT.gravarSave(CHAVE, textoSave(META, RUN_SALVA)) === false) avisarSaveFalhou();
   } catch (e) {
-    relatar("save: não foi possível gravar o progresso", e, true);
+    avisarSaveFalhou(e);
   }
 }
 export const salvo = lerSave();
@@ -284,9 +362,29 @@ if (!META.dex) {
 export let RUN_SALVA = salvo.run;
 // ================================================================ sprites procedurais (placeholders da arte final)
 export const cacheSpr = new Map();
-if (document.fonts && document.fonts.load) {
-  for (const f of ['800 20px "Cinzel"', '900 20px "Nunito"', '600 14px "Nunito"']) document.fonts.load(f).catch(() => {});
+// ================================================================ fontes
+// As famílias moram no css (:root, --fonte-titulo, --fonte-texto e --fonte-numero em css/estilo.css; os arquivos em css/fontes.css).
+// O canvas usa estas três, lidas de lá na carga: trocar a fonte do jogo é mudar só o css. O valor inicial vale até a leitura
+// (e no Node, onde não há css)
+/** títulos e letreiros (combo, brado, anúncio, nome do mapa) */
+export let FONTE_TITULO = "serif";
+/** texto corrido, rótulos e falas */
+export let FONTE_TEXTO = "sans-serif";
+/** números (dano, combo, placar, % do chefe) */
+export let FONTE_NUM = "sans-serif";
+export function lerFontes() {
+  if (typeof getComputedStyle !== "function") return;
+  const st = getComputedStyle(document.documentElement),
+    v = (k, atual) => st.getPropertyValue(k).trim() || atual;
+  FONTE_TITULO = v("--fonte-titulo", FONTE_TITULO);
+  FONTE_TEXTO = v("--fonte-texto", FONTE_TEXTO);
+  FONTE_NUM = v("--fonte-numero", FONTE_NUM);
+  // baixa já os pesos que o canvas usa: o primeiro letreiro não sai na fonte reserva (o canvas não troca sozinho como o html)
+  if (document.fonts && document.fonts.load)
+    for (const f of [`800 20px ${FONTE_TITULO}`, `900 20px ${FONTE_NUM}`, `600 14px ${FONTE_TEXTO}`, `800 14px ${FONTE_TEXTO}`])
+      document.fonts.load(f).catch(() => {});
 }
+lerFontes();
 export function semente(s) {
   let h = 2166136261;
   for (const c of s) {
@@ -356,6 +454,7 @@ export function gerarSprite(seed, n, base, op = {}) {
 export const cacheBranco = new WeakMap();
 // versão de alta resolução (se a arte tiver original) para silhuetas e clarões: senão viram blocos quando ampliados
 export function baseHi(spr) {
+  if (spr && spr._hi && typeof Q !== "undefined" && Q > 1) return spr._hi; // versão lisa pronta (herói, estátua): silhuetas do mesmo desenho
   return (spr && spr._src && typeof Q !== "undefined" && Q > 1 && typeof versaoHi === "function" && versaoHi(spr, Q * 1.25)) || spr;
 }
 export function branco(spr) {
@@ -392,9 +491,11 @@ export function spriteOvo(el, rar) {
   const casca =
     rar === "lendario"
       ? ["#fff4c4", "#f0c860", "#a8741c"]
-      : rar === "raro"
-        ? ["#ffffff", "#d4dce6", "#8a96a8"]
-        : ["#fffaf0", "#ece2cc", "#b8a888"];
+      : rar === "epico"
+        ? ["#f4e8ff", "#c49ae8", "#6e3fa0"]
+        : rar === "raro"
+          ? ["#ffffff", "#d4dce6", "#8a96a8"]
+          : ["#fffaf0", "#ece2cc", "#b8a888"];
   const forma = () => {
     g.beginPath();
     g.moveTo(W / 2, H * 0.04);
@@ -601,8 +702,10 @@ export function redimensionar() {
   W = cv.clientWidth;
   H = cv.clientHeight;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  cv.width = Math.round(W * dpr);
-  cv.height = Math.round(H * dpr);
+  // reatribuir width limpa e realoca o canvas: só quando o tamanho muda de fato (a barra de endereço do celular e a troca
+  // de qualidade chamavam isto sem mudar nada)
+  if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr);
+  if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   S = Math.max(2, Math.min(W, H) / ZOOM_MUNDO);
   VW = Math.ceil(W / S);
@@ -616,8 +719,8 @@ export function redimensionar() {
       k = Math.max(1, Math.ceil(Math.sqrt((VW * VH * cheio * cheio) / lim) - 1e-9));
     Q = SIM.ativo ? 1 : Math.max(1, cheio / k);
   }
-  lo.width = Math.round(VW * Q);
-  lo.height = Math.round(VH * Q);
+  if (lo.width !== Math.round(VW * Q)) lo.width = Math.round(VW * Q);
+  if (lo.height !== Math.round(VH * Q)) lo.height = Math.round(VH * Q);
   lg.setTransform(Q, 0, 0, Q, 0, 0);
 }
 addEventListener("resize", redimensionar);
@@ -628,7 +731,10 @@ export function medirHud() {
   const h = $("hud");
   if (!h || !h.offsetHeight) return;
   HUD_BAIXO = h.offsetTop + h.offsetHeight;
-  $("combo").style.top = HUD_BAIXO + 4 + "px";
+  $("jogo")?.style.setProperty("--hud-baixo", HUD_BAIXO + "px"); // combo, brado e queda do combo ficam logo abaixo do HUD (css)
+  // fim da linha do XP (selo "Nv"): no celular deitado o combo começa logo abaixo dele, ao lado dos chips (css)
+  const xp = h.querySelector(".linha-xp");
+  if (xp) $("jogo")?.style.setProperty("--hud-xp", h.offsetTop + xp.offsetTop + xp.offsetHeight + "px");
 }
 if (typeof ResizeObserver === "function") new ResizeObserver(medirHud).observe($("hud"));
 /** a run em andamento (null no menu) */
@@ -681,6 +787,7 @@ export function novoSelo() {
 export function novaRun(pacto, inicial) {
   R = {
     pacto,
+    inicial,
     selos: [novoSelo(), novoSelo(), novoSelo()],
     reserva: [],
     ninho: [],
@@ -708,6 +815,7 @@ export function novaRun(pacto, inicial) {
   } // Herança do Santuário
   R.reviverMeta = nivelLoja("chance");
   R.recordeAntes = META.recorde;
+  comecarIra(); // juramentos da Mesa (Ira dos Reinos); com a Mesa vazia não muda nada
 }
 export const ativos = () => R.selos.filter(s => s.mon);
 export const L = s => LINHA[s.mon.id];
@@ -791,7 +899,14 @@ export const LOJA = [
   { id: "oraculo", nome: "Visão do Oráculo", max: 1, base: 260, val: 1, txt: "+1 portal para escolher ao fim de cada mapa" },
   { id: "chance", nome: "Segunda Chance", max: 1, base: 420, val: 1, txt: "uma vez por run, a equipe se levanta com metade da vida" }
 ];
-export const nivelLoja = id => (META.loja && META.loja[id]) || 0;
+// nível sempre dentro de [0, máximo]: um save com 1e12 travava a aba num laço ao começar a run
+/** texto que pode ter vindo do save (ou de fora) vira texto puro antes de entrar num innerHTML */
+export const escHtml = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+export const nivelLoja = id => {
+  const it = LOJA.find(x => x.id === id),
+    n = Math.floor(+((META.loja && META.loja[id]) || 0)) || 0;
+  return Math.max(0, Math.min(it ? it.max : 0, n));
+};
 export function bonusLoja(id) {
   const it = LOJA.find(x => x.id === id);
   return 1 + (it ? it.val * nivelLoja(id) : 0);
@@ -980,18 +1095,19 @@ export function atualizarReliquias(dt) {
     }
   }
   if (temRel("Espelho Mágico")) {
+    // revida quando a equipe foi ferida desde o último clarão (1 vez por segundo). Antes comparava o danoRec, que se
+    // estabiliza com a horda encostada, e o clarão quase nunca saía no caso que o texto promete
     J.tEsp = (J.tEsp || 0) - dt;
-    const dr = J.danoRec || 0;
-    if (J.tEsp <= 0 && dr > (J._drEsp || 0) + 0.5) {
+    if (J.tEsp <= 0 && (J.feridoEsp || 0) > 0.5) {
       J.tEsp = 1;
-      J._drEsp = dr;
+      J.feridoEsp = 0;
       const f = FONTE;
       FONTE = "reliquia";
       const dm = danoMedioEquipe() * 3;
       emArea(P.x, P.y, 32, e => ferir(e, dm, "luz"));
       FONTE = f;
       anel(P.x, P.y, 32, "#e8f4ff", 0.6);
-    } else if (J.tEsp <= 0) J._drEsp = dr;
+    }
   }
 }
 // Afinidade da Lenda: cada monstro da equipe com um dos 2 elementos da Lenda reforça a equipe, com retorno decrescente
@@ -1014,6 +1130,15 @@ export function afinidadeLenda(eq) {
     chip: n || natal ? `${l.nome.split(",")[0].split(" ")[0]} ${"★".repeat(n)}${natal ? " · Terra Natal" : ""}` : null
   };
 }
+/** regras das sinergias de 3 (Caçador 3 e Invocador 3 já tinham as suas: perfurar e servo extra) */
+export const REGRA_3 = {
+  assassino: { nome: "Execução", desc: "Inimigo comum abaixo de 15% de vida morre no golpe." },
+  guardiao: { nome: "Espinhos", desc: "Quem encosta na equipe leva o dano dos Guardiões de volta." },
+  mistico: { nome: "Segundo Fôlego", desc: "Uma vez a cada 3 mapas, a equipe volta com 30% de vida." },
+  guerreiro: { nome: "Fúria", desc: "Até +40% de dano conforme a vida da equipe cai (máximo com 43% de vida)." },
+  cacador: { nome: "Perfurar", desc: "As flechas atravessam ao menos 3 inimigos." },
+  invocador: { nome: "Legião", desc: "Cada Invocador chama um servo a mais." }
+};
 export function calcularSinergia() {
   const rg = D.regras,
     eq = ativos(),
@@ -1046,7 +1171,7 @@ export function calcularSinergia() {
       const s = rg.sinergia_classe[c][Math.min(n, 3)];
       dano *= s.dps;
       vida *= s.ehp;
-      chips.push(`${D.classes[c].nome} ${Math.min(n, 3)}`);
+      chips.push(`${D.classes[c].nome} ${Math.min(n, 3)}${n >= 3 && REGRA_3[c] ? " · " + REGRA_3[c].nome : ""}`);
     }
   for (const [li, n] of Object.entries(lc))
     if (n >= 2) {
@@ -1087,12 +1212,25 @@ export function calcularSinergia() {
     dano *= pb.dano;
     chips.push("Aliança Dupla");
   }
-  R.elos.forEach(e => chips.push(e));
+  R.elos.forEach(e => chips.push(escHtml(e))); // vem do save: entra como texto, nunca como HTML
+  if (J && J.furiosa) chips.push("Horda furiosa");
   const af = afinidadeLenda(eq);
   dano *= af.dano;
   vida *= af.vida;
   if (af.chip) chips.push(af.chip);
+  // sinergias de 3 com regra: juntar 3 da mesma classe muda como o time joga, não só o número
+  const regra = c => (cc[c] || 0) >= 3;
+  if (!SIM.ativo && J)
+    for (const [c, txt] of Object.entries(REGRA_3))
+      if (regra(c) && !(R.regrasVistas || []).includes(c)) {
+        R.regrasVistas = [...(R.regrasVistas || []), c];
+        toast(`<b>${D.classes[c].nome} 3: ${txt.nome}</b><br><small>${txt.desc}</small>`, true);
+      }
   SIN = {
+    execucao: regra("assassino"),
+    espinhos: regra("guardiao"),
+    folego: regra("mistico"),
+    furia: regra("guerreiro"),
     dano: dano * rm.dano,
     vida: vida * rm.vida,
     cad: rm.cad,
@@ -1109,8 +1247,10 @@ export function calcularSinergia() {
     J.vidaMax = Math.max(1, nova);
     if (antes > 1) J.vida = Math.min(J.vidaMax, (J.vida * J.vidaMax) / antes);
   }
+  // Ira dos Reinos: chip nas cores da Mesa enquanto a run leva juramentos (fora de SIN.chips: só exibição)
   $("chips").innerHTML =
     R.pacto.map(el => `<span class="chip el" style="color:${COR[el]}">${NOME_EL(el)}</span>`).join("") +
+    (R.ira && R.ira.pts > 0 ? `<span class="chip ira">Ira ${R.ira.pts}</span>` : "") +
     chips.map(c => `<span class="chip">${c}</span>`).join("");
 }
 // ajuste fino por classe, a partir de 40 partidas simuladas: assassino, xamã, caçador e invocador chegavam ~2 mapas
@@ -1192,6 +1332,15 @@ export function defAutor(v) {
 }
 export function defPausado(v) {
   return (pausado = v);
+}
+// relógio do desenho (s): anda com o jogo na tela e para em pausa, baú, cartas e cenas. Efeitos curtos de tela (queda do
+// chefe, estouro de saque, arco das gemas) usam este relógio: não acabam escondidos atrás de um baú. Não entra na simulação.
+let RELOGIO_DESENHO = 0;
+export function passoRelogioDesenho(dt) {
+  RELOGIO_DESENHO += Math.min(0.1, Math.max(0, dt || 0));
+}
+export function relogioDesenho() {
+  return RELOGIO_DESENHO;
 }
 export function defRodando(v) {
   return (rodando = v);

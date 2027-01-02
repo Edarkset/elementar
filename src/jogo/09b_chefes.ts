@@ -3,10 +3,14 @@ import "./09_criaturas.js"; // ordem de carga: o módulo anterior primeiro (docs
 import {
   agendar,
   ativos,
+  baseHi,
   COR,
   ctx,
   ELS,
   escolha,
+  FONTE_NUM,
+  FONTE_TEXTO,
+  FONTE_TITULO,
   H,
   HUD_BAIXO,
   J,
@@ -27,7 +31,7 @@ import { anel, danoSimples, parar, particulas, raio, texto, tremor } from "./02_
 import { aplicarElementoNoSolo, CEL, DUR, frio, soloEm } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { brasa, CH, danificarProp, gerarPedaco, MAT, novoProp, quebrar } from "./07_cenario.js";
-import { silhueta, silhuetaMundo, spriteProp } from "./07b_cenario_desenho.js";
+import { silhuetaMundo, spriteProp } from "./07b_cenario_desenho.js";
 import { impactoArte, quadroEfeito } from "./07c_cenario_arte.js";
 import { estruturaU, sairDoAbismo } from "./07d_estrutura.js";
 import { ameacaDiretor } from "./08_horda.js";
@@ -35,6 +39,7 @@ import { particulasEl } from "./08b_efeitos.js";
 import { tal } from "./08d_poderes.js";
 import { evento } from "./08e_conquistas.js";
 import { custo, passiva } from "./08f_lendas.js";
+import { limiarFase2 } from "./08k_ira.js";
 import { GOLPES } from "./09c_golpes.js";
 // ================================================================ chefes: golpes característicos, perigos anunciados e segunda fase
 // Regra de justiça: tudo o que machuca aparece antes como uma marca no chão (círculo, linha, cone ou anel).
@@ -67,6 +72,7 @@ export function feriJogador(dano: number, el: Elemento) {
   }
   J.vida -= dano;
   J.danoRec = (J.danoRec || 0) + dano;
+  J.feridoEsp = (J.feridoEsp || 0) + dano;
   R.st.recBala += dano;
   tremor(2.5);
   som("dano");
@@ -170,10 +176,10 @@ export function empurrarProps(x: number, y: number, r: number, forca: number) {
 }
 
 // ---------------------------------------------------------------- inteligência do chefe
-// cansaço: depois de 75 s de luta o chefe recebe cada vez mais dano (2x aos 105 s, 3x aos 135 s); evita lutas intermináveis em encontros desfavoráveis
 export function fadigaChefe(e: Inimigo) {
   if (!e.chefe || J.tChefe == null) return 1;
-  return 1 + Math.max(0, J.t - J.tChefe - 75) / 30;
+  // cansaço: a partir de 30 s de luta o chefe toma cada vez mais dano (+1× a cada 5 s): luta longa vira espetáculo, não esponja (p90 ≤ 100 s)
+  return 1 + Math.max(0, J.t - J.tChefe - 30) / 5;
 }
 export function anunciar(e: { el: Elemento }, txt: string, sub?: string) {
   J.anuncio = { txt, sub: sub || "", vida: sub ? 3.2 : 1.8, cor: COR[e.el] || "#ffd34a" };
@@ -277,7 +283,7 @@ export function iaChefe(e: Inimigo, dt: number, P: Ponto) {
     return true;
   }
   // segunda fase: o cenário muda
-  if (e.chefe && ia.fase === 1 && e.hp < e.max * 0.5 && def.fase2) {
+  if (e.chefe && ia.fase === 1 && e.hp < e.max * limiarFase2(e) && def.fase2) {
     ia.fase = 2;
     ia.trocaFase = 1.4;
     faseDois(e, def.fase2);
@@ -474,6 +480,8 @@ export function faseDois(e: Inimigo, f) {
   anunciar(e, f.nome, f.desc);
   tremor(8);
   parar(0.1);
+  J.lento = Math.max(J.lento || 0, 0.5); // a virada de fase em câmera lenta: o momento se vê
+  som("fase2");
   J.flash = { cor: COR[e.el] || "#ffffff", vida: 0.25 };
   anel(e.x, e.y, 60, COR[e.el], 0.8);
   const cx = (P.x + e.x) / 2,
@@ -975,27 +983,37 @@ export let ESCURO: HTMLCanvasElement | null = null;
 // silhueta para o brilho: corta o fundo quase transparente de algumas artes (virava um quadrado aceso em volta do bicho)
 export const cacheSilB = new WeakMap();
 export function silhuetaBrilho(spr: HTMLCanvasElement, cor: string) {
-  let m = cacheSilB.get(spr);
+  // chave pela versão nítida: quando ela é refeita (tinta de contorno, qualidade) o brilho acompanha e o velho é liberado
+  const b = baseHi(spr);
+  let m = cacheSilB.get(b);
   if (!m) {
     m = {};
-    cacheSilB.set(spr, m);
+    cacheSilB.set(b, m);
   }
   if (m[cor]) return m[cor];
-  const c = silhueta(spr, cor),
+  // o corte do alfa (leitura da imagem de volta, cara: trava o quadro com GPU) é feito uma vez por quadro de arte, na
+  // máscara branca; as outras cores saem dela tingidas, sem ler de novo. Direto da versão nítida: a silhueta cheia de
+  // antes era só um passo (um canvas a mais, do mesmo tamanho, guardado para sempre por quadro de arte e cor)
+  const branca = cor !== "#ffffff" ? silhuetaBrilho(spr, "#ffffff") : null,
     o = document.createElement("canvas");
-  o.width = c.width;
-  o.height = c.height;
+  o.width = b.width;
+  o.height = b.height;
   const g = o.getContext("2d")!;
-  g.drawImage(c, 0, 0);
-  try {
-    const im = g.getImageData(0, 0, o.width, o.height),
-      d = im.data;
-    for (let i = 3; i < d.length; i += 4) d[i] = d[i] < 70 ? 0 : Math.min(255, (d[i] - 70) * 1.4);
-    g.putImageData(im, 0, 0);
-  } catch (e) {
-    relatar("brilho dos inimigos: imagem não pôde ser lida", e);
-  }
-  if (c._suave) o._suave = true;
+  g.drawImage(branca || b, 0, 0);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = cor;
+  g.fillRect(0, 0, o.width, o.height);
+  g.globalCompositeOperation = "source-over";
+  if (!branca)
+    try {
+      const im = g.getImageData(0, 0, o.width, o.height),
+        d = im.data;
+      for (let i = 3; i < d.length; i += 4) d[i] = d[i] < 70 ? 0 : Math.min(255, (d[i] - 70) * 1.4);
+      g.putImageData(im, 0, 0);
+    } catch (e) {
+      relatar("brilho dos inimigos: imagem não pôde ser lida", e);
+    }
+  if (b !== spr) o._suave = true;
   m[cor] = o;
   return o;
 }
@@ -1016,6 +1034,7 @@ export function desenharBrilhoInimigos() {
       au = e.chefe || e.mini ? 1.3 : 1.22;
     lg.save();
     lg.translate(v.x, v.y);
+    if (v.rot) lg.rotate(v.rot); // gira junto com a inclinação do corpo
     lg.scale(v.virar ? -1 : 1, 1);
     lg.globalAlpha = 0.45 * pul;
     lg.drawImage(silhuetaBrilho(v.spr, cor), (-v.w * au) / 2, -v.h * au + (au - 1) * v.h * 0.1, v.w * au, v.h * au); // aura
@@ -1061,73 +1080,128 @@ export function desenharEscuridao(ox: number, oy: number) {
       furo(a * CEL + 4, b * CEL + 4, 14);
     }
   }
+  // os clarões (reação, crítico, Combinado) também abrem a escuridão: antes o golpe grande acontecia no escuro
+  let nf = 0;
+  for (const f of J.flashes || []) {
+    if (++nf > 16) break;
+    const k = 1 - f.t / f.max;
+    if (k > 0.05) furo(f.x, f.y, f.r * 0.6 * k);
+  }
   lg.drawImage(ESCURO, -1, -1, VW + 2, VH + 2);
 }
 // barra do chefe e anúncio do golpe
 // aviso grande no alto da tela (chefe, eventos do mapa); sem chefe, fica um pouco abaixo do HUD
 export function desenharAnuncio(y?: number) {
-  if (!J.anuncio) return;
-  if (y == null) y = Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 70);
-  if (J.anuncio) {
-    const a = J.anuncio;
-    ctx.globalAlpha = Math.min(1, a.vida * 1.5);
-    ctx.textAlign = "center";
-    ctx.font = `800 20px "Cinzel", Georgia, serif`;
-    ctx.lineWidth = 4;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(18,14,26,.9)";
-    ctx.strokeText(a.txt, W / 2, y + 36);
-    ctx.fillStyle = a.cor;
-    ctx.fillText(a.txt, W / 2, y + 36);
-    if (a.sub) {
-      ctx.font = `13px "Nunito", system-ui, sans-serif`;
-      ctx.fillStyle = "#f2e7c9";
-      const pal = a.sub.split(" "),
-        linhas: string[] = [];
-      let l = "";
-      for (const p of pal) {
-        if ((l + " " + p).length > 44) {
-          linhas.push(l);
-          l = p;
-        } else l = l ? l + " " + p : p;
-      }
-      linhas.push(l);
-      linhas.forEach((t, i) => ctx.fillText(t, W / 2, y + 56 + i * 16));
+  const a = J.anuncio;
+  if (!a) return;
+  ctx.font = `700 14px ${FONTE_TEXTO}`; // o mesmo peso com que a linha é desenhada
+  const linhas: string[] = [];
+  if (a.sub) {
+    let l = "";
+    for (const p of a.sub.split(" ")) {
+      if ((l + " " + p).length > 44) {
+        linhas.push(l);
+        l = p;
+      } else l = l ? l + " " + p : p;
     }
-    ctx.globalAlpha = 1;
+    linhas.push(l);
   }
+  // o aviso fica embaixo, no centro, logo acima da faixa do chefe: o meio da tela é do herói e o alto é do combo (em tela
+  // estreita, celular em pé, os selos e botões ocupam a base e ele volta para o alto)
+  const yt =
+    W >= 600 || telaCurta() ? H - 74 - Math.max(0, linhas.length - 1) * 17 : (y ?? Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 70)) + 36;
+  ctx.globalAlpha = Math.min(1, a.vida * 1.5);
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(18,14,26,.92)";
+  ctx.font = `800 21px ${FONTE_TITULO}`;
+  ctx.lineWidth = 5;
+  ctx.strokeText(a.txt, W / 2, yt);
+  ctx.fillStyle = a.cor;
+  ctx.fillText(a.txt, W / 2, yt);
+  ctx.font = `700 14px ${FONTE_TEXTO}`;
+  ctx.lineWidth = 3.5;
+  linhas.forEach((l, i) => {
+    ctx.strokeText(l, W / 2, yt + 21 + i * 17);
+    ctx.fillStyle = "#f2e7c9";
+    ctx.fillText(l, W / 2, yt + 21 + i * 17);
+  });
+  ctx.globalAlpha = 1;
 }
+/** celular deitado (ou janela baixa): pouca altura acima do herói */
+export const telaCurta = () => H < 500 && W > H;
 export function desenharBarraChefe() {
   const ch = J.chefeVivo && J.chefeVivo.hp > 0 ? J.chefeVivo : J.inimigos.find(e => e.mini && e.hp > 0);
   if (!ch) {
     desenharAnuncio();
     return;
   }
-  const w = Math.min(W * 0.84, 420),
+  // faixa fixa logo abaixo do HUD (nome em cima, barra de 10 px, "%" à direita, losango na troca de fase): combo, brado e
+  // queda do combo descem para baixo dela (body.com-chefe), e nada do centro da tela fica coberto
+  // faixa embaixo, no centro (como no Hades): o alto da tela fica para o combo e o meio para o herói. Em tela estreita
+  // (celular em pé) os selos e os botões ocupam a base inteira e ela volta para logo abaixo do HUD
+  const embaixo = W >= 600,
+    w = embaixo ? Math.min(W * 0.46, 420) : Math.min(W * 0.84, 420),
     x = (W - w) / 2,
-    y = Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 70),
+    y = embaixo ? H - 30 : HUD_BAIXO + 24,
+    bh = 10,
     frac = Math.max(0, ch.hp / ch.max);
   ctx.globalAlpha = 0.92;
   ctx.fillStyle = "rgba(18,14,26,.85)";
-  ctx.fillRect(x - 4, y - 20, w + 8, 32);
+  ctx.fillRect(x - 6, y - 20, w + 12, bh + 26);
   ctx.fillStyle = "#3a2a30";
-  ctx.fillRect(x, y, w, 7);
+  ctx.fillRect(x, y, w, bh);
+  // rastro: a parte que acabou de sair fica clara e desce atrasada (cada golpe forte se vê na barra)
+  ch.hpVis = Math.max(frac, Math.min(1, ch.hpVis ?? frac));
+  const agora = performance.now(),
+    dtBarra = Math.min(0.1, (agora - (ch.tBarra ?? agora)) / 1000); // tempo real entre quadros (120 Hz não corre o dobro)
+  ch.tBarra = agora;
+  if (ch.hpVis > frac) {
+    ctx.fillStyle = "#fff6e0";
+    ctx.fillRect(x + w * frac, y, w * (ch.hpVis - frac), bh);
+    ch.hpVis = Math.max(frac, ch.hpVis - ((ch.tRastro ?? 0) > 0 ? 0 : 0.72 * dtBarra));
+    ch.tRastro = (ch.tRastro ?? 0.35) - dtBarra;
+  } else ch.tRastro = 0.35;
   ctx.fillStyle = ch.imortal ? "#c8c8e0" : ch.chefe ? "#d6ab4f" : "#e06a5a";
-  ctx.fillRect(x, y, w * frac, 7);
+  ctx.fillRect(x, y, w * frac, bh);
+  ctx.fillStyle = "rgba(255,255,255,.28)"; // brilho na metade de cima: a barra lê como peça, não como risco
+  ctx.fillRect(x, y, w * frac, 3);
   if (ch.chefe && ch.def && ch.def.fase2) {
-    ctx.fillStyle = "#f2e7c9";
-    ctx.fillRect(x + w * 0.5 - 1, y - 2, 2, 11);
+    // losango na troca de fase: aceso enquanto a fase 2 não chegou, apagado depois
+    const lim = limiarFase2(ch), // 0,5; com o Guardião Implacável (Ira) a fase 2 vem aos 70%
+      lx = x + w * lim,
+      ly = y + bh / 2,
+      r = 7;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly - r);
+    ctx.lineTo(lx + r, ly);
+    ctx.lineTo(lx, ly + r);
+    ctx.lineTo(lx - r, ly);
+    ctx.closePath();
+    ctx.fillStyle = frac > lim ? "#f2e7c9" : "#5a4a40";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#120f1c";
+    ctx.stroke();
   }
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(10,8,18,.9)";
+  ctx.font = `800 14px ${FONTE_TITULO}`;
+  const nomeCh =
+    ch.nome + (ch.imortal ? " · Imortal" : "") + (ch.bebado > 0 ? " · Bêbado" : "") + (fadigaChefe(ch) > 1.2 ? " · Cansado" : "");
   ctx.textAlign = "left";
-  ctx.font = `600 13px "Nunito", system-ui, sans-serif`;
+  ctx.strokeText(nomeCh, x, y - 6);
   ctx.fillStyle = "#f2e7c9";
-  ctx.fillText(
-    ch.nome + (ch.imortal ? " · Imortal" : "") + (ch.bebado > 0 ? " · Bêbado" : "") + (fadigaChefe(ch) > 1.2 ? " · Cansado" : ""),
-    x,
-    y - 6
-  );
+  ctx.fillText(nomeCh, x, y - 6);
+  const pc = ch.imortal ? "∞" : Math.max(frac > 0 ? 1 : 0, Math.ceil(frac * 100)) + "%";
+  ctx.textAlign = "right";
+  ctx.font = `800 13px ${FONTE_NUM}`;
+  ctx.strokeText(pc, x + w, y - 6);
+  ctx.fillStyle = ch.chefe ? "#ffe6a6" : "#ffb0a0";
+  ctx.fillText(pc, x + w, y - 6);
   ctx.globalAlpha = 1;
-  desenharAnuncio(y);
+  desenharAnuncio(embaixo ? undefined : Math.max(Math.round(H * 0.2) + 28, HUD_BAIXO + 100)); // com a faixa no alto, o aviso desce abaixo dela
   // seta para o carvalho do Koschei quando ele está fora da tela
   const c = ch.carvalho;
   if (c && !c.morto) {

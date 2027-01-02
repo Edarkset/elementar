@@ -1,6 +1,25 @@
 // Elementar · conquistas: eventos, Insígnias, murais e telas
 import "./08d_poderes.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { $, ativos, COR, ctx, elementoDe, gravar, H, J, META, NOME_EL, PLAT, R, SIM, UNIV, W } from "./01_nucleo.js";
+import {
+  $,
+  ativos,
+  COR,
+  ctx,
+  elementoDe,
+  FONTE_TEXTO,
+  FONTE_TITULO,
+  gravar,
+  H,
+  HUD_BAIXO,
+  J,
+  META,
+  NOME_EL,
+  PLAT,
+  R,
+  SIM,
+  UNIV,
+  W
+} from "./01_nucleo.js";
 import { mostrarCartas } from "./03_progressao.js";
 import { folhaArte } from "./07c_cenario_arte.js";
 import { conferirProvacoes, telaPanteao } from "./08f_lendas.js";
@@ -43,7 +62,7 @@ export function conceder(c) {
   if (M.conq[c.id]) return;
   M.conq[c.id] = Date.now();
   M.essencia += c.essencia;
-  if (!M.modUsado) PLAT.conquista(c.id); // save mexido no modo moderador não gera conquista na Steam
+  if (!M.modUsado && !(R && R.teste)) PLAT.conquista(c.id); // save mexido no modo moderador ou run de teste não gera conquista na Steam
   if (c.talisma && !M.talismas.includes(c.talisma)) M.talismas.push(c.talisma);
   const rot = { bronze: "Insígnia de bronze", prata: "Insígnia de prata", ouro: "Insígnia de ouro", secreta: "Insígnia secreta" }[
     c.insignia
@@ -78,27 +97,39 @@ export function atualizarConquistas(dt: number) {
     J.conqAtual = Object.assign(J.conqFila.shift(), { vida: 3 });
   }
 }
+let comConquista = false;
 export function desenharConquista() {
   const c = J && J.conqAtual;
+  // com a faixa da conquista no alto, o "Nível N!" e a soma do golpe descem (no celular deitado os três dividiam a mesma altura)
+  if (!SIM.ativo && comConquista !== !!c) document.body.classList.toggle("com-conquista", (comConquista = !!c));
   if (!c) return;
+  // mesma cara do aviso em caixa (toast): cantos redondos, filete dourado fino, título na fonte de título e texto na de texto. Sempre abaixo
+  // do HUD (no celular deitado, 20% da altura caía em cima dos chips)
+  ctx.font = `600 12.5px ${FONTE_TEXTO}`; // mede com o mesmo peso com que desenha
   const a = Math.min(1, c.vida * 2, (3 - c.vida) * 3),
-    w = Math.min(W * 0.9, 460),
+    w = Math.min(W * 0.9, Math.max(300, ctx.measureText(c.sub).width + 40)),
+    h = 46,
     x = (W - w) / 2,
-    y = Math.round(H * 0.2);
+    y = Math.max(Math.round(H * 0.2), HUD_BAIXO + 6);
   ctx.globalAlpha = a;
-  ctx.fillStyle = "rgba(18,14,26,.92)";
-  ctx.fillRect(x, y, w, 52);
-  ctx.strokeStyle = "#d6ab4f";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, 50);
+  const gr = ctx.createLinearGradient(0, y, 0, y + h);
+  gr.addColorStop(0, "rgba(32,28,58,.94)");
+  gr.addColorStop(1, "rgba(16,13,30,.94)");
+  ctx.fillStyle = gr;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, 8);
+  else ctx.rect(x, y, w, h);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(214,171,79,.85)";
   ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.textAlign = "center";
-  ctx.font = `600 15px "Nunito", system-ui, sans-serif`;
+  ctx.font = `800 15px ${FONTE_TITULO}`;
   ctx.fillStyle = "#ffd34a";
-  ctx.fillText(c.txt, W / 2, y + 21);
-  ctx.font = `12px "Nunito", system-ui, sans-serif`;
+  ctx.fillText(c.txt, W / 2, y + 19);
+  ctx.font = `600 12.5px ${FONTE_TEXTO}`;
   ctx.fillStyle = "#f2e7c9";
-  ctx.fillText(c.sub, W / 2, y + 40);
+  ctx.fillText(c.sub, W / 2, y + 37);
   ctx.globalAlpha = 1;
 }
 // eventos que dependem do fim da luta

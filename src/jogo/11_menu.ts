@@ -16,6 +16,7 @@ import {
   embaralhar,
   estBase,
   gravar,
+  gravarSePendente,
   guardarOriginal,
   hexRgb,
   J,
@@ -23,6 +24,7 @@ import {
   lerSave,
   liberadosIniciais,
   LINHA,
+  REAC,
   linhagemDe,
   lojaAcessivel,
   MAPA_SEG,
@@ -44,7 +46,8 @@ import {
   telaSantuario,
   tom
 } from "./01_nucleo.js";
-import { iniciarMapa } from "./02_combate.js";
+import { efeitosReduzidos, iniciarMapa, JORNADA, rotuloMapa } from "./02_combate.js";
+import { TOQUE } from "./01_nucleo.js";
 import {
   carregarRun,
   checarEvolucao,
@@ -65,71 +68,107 @@ import { passo } from "./06_loop.js";
 import { checarGlobais, metaConq, telaConquistas } from "./08e_conquistas.js";
 import { metaDeuses, telaInvocador } from "./08f_lendas.js";
 import { aplicarArteUI, UI_ARQ } from "./08h_interface.js";
+import { botaoMesa, desfazerIra } from "./08k_ira.js";
 import { desenharEquipe, toast } from "./10_desenho.js";
 // ================================================================ menu, Pacto, pausa
 export function pausar() {
   if (!J) return;
   defPausado(true);
-  mostrarCartas("Pausado", `Profundidade ${R.profundidade} · Aliança: ${R.pacto.map(NOME_EL).join(", ")}`, [
-    {
-      titulo: "Continuar",
-      texto: "Voltar ao mapa.",
-      acao: () => {
-        defPausado(false);
+  gravarSePendente(); // pausa é hora boa para gravar o que ficou pendente no combate
+  mostrarCartas(
+    "Pausado",
+    `${rotuloMapa()} · Aliança: ${R.pacto.map(NOME_EL).join(", ")}`,
+    [
+      {
+        titulo: "Continuar",
+        texto: "Voltar ao mapa.",
+        acao: () => {
+          defPausado(false);
+        }
+      },
+      {
+        titulo: "Ver equipe e sinergias",
+        manter: true,
+        texto:
+          (SIN.chips.join(" · ") || "Nenhuma sinergia ativa ainda.") +
+          "<br>" +
+          ativos()
+            .map(
+              s =>
+                `${nomeForma(s)} (nv ${s.nivel}): ${NOME_EL(elementoDe(s))}, ${D.classes[L(s).classe].nome}${classeExtraDe(s) ? " + " + D.classes[classeExtraDe(s)].nome : ""}, ${D.linhagens[linhagemDe(s)].nome}. ${resumoPoderes(s)}`
+            )
+            .join("<br>"),
+        acao: () => pausar()
+      },
+      {
+        titulo: `Escolha rápida: ${META.escolhaRapida ? "ligada" : "desligada"}`,
+        texto: "Ligada: em metade dos níveis a melhor carta entra sozinha (menos interrupções).",
+        manter: true,
+        acao: () => {
+          META.escolhaRapida = !META.escolhaRapida;
+          gravar();
+          pausar();
+        }
+      },
+      {
+        titulo: `Som: ${META.som && META.som.mudo ? "desligado" : "ligado"}`,
+        texto: "Toque para ligar ou desligar os efeitos sonoros.",
+        manter: true,
+        acao: () => {
+          META.som = META.som || {};
+          META.som.mudo = !META.som.mudo;
+          gravar();
+          somLigar();
+          som("ding");
+          pausar();
+        }
+      },
+      {
+        // acessibilidade: todos os efeitos reduzidos (começa reduzido se o sistema pede menos movimento)
+        titulo: `Efeitos: ${efeitosReduzidos() ? "reduzidos" : "normais"}`,
+        // cabe em 1 linha no celular deitado (senão "Sair e salvar" some da pausa)
+        texto: "Menos tremor, clarões e animação (contra enjoo).",
+        manter: true,
+        acao: () => {
+          META.efReduzidos = !efeitosReduzidos();
+          document.body.classList.toggle("efReduzidos", META.efReduzidos);
+          gravar();
+          pausar();
+        }
+      },
+      ...(TOQUE && typeof navigator.vibrate === "function"
+        ? [
+            {
+              titulo: `Vibração: ${META.vibrar === false ? "desligada" : "ligada"}`,
+              texto: "Vibra nas sequências, Detonações e prêmios (nunca a cada golpe).",
+              manter: true,
+              acao: () => {
+                META.vibrar = META.vibrar === false;
+                gravar();
+                pausar();
+              }
+            }
+          ]
+        : []),
+      ...(MODERADOR_DISPONIVEL && META.moderador
+        ? [{ titulo: "Ferramentas de teste", texto: "Níveis, evolução, chefe, invencível...", manter: true, acao: () => telaFerramentas() }]
+        : []),
+      {
+        titulo: "Sair e salvar",
+        texto: "A run recomeça do início deste mapa.",
+        acao: () => {
+          defRodando(false);
+          gravar();
+          menu();
+        }
       }
-    },
-    {
-      titulo: "Ver equipe e sinergias",
-      manter: true,
-      texto:
-        (SIN.chips.join(" · ") || "Nenhuma sinergia ativa ainda.") +
-        "<br>" +
-        ativos()
-          .map(
-            s =>
-              `${nomeForma(s)} (nv ${s.nivel}): ${NOME_EL(elementoDe(s))}, ${D.classes[L(s).classe].nome}${classeExtraDe(s) ? " + " + D.classes[classeExtraDe(s)].nome : ""}, ${D.linhagens[linhagemDe(s)].nome}. ${resumoPoderes(s)}`
-          )
-          .join("<br>"),
-      acao: () => pausar()
-    },
-    {
-      titulo: `Escolher todo nível: ${META.escolhaManual ? "sim" : "não"}`,
-      texto: "Desligado: em metade dos níveis a melhor carta entra sozinha.",
-      manter: true,
-      acao: () => {
-        META.escolhaManual = !META.escolhaManual;
-        gravar();
-        pausar();
-      }
-    },
-    {
-      titulo: `Som: ${META.som && META.som.mudo ? "desligado" : "ligado"}`,
-      texto: "Toque para ligar ou desligar os efeitos sonoros.",
-      manter: true,
-      acao: () => {
-        META.som = META.som || {};
-        META.som.mudo = !META.som.mudo;
-        gravar();
-        somLigar();
-        som("ding");
-        pausar();
-      }
-    },
-    ...(MODERADOR_DISPONIVEL && META.moderador
-      ? [{ titulo: "Ferramentas de teste", texto: "Níveis, evolução, chefe, invencível...", manter: true, acao: () => telaFerramentas() }]
-      : []),
-    {
-      titulo: "Sair e salvar",
-      texto: "A run recomeça do início deste mapa.",
-      acao: () => {
-        defRodando(false);
-        menu();
-      }
-    }
-  ]);
+    ],
+    { pausa: true }
+  );
 }
 export function menu() {
   defRodando(false);
+  document.body.classList.toggle("efReduzidos", efeitosReduzidos());
   fechar();
   limparCenas();
   $("telaMenu").classList.add("ativa");
@@ -137,14 +176,15 @@ export function menu() {
   $("hudBase").style.display = "none";
   $("combo").classList.remove("vis");
   $("metaEss").textContent = `Essência: ${META.essencia}`;
-  $("metaProf").textContent = `Recorde: ${META.recorde} mapas`;
+  // mesmo vocabulário do HUD ("Mapa 7/9"): antes "Recorde: 6 mapas" parecia pior que o mapa em que se caiu
+  $("metaProf").textContent = `Recorde: ${META.recorde >= JORNADA ? "Jornada completa" : `Mapa ${META.recorde + 1}/${JORNADA}`}`;
   $("metaCol").textContent = `Coleção: ${META.liberados.length}/${D.linhas.length}`;
   const box = $("menuBotoes");
   box.innerHTML = "";
   if (RUN_SALVA) {
     const b = document.createElement("button");
     b.className = "botao";
-    b.textContent = `Continuar run (mapa ${RUN_SALVA.profundidade + 1})`;
+    b.textContent = `Continuar run (${RUN_SALVA.profundidade >= JORNADA ? `Abismo ${RUN_SALVA.profundidade - JORNADA + 1}` : `Mapa ${RUN_SALVA.profundidade + 1}/${JORNADA}`})`;
     b.onclick = () => {
       $("telaMenu").classList.remove("ativa");
       try {
@@ -226,8 +266,8 @@ export function menu() {
 }
 // ================================================================ modo moderador (testes)
 // Escondido: toque 5 vezes no título do menu, ou abra o jogo com ?moderador no endereço.
-// Desligue MODERADOR_DISPONIVEL na versão que vai para a Steam.
-export const MODERADOR_DISPONIVEL = true;
+// Na versão empacotada para a Steam fica desligado sozinho (o app de computador diz se está empacotado).
+export const MODERADOR_DISPONIVEL = !PLAT.empacotado;
 export const CHAVE_BACKUP = CHAVE + "_antes_moderador";
 if (MODERADOR_DISPONIVEL) {
   if (/[?&](moderador|mod)\b/.test(location.search)) META.moderador = true;
@@ -388,6 +428,7 @@ export function comecarTeste(pacto: string[], equipe: Monstro[], lenda?: string)
   $("telaMenu").classList.remove("ativa");
   novaRun(pacto, equipe[0].id);
   R.teste = true;
+  desfazerIra(); // a run de teste não leva os juramentos da Mesa
   equipe.forEach((m, i) => {
     const s = R.selos[i];
     s.mon = { id: m.id, rar: m.rar || "comum", ramo: m.ramo ?? null };
@@ -462,12 +503,18 @@ export function telaTesteDragao() {
 }
 // ferramentas dentro da partida (menu de pausa)
 export function telaFerramentas() {
+  if (!MODERADOR_DISPONIVEL) return;
   const feito = (m: string) => {
     toast(m);
     defPausado(false);
     fechar();
   };
-  mostrarCartas("Ferramentas de teste", "Só no modo moderador.", [
+  // usar qualquer ferramenta marca o save (sem conquista na Steam) e a run (sem recorde)
+  const marcar = () => {
+    backupModerador();
+    R.teste = true;
+  };
+  const opcoes = [
     {
       titulo: "+5 níveis na equipe",
       texto: "",
@@ -532,7 +579,16 @@ export function telaFerramentas() {
         R.mapaNaEra = (R.mapaNaEra + 1) % MAPAS_POR_ERA;
         mostrarPortais();
       }
-    },
+    }
+  ];
+  mostrarCartas("Ferramentas de teste", "Só no modo moderador.", [
+    ...opcoes.map(o => ({
+      ...o,
+      acao: () => {
+        marcar();
+        o.acao();
+      }
+    })),
     { titulo: "Voltar", texto: "", acao: () => pausar() }
   ]);
 }
@@ -678,6 +734,23 @@ export function telaPacto() {
   $("telaMenu").classList.remove("ativa");
   const sel = new Set<Elemento>();
   let foco: Elemento | null = null;
+  // 1ª run: a Aliança já vem sugerida (os 2 primeiros elementos com monstros liberados); o novato só confirma ou troca
+  const primeira = !META.recorde && !(META.codice || []).length;
+  if (primeira)
+    ELS.filter(el => META.liberados.some(id => LINHA[id] && LINHA[id].elemento === el))
+      .slice(0, D.pacto.min)
+      .forEach(el => sel.add(el));
+  // as reações que a Aliança abre (o par define a maior fonte de dano do jogo)
+  const reacoesSel = () => {
+    const l = [...sel],
+      rs: string[] = [];
+    for (let i = 0; i < l.length; i++)
+      for (let j = i + 1; j < l.length; j++) {
+        const r = REAC[[l[i], l[j]].sort().join("|")];
+        if (r) rs.push(r.nome);
+      }
+    return rs.length ? `<small>Reações: <b>${rs.join(", ")}</b></small>` : "";
+  };
   const roda = UI_ARQ("ui__pacto");
   const render = () => {
     if (!roda) {
@@ -703,7 +776,9 @@ export function telaPacto() {
     } else {
       mostrarCartas(
         "Aliança Elemental",
-        `Toque em ${D.pacto.min} ou ${D.pacto.max} gemas. Só ovos e filhotes desses elementos vão aparecer.`,
+        primeira
+          ? "Sugestão para a 1ª run: toque nas gemas para trocar. Só ovos e filhotes desses elementos vão aparecer."
+          : `Toque em ${D.pacto.min} ou ${D.pacto.max} gemas. Só ovos e filhotes desses elementos vão aparecer.`,
         []
       );
       const box = $("cartas");
@@ -730,7 +805,7 @@ export function telaPacto() {
       }
       const nomes = [...sel].map(el => `<span style="color:${COR[el]}">${NOME_EL(el)}</span>`).join(" + ") || "nenhum elemento ainda";
       box.querySelector(".roda-info").innerHTML =
-        `<b>Aliança: ${nomes}</b>${foco ? `<small><span style="color:${COR[foco]}">${NOME_EL(foco)}</span>: ${infoElemento(foco)}</small>` : `<small>${D.pacto.bonus[2].texto}.</small>`}`;
+        `<b>Aliança: ${nomes}</b>${reacoesSel()}${foco ? `<small><span style="color:${COR[foco]}">${NOME_EL(foco)}</span>: ${infoElemento(foco)}</small>` : `<small>${D.pacto.bonus[2].texto}.</small>`}`;
     }
     const b = document.createElement("button");
     b.className = "botao";
@@ -739,6 +814,14 @@ export function telaPacto() {
     b.disabled = sel.size < D.pacto.min;
     b.onclick = () => escolherInicial([...sel]);
     $("cartasRodape").appendChild(b);
+    // Ira dos Reinos: só depois da primeira Jornada. No celular deitado o rodapé fica abaixo da dobra: o botão vai para a coluna
+    // ao lado da roda, à vista sem rolar
+    botaoMesa(
+      render,
+      roda && matchMedia("(max-height:500px) and (orientation:landscape)").matches
+        ? $("cartas")!.querySelector<HTMLElement>(".roda-info")
+        : null
+    );
     const v = document.createElement("button");
     v.className = "botao sec";
     v.textContent = "Voltar";

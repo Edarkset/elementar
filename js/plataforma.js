@@ -29,6 +29,7 @@
     sair: null // navegador não fecha a janela
   };
 
+  /** @type {PlataformaJogo & { instalado?: boolean }} */
   const P = nativo
     ? {
         nome: nativo.nome || "desktop",
@@ -43,7 +44,8 @@
         },
         gravarSave(chave, texto) {
           try {
-            nativo.gravarSave(chave, texto);
+            // o app responde false quando não conseguiu gravar (disco cheio, arquivo preso): tenta o navegador
+            if (nativo.gravarSave(chave, texto) === false) return web.gravarSave(chave, texto) && false;
             return true;
           } catch (e) {
             console.warn("save nativo", e);
@@ -61,6 +63,12 @@
       }
     : web;
 
+  // versão de loja (Steam ou app de celular): sem modo moderador
+  let capacitor = false;
+  try {
+    capacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  } catch (e) {}
+  P.empacotado = !!(nativo && nativo.empacotado) || capacitor;
   P.instalado =
     nativo != null ||
     matchMedia("(display-mode: fullscreen)").matches ||

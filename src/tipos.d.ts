@@ -18,6 +18,8 @@ type Ponto = { x: number; y: number };
 // ---------------------------------------------------------------- navegador e plataforma
 interface PlataformaJogo {
   nome?: string;
+  /** versão de computador empacotada (a que vai para a Steam): sem modo moderador */
+  empacotado?: boolean;
   lerSave(chave: string): string | null;
   gravarSave(chave: string, texto: string): boolean | void;
   conquista(id: string): void;
@@ -26,10 +28,13 @@ interface PlataformaJogo {
 interface Window {
   Plataforma?: PlataformaJogo;
   /** exposto pelo preload do Electron (versão de computador/Steam) */
+  /** app de celular (Capacitor), quando existir */
+  Capacitor?: { isNativePlatform?: () => boolean };
   ElementarNativo?: {
     nome?: string;
+    empacotado?: boolean;
     lerSave(chave: string): string | null;
-    gravarSave(chave: string, texto: string): void;
+    gravarSave(chave: string, texto: string): boolean;
     conquista?(id: string): void;
     sair?(): void;
   };
@@ -57,6 +62,10 @@ interface MarcasDeArte {
   _hi?: HTMLCanvasElement;
   hi?: HTMLCanvasElement;
   hiK?: number;
+  /** recorte de personagem (herói, equipe, inimigo, chefe): a versão grande ganha a tinta comum de contorno */
+  _tinta?: boolean;
+  /** versão da tinta com que a versão grande foi feita (0 = sem tinta) */
+  hiT?: number;
   _suave?: boolean;
   /** recorte de folha que tira pedaços da pose vizinha também na versão grande */
   _limpar?: boolean;
@@ -85,7 +94,13 @@ type ArteCarregada = Imagem & { src?: string };
 interface HTMLElement {
   _v?: number;
   _u?: boolean;
+  /** último --p do anel de recarga (hud) */
+  _p?: string;
   _escolhendo?: boolean;
+  /** quando a tela de cartas abriu (performance.now), para a trava contra toque acidental */
+  _abertaEm?: number;
+  /** tela de nível em modo Banir */
+  _banir?: boolean;
 }
 
 // ---------------------------------------------------------------- conteúdo (js/dados.js). O esquema completo dos dados é a etapa 3 do plano
@@ -147,6 +162,9 @@ interface Selo {
   cd1?: number;
   cd2?: number;
   cdEsp?: number;
+  /** golpe de entrada em cena: quando foi (J.t) e em qual mapa (para a recarga de 15 s) */
+  entradaT?: number;
+  entradaMapa?: object;
   tmpRamo?: number | null;
   furia?: number;
   furiaMod?: number | null;
@@ -258,12 +276,39 @@ interface Run {
   vidaFrac: number;
   st?: EstatisticasRun;
   reviverMeta?: number;
+  /** vezes que o Ankh já levantou a equipe nesta run (o texto promete uma vez por run) */
+  ankhUsos?: number;
+  /** Faro (Caça ao Brilho): ovos seguidos sem Épico/Lendário; aumenta a chance do próximo */
+  faro?: number;
+  /** mapa em que a tela de nível já deu o Ovo Épico (um por mapa) */
+  ovoEpicoMapa?: number;
+  /** monstro com que a run começou (para "Jogar de novo") */
+  inicial?: string;
+  /** a Jornada foi vencida e a run segue no Abismo (sem fim) */
+  abismo?: boolean;
+  /** Místico 3: trecho de 3 mapas em que o Segundo Fôlego já foi usado */
+  folegoCap?: number;
+  /** regras de sinergia de 3 já anunciadas nesta run */
+  regrasVistas?: string[];
+  /** a Jornada desta run já foi contada em META.jornadas (fechar o jogo na tela de Vitória não conta de novo) */
+  jornadaContada?: boolean;
+  /** a run terminou pela vitória (encerrar a Jornada), não pela queda */
+  vitoria?: boolean;
   recordeAntes?: number;
   xp?: number;
   nivel?: number;
   rerolagens?: number;
+  /** Banir: cartas tiradas desta run (monstro:poder ou el:elemento) e quantos banimentos ainda restam */
+  banidos?: string[];
+  banir?: number;
   mods?: Record<string, number>;
+  /** Ira dos Reinos (08k_ira.ts): juramentos da run (id → nível) e o total de pontos; só existe com Ira acima de 0 */
+  ira?: { sel: Record<string, number>; pts: number };
+  /** parte da Ira que está somada em mods agora (refeita a cada mapa, com teto e pela metade no Abismo) */
+  iraAplic?: Record<string, number>;
   pressagio?: string;
+  /** "Jogar de novo": o Presságio da run anterior, aplicado sem tela no começo do mapa 1 */
+  pressagioRepetir?: string;
   maldicoes?: string[];
   talismas?: Record<string, number>;
   unioes?: string[];
@@ -293,7 +338,25 @@ interface Meta {
   modUsado?: boolean;
   loja?: Record<string, number>;
   escolhaManual?: boolean;
+  /** Escolha rápida (opcional, pensada para o celular): em nível ímpar a melhor carta entra sozinha */
+  escolhaRapida?: boolean;
   dicaReacao?: boolean;
+  /** Códice: nomes das reações já descobertas (em qualquer run) */
+  codice?: string[];
+  /** tremor e clarões reduzidos (sem valor: segue prefers-reduced-motion) */
+  efReduzidos?: boolean;
+  /** vibração do celular nos momentos de sequência e prêmio (false = desligada) */
+  vibrar?: boolean;
+  /** quantas Jornadas foram vencidas */
+  jornadas?: number;
+  /** maior combo de todas as runs (só exibição: "recorde N" e "NOVO RECORDE!" no HUD) */
+  recordeCombo?: number;
+  /** maior Essência ganha numa run (barra do placar da tela de fim) */
+  recordeEss?: number;
+  /** Ira dos Reinos: juramentos escolhidos na Mesa (id → nível) e o recorde de Ira vencida por Guardião (era → pontos) */
+  ira?: { sel: Record<string, number>; rec: Record<string, number> };
+  /** a Mesa dos Juramentos já foi aberta (some o selo "novo" do botão e o aviso da tela de fim) */
+  mesaVista?: boolean;
   diarias?: AindaSemTipo;
 }
 // ---------------------------------------------------------------- save conferido na leitura (00_save.js)
@@ -306,6 +369,10 @@ interface Catalogo {
   deuses: ReadonlySet<string>;
   talismas: ReadonlySet<string>;
   elementos: ReadonlySet<string>;
+  /** eras (cada uma tem o seu Guardião): chaves do recorde de Ira */
+  eras: ReadonlySet<string>;
+  /** quantos ramos (caminhos de Adulto) cada monstro tem: o ramo salvo precisa caber */
+  ramos: ReadonlyMap<string, number>;
 }
 interface SaveLido {
   /** campos conferidos do progresso permanente (os que faltarem usam o padrão do jogo) */
@@ -342,6 +409,11 @@ interface Sinergia {
   cacadores?: number;
   invocadores?: number;
   lendaPoder?: number;
+  /** regras das sinergias de 3 (o prêmio de montar a equipe de uma classe só) */
+  execucao?: boolean;
+  espinhos?: boolean;
+  folego?: boolean;
+  furia?: boolean;
 }
 
 // ---------------------------------------------------------------- o que existe no mapa
@@ -353,6 +425,12 @@ interface Inimigo extends Ponto {
   /** distingue de PropCena (objeto do cenário), que também pode levar golpes */ ehProp?: false;
   hp: number;
   max: number;
+  /** barra do chefe: vida mostrada no rastro claro (desce atrasada) e o atraso que falta antes de descer */
+  hpVis?: number;
+  tRastro?: number;
+  tBarra?: number;
+  /** nasceu no Estouro ou na escolta do chefe */
+  estouro?: boolean;
   v: number;
   r: number;
   esc?: number;
@@ -403,6 +481,8 @@ interface Projetil extends Ponto {
   ja?: Set<AindaSemTipo>;
   alvoProp?: AindaSemTipo;
   rastro?: number[][];
+  /** momento (J.t) do último ponto do rastro: amostra por tempo, igual em qualquer taxa de tela */
+  _tr?: number;
 }
 interface ZonaBase extends Ponto {
   r: number;
@@ -463,6 +543,8 @@ interface Gema extends Ponto {
   voa?: number;
   puxar?: boolean;
   pega?: boolean;
+  /** só desenho: hora (relógio real, s) em que saltou da elite/mini; sobe num arco e quica uma vez */
+  arco?: number;
 }
 interface Bala extends Ponto {
   vx: number;
@@ -497,6 +579,8 @@ interface Vfx {
   max: number;
   t?: number;
   camada?: "chao" | "frente" | "luz";
+  /** efeito grande (Combinado, Especial): fica na fila cheia, sai primeiro um comum */
+  prio?: boolean;
   desenhar(ox: number, oy: number, q: number): void;
 }
 /** peça grande do cenário, uma por zona do mapa (abismo, lago, praça, construção) */
@@ -518,6 +602,7 @@ interface CartaNivel {
   k?: ChavePoder;
   /** caminho da Ascensão */ asc?: "d" | "c" | "v";
   /** Poder do Elemento (08j_elementais.ts) */ elem?: Elemento;
+  /** carta de fim de jogo (ovo, item): efeito próprio em vez de poder */ extra?: () => void;
   raridade: string;
   titulo: string;
   texto: string;
@@ -560,6 +645,10 @@ interface TextoFlutuante extends Ponto {
   cor: string;
   tam: number;
   vida: number;
+  /** número de reação que soma: nome da reação e total da janela */
+  reac?: string;
+  soma?: number;
+  t0?: number;
 }
 /** ovo no chão do mapa */
 interface OvoMapa extends Ponto {
@@ -600,6 +689,9 @@ interface Cadaver extends Ponto {
     especial: boolean;
     clone: boolean;
   } | null;
+  /** só desenho (queda do chefe): hora real em que a onda passa e ele começa a cair; dur = duração da queda */
+  onda?: number;
+  dur?: number;
 }
 /** balão de fala de uma criatura */
 interface Fala {
@@ -794,6 +886,26 @@ interface Mapa {
   costas?: Ponto;
   camX?: number;
   camY?: number;
+  /** Cadeia de reações: última vez que cada reação aconteceu (reações diferentes em 4 s multiplicam o dano das reações) */
+  cadeiaReac?: Record<string, number>;
+  /** quando a última tela de escolha fechou (mapas 1-3: 12 s de ação antes da próxima tela de nível) */
+  tFimNivel?: number;
+  /** robô: quando o Combinado ficou pronto */
+  tCombPronto?: number | null;
+  /** último texto "Execução!" (no máximo 1 a cada 0,6 s) */
+  tExec?: number;
+  /** o chip "Horda furiosa" está à mostra */
+  furiosa?: boolean;
+  /** vida zerou sem nada que levante: a queda em câmera lenta está tocando antes da tela de fim */
+  caindo?: boolean;
+  /** soma dos golpes grandes em andamento (só desenho): fonte, início, último acerto, dano total e alvos atingidos */
+  somaG?: { f: FonteDano; t0: number; t: number; total: number; alvos: Set<Alvo>; fechado: boolean; mostrado?: boolean };
+  /** dano de contato somado no quadro atual (teto de 30% da vida por segundo) */
+  contQ?: number;
+  /** até quando as balas atravessam o herói depois de uma acertar (0,2 s) */
+  tBalaIF?: number;
+  /** ímãs no chão (a elite às vezes deixa): ao pegar, todos os cristais voam até o herói */
+  imas?: Ponto[];
   // listas
   inimigos: Inimigo[];
   proj: Projetil[];
@@ -862,6 +974,21 @@ interface Mapa {
   koschei?: boolean;
   curou?: boolean;
   danoRec?: number;
+  /** trilho do mapa: Estouro em andamento (tempo que falta, ângulo dos dois lados, próxima meia-onda), se já houve, aviso de último trecho e próxima escolta do chefe */
+  estouro?: { t: number; a: number; tick: number } | null;
+  estouroFeito?: boolean;
+  ultimoTrecho?: boolean;
+  tEscolta?: number;
+  /** próxima fusão dos cristais distantes (J.t) */
+  tFusao?: number;
+  /** última vez (J.t) que o dano somado de cada reação apareceu na tela */
+  tReac?: Record<string, number>;
+  /** contato: próximo instante em que o feedback pode tocar, pisca do herói e pulso da borda (s) */
+  tContato?: number;
+  piscaHeroi?: number;
+  pulsoBorda?: number;
+  /** dano recebido desde o último revide do Espelho Mágico */
+  feridoEsp?: number;
   atingidoNoChefe?: boolean;
   usouEsquiva?: boolean;
   deus?: boolean;
@@ -986,6 +1113,9 @@ interface OpcoesCartas {
   /** arte de fundo (ui__...) */ fundo?: string;
   grade?: boolean;
   /** cartas entram viradas e se revelam */ revelar?: boolean;
+  /** título como carimbo (tela de nível) */ carimbo?: boolean;
+  /** tela de fim de run: placar que rola e botões presos no rodapé */ fim?: boolean;
+  /** menu de pausa (espaçamento compacto no celular deitado) */ pausa?: boolean;
 }
 
 /** uma carta das telas de escolha (mostrarCartas) */
@@ -998,6 +1128,8 @@ interface Carta {
   suave?: boolean;
   desab?: boolean;
   manter?: boolean;
+  /** no modo Banir, tocar a carta a tira da run (sem isso, a carta não pode ser banida) */
+  banir?: () => void;
   acao: (botao?: HTMLButtonElement) => void;
   [extra: string]: AindaSemTipo;
 }

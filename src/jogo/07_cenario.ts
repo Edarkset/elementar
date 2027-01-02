@@ -16,7 +16,7 @@ import {
   texto,
   tremor
 } from "./02_combate.js";
-import { aplicarElementoNoSolo, CEL, COR_SOLO, frio, hash2, mudarSolo, soloEm, soloNatural } from "./04_ambiente.js";
+import { aplicarElementoNoSolo, CEL, COR_SOLO, frio, hash2, mudarSolo, pontilhar, soloEm, soloNatural } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { cacoArte, sortearMarcos } from "./07c_cenario_arte.js";
 import { abismoEm, atualizarEstrutura } from "./07d_estrutura.js";
@@ -164,7 +164,7 @@ export function gerarBolha() {
   gr.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = gr;
   g.fillRect(0, 0, 64, 64);
-  return c;
+  return pontilhar(c); // todas as bolhas de cor herdam o alfa pontilhado (sem faixas no brilho)
 }
 export function bolhaCor(C: Cena, cor: string | CanvasGradient | CanvasPattern) {
   const k = "bolha" + cor;
@@ -579,6 +579,8 @@ export function derreter(p: PropCena, q: number) {
   }
 }
 export function afundar(p: PropCena) {
+  // o ovo da morte do Koschei que afunda quebra (liberta a morte): antes só sumia e o chefe ficava imortal, travando a run
+  if (p.carvalho || p.ovoMorte) return quebrar(p);
   p.morto = true;
   for (let i = 0; i < 3; i++) J.cena.ondas.push({ x: p.x, y: p.y, r: 1 + i * 3, vida: 1 });
   particulas(p.x, p.y, "#bfe6ff", 8, 50);

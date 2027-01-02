@@ -4,6 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File ferramentas\servidor.ps1 -Porta 8080
 # Depois abra http://localhost:8000
 # Para abrir no celular pelo Wi-Fi de casa, use -Rede (veja docs/APP.md: precisa liberar a porta uma vez como administrador).
+# Com -Rede, só os arquivos do jogo são servidos; use só em rede de casa, nunca em Wi-Fi público.
 param([int]$Porta = 8000, [string]$Raiz = (Split-Path $PSScriptRoot -Parent), [switch]$Rede)
 
 $tipos = @{
@@ -33,7 +34,10 @@ try {
       $rel = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
       if ($rel -eq '' -or $rel.EndsWith('/')) { $rel += 'index.html' }
       $arq = [IO.Path]::GetFullPath((Join-Path $raizCheia $rel))
-      if (-not $arq.StartsWith($raizCheia) -or -not (Test-Path $arq -PathType Leaf)) {
+      # nunca serve pastas ou arquivos ocultos (.git, .github...); na rede, só o que o jogo usa
+      $oculto = $rel -match '(^|[\\/])\.'
+      $doJogo = $rel -match '^(index\.html|sw\.js|manifest\.webmanifest|(css|js|arte|app|fontes)[\\/].+)$'
+      if ($oculto -or ($Rede -and -not $doJogo) -or -not $arq.StartsWith($raizCheia) -or -not (Test-Path $arq -PathType Leaf)) {
         $resp.StatusCode = 404; $b = [Text.Encoding]::UTF8.GetBytes('404'); $resp.OutputStream.Write($b, 0, $b.Length)
       } else {
         $ext = [IO.Path]::GetExtension($arq).ToLower()

@@ -5,12 +5,15 @@ import {
   $,
   agendar,
   ANCESTRAIS,
+  MAPA_SEG,
   ativos,
   atrib,
   AUTOR,
   bonusLoja,
   calcularSinergia,
+  RUN_SALVA,
   classeExtraDe,
+  REGRA_3,
   COR,
   defFonte,
   defPausado,
@@ -51,6 +54,7 @@ import {
   poolPacto,
   precoLoja,
   R,
+  rodando,
   ramoObj,
   RAR_NOME,
   REAC,
@@ -70,7 +74,8 @@ import {
   tom,
   UNIV,
   VH,
-  VW
+  VW,
+  novaRun
 } from "./01_nucleo.js";
 import {
   anel,
@@ -80,11 +85,13 @@ import {
   dicaVantagem,
   DIF,
   dificuldade,
+  efeitosReduzidos,
   emArea,
   ferir,
   HAB,
   iniciarMapa,
   itemUtil,
+  JORNADA,
   maisProximo,
   MOD,
   morrer,
@@ -92,11 +99,15 @@ import {
   particulas,
   pontoDenso,
   raio,
+  reacoesNaCadeia,
+  rotuloMapa,
   texto,
-  tremor
+  tremor,
+  vibrar,
+  xpPara
 } from "./02_combate.js";
 import { mudarSolo } from "./04_ambiente.js";
-import { ARTE_IMG, arteMonstro, artesQue, correcaoAltura, fatiarFolha, folhaAnimMonstro, preCarregar } from "./05_arte.js";
+import { ARTE_IMG, arteMonstro, artesQue, colunasFolha, correcaoAltura, fatiarFolha, folhaAnimMonstro, preCarregar } from "./05_arte.js";
 import { ganharXp } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
 import { silhueta } from "./07b_cenario_desenho.js";
@@ -109,10 +120,11 @@ import { luzFlash } from "./08g_luz.js";
 import { UI_ARQ } from "./08h_interface.js";
 import { copiarRelatorio, fecharRelatorio, relatorioEscolha } from "./08i_relatorio.js";
 import { aplicarElemental, cartaElemental, elementosAbertos, PODER_ELEMENTO } from "./08j_elementais.js";
-import { arteCriatura } from "./09_criaturas.js";
+import { cartasPorTela, iraGuardiao, mesaNova, multIra, textoIra } from "./08k_ira.js";
+import { arteCriatura, iniciarQuedaChefe, prepararQuedaChefe } from "./09_criaturas.js";
 import { anunciar } from "./09b_chefes.js";
-import { desenharEquipe, desenharNinho, toast } from "./10_desenho.js";
-import { menu, telaPacto } from "./11_menu.js";
+import { desenharEquipe, desenharNinho, moedaVoa, toast } from "./10_desenho.js";
+import { escolherInicial, menu, MODERADOR_DISPONIVEL, telaPacto } from "./11_menu.js";
 // ================================================================ progressão: níveis, poderes, evolução
 export function aplicarNivel(s, qtd) {
   for (let i = 0; i < qtd; i++) {
@@ -127,11 +139,11 @@ export function checarEvolucao(s, antes) {
   const depois = estBase(s);
   if (depois > antes) {
     if (depois === 2) diaria("evolucoes");
-    registrarDex(s.mon.id, depois, s.mon.ramo, s.mon.rar);
+    const nova = registrarDex(s.mon.id, depois, s.mon.ramo, s.mon.rar);
     R.st.evolucoes[depois]++;
     efeitoEvolucao(s);
     som("evolucao");
-    cenaEvolucao(s, antes, depois);
+    cenaEvolucao(s, antes, depois, nova);
     calcularSinergia();
     desenharEquipe();
   }
@@ -178,8 +190,22 @@ export function mostrarCartas(titulo, sub, cartas, op = {}) {
     tc.classList.toggle("com-fundo", !!f);
   }
   $("cartasTitulo").textContent = titulo;
+  {
+    // carimbo "NÍVEL 7" (só CSS): a classe sai e volta para a batida rodar de novo a cada tela de nível
+    const h = $("cartasTitulo");
+    h.classList.remove("carimbo");
+    if (op.carimbo) {
+      void h.offsetWidth;
+      h.classList.add("carimbo");
+    }
+    $("telaCartas").classList.toggle("fim", !!op.fim);
+    $("telaCartas").classList.toggle("pausa", !!op.pausa);
+  }
   $("cartasSub").innerHTML = sub || "";
   const box = $("cartas");
+  box._abertaEm = performance.now();
+  box._banir = false;
+  box.classList.remove("banindo");
   box.innerHTML = "";
   box.className = "cartas" + (op.grade ? " grade" : "");
   $("cartasRodape").innerHTML = "";
@@ -193,9 +219,13 @@ export function mostrarCartas(titulo, sub, cartas, op = {}) {
   cartas.forEach((c, ci) => {
     const b = document.createElement("button");
     b.className = "carta r-" + (c.raridade || "comum");
-    b.style.setProperty("--i", String(Math.min(ci, 10)));
+    // tela de nível: a carta dourada ou Lendária entra por último, um instante depois das outras (o momento do prêmio)
+    const segura = !!op.revelar && (c.classe === "dourada" || c.raridade === "lendario");
+    b.style.setProperty("--i", String(segura ? Math.min(cartas.length + 2, 12) : Math.min(ci, 10)));
+    if (segura) b.classList.add("segura");
     if (c.desab) b.disabled = true;
     if (c.classe) b.classList.add(c.classe);
+    if (c.banir) b.classList.add("banivel");
     if (c.quadros && c.quadros.length) {
       const q0 = c.quadros[0],
         cc = document.createElement("canvas");
@@ -223,8 +253,20 @@ export function mostrarCartas(titulo, sub, cartas, op = {}) {
     const t = document.createElement("div");
     t.innerHTML = `<b>${c.titulo}</b>${c.texto ? `<small>${c.texto}</small>` : ""}`;
     b.appendChild(t);
-    b.onclick = () => {
+    b.onclick = ev => {
+      if (box._banir) {
+        // modo Banir: a carta tocada sai da run (as que não podem ser banidas ignoram o toque)
+        if (c.banir && !box._escolhendo) {
+          box._banir = false;
+          box.classList.remove("banindo");
+          b.remove();
+          c.banir();
+        }
+        return;
+      }
       if (c.desab || box._escolhendo) return;
+      // trava de 350 ms ao abrir: o espaço (Despertar) ou o toque que já estava a caminho não escolhe a 1ª carta sem querer
+      if (!SIM.ativo && performance.now() - (box._abertaEm || 0) < 350 && ev.isTrusted) return;
       if (SIM.ativo || c.manter) {
         if (!c.manter) $("telaCartas").classList.remove("ativa");
         c.acao(b);
@@ -282,7 +324,7 @@ export function quadrosForma(id, e, ramo, rar) {
   if (!fa) return null;
   const img = fa.img,
     fo = fa.cor || img,
-    f = fatiarFolha(img, 6, 3);
+    f = fatiarFolha(img, colunasFolha(img), 3);
   if (!f.valida || !f.linhas[0].qs.length) return null;
   const L = f.linhas[0],
     ky = correcaoAltura(img);
@@ -392,6 +434,9 @@ export function proximaEscolha() {
     J.niveisPend--;
     return abrirNivel();
   }
+  if (J) J.tFimNivel = J.t;
+  // volta ao jogo em câmera lenta por um instante: a horda que estava congelada em volta não acerta no mesmo quadro
+  if (J && !SIM.ativo) J.lento = Math.max(J.lento || 0, 0.3);
   fechar();
   defPausado(false);
   calcularSinergia();
@@ -482,43 +527,115 @@ export function cartasNivel() {
     for (const [k, nome, desc] of lib) {
       const lv = s.pod[k];
       if (lv >= DIF.poderMax) continue;
+      if (R.banidos && R.banidos.includes(`${s.mon.id}:${k}`)) continue; // banido pelo jogador nesta run
       algum = true;
       const prox = lv + 1;
       cand.push({
         peso,
         s,
         k,
-        raridade: prox === DIF.poderMax ? "lendario" : (prox === 3 && k !== "b") || prox === 5 ? "epico" : prox >= 2 ? "raro" : "incomum",
+        // raridade = valor da carta (o jogador e o robô seguem a cor): abrir habilidade nova vale mais que +1 nível;
+        // marcos (modificador no 3, Desperto no 5, máximo) são raros/épicos; subir o ataque básico é a opção de base
+        // raridade honesta no começo: com o ataque básico ainda baixo, subi-lo é o que mais rende (antes a habilidade
+        // nova era sempre Épica e quem seguia a cor morria no mapa 1-2 com metade do dano de quem subia o básico)
+        raridade:
+          lv === 0 && k !== "b"
+            ? "epico"
+            : prox === DIF.poderMax
+              ? "lendario"
+              : (prox === 3 && k !== "b") || prox === 5
+                ? "raro"
+                : k === "b"
+                  ? "comum"
+                  : "incomum",
         titulo: `${nome} ${lv ? `${lv} → ${prox}` : "(novo)"}`,
         texto: `${pipsPoder(lv, prox)}<b style="color:${COR[elementoDe(s)]}">${nomeForma(s)}</b> · nível ${s.nivel}. ${desc}${numerosPoder(s, k, lv, prox)}${k !== "b" && prox === 3 ? " Libera um modificador." : ""}${prox === DIF.poderMax ? " · <b>Nível máximo!</b>" : prox === 5 ? " · Abre o Desperto (com o Talismã da classe)." : ""}`
       });
     }
     if (!algum) {
-      const k = caminhos[cand.filter(c => c.asc).length % caminhos.length],
+      // caminhos de Ascensão também podem ser banidos (por monstro); com os 3 banidos, voltam todos
+      const livres = caminhos.filter(c => !(R.banidos && R.banidos.includes(`asc:${s.mon.id}:${c}`))),
+        cam = livres.length ? livres : caminhos,
+        todosMax = lib.every(([k]) => s.pod[k] >= DIF.poderMax);
+      const k = cam[cand.filter(c => c.asc).length % cam.length],
         A = ASCENSAO[k],
         tem = (s.asc && s.asc[k]) || 0; // monstros diferentes oferecem caminhos diferentes
+      // raridade diz o valor da carta: a Ascensão (+1 nível e +2-4%) é a opção de base, não lendária.
+      // Antes vinha marcada como Lendária e quem escolhia "a mais rara" pegava sempre a mais fraca
       cand.push({
         peso: 0.8,
         s,
         asc: k,
-        raridade: "lendario",
+        raridade: "incomum",
         titulo: `Ascensão de ${nomeForma(s)}: ${A.nome}`,
-        texto: `Todos os poderes no máximo: +1 nível (+${Math.round(DIF.nivelAtrib * 100)}% em todos os atributos) e <span class='bom'>+${Math.round(A.v * 100)}% ${A.txt}</span> para sempre nesta run${tem ? ` (já tem +${Math.round(tem * A.v * 100)}%)` : ""}.`
+        texto: `${todosMax ? "Todos os poderes no máximo" : "Os poderes que faltam foram banidos"}: +1 nível (+${Math.round(DIF.nivelAtrib * 100)}% em todos os atributos) e <span class='bom'>+${Math.round(A.v * 100)}% ${A.txt}</span> para sempre nesta run${tem ? ` (já tem +${Math.round(tem * A.v * 100)}%)` : ""}.`
       });
     }
   }
-  for (const el of elementosAbertos()) cand.push(cartaElemental(el));
+  for (const el of elementosAbertos()) if (!(R.banidos && R.banidos.includes("el:" + el))) cand.push(cartaElemental(el));
+  // fim de jogo: com monstros no máximo, a tela também oferece coisas que não são atributo (um ovo para o futuro, um item
+  // para usar na hora certa). Antes 30-45% das telas dos mapas 7-9 só tinham Ascensão: sem escolha de verdade
+  if (cand.some(c => c.asc)) {
+    const s0 = ativos()[0],
+      fraco = () => ativos().reduce((m, s) => (s.nivel < m.nivel ? s : m), ativos()[0]);
+    const epico = R.ovoEpicoMapa !== R.profundidade, // um Ovo Épico por mapa; depois, Raro
+      rarOvo = epico ? "epico" : "raro";
+    if (R.ninho.length < D.ovos.ninho_max && !(R.banidos && R.banidos.includes("x:ovo")))
+      cand.push({
+        peso: 0.7,
+        s: s0,
+        raridade: rarOvo,
+        titulo: `Ovo ${RAR_NOME[rarOvo]} no ninho`,
+        texto: `Um ovo ${RAR_NOME[rarOvo]} da Aliança: choca com a experiência dos próximos níveis e vira um monstro novo para a equipe ou a reserva.${R.ninho.length ? ` (ninho ${R.ninho.length}/${D.ovos.ninho_max})` : ""}`,
+        extra: () => {
+          if (epico) R.ovoEpicoMapa = R.profundidade;
+          R.ninho.push({ id: escolha(poolPacto()), rar: rarOvo, prog: 0, alvo: alvoOvo(rarOvo) });
+          if (!SIM.ativo) desenharNinho();
+          proximaEscolha();
+        }
+      });
+    // item usado na hora (o valor aparece na run, e o robô também o mede): Mel +1 nível, Incenso = monstro Raro, Chifre = Lendário
+    // Incenso = monstro Raro na hora; Mel = +1 nível e +1 Ascensão no Selo de menor nível (antes perdia sempre para a Ascensão).
+    // O Chifre (Lendário) saiu da rotação: valia +22% contra +6% e esvaziava o ovo Lendário
+    const k = escolha(["doce", "incenso"]);
+    if (!(R.banidos && R.banidos.includes("x:item")))
+      cand.push({
+        peso: 0.6,
+        s: s0,
+        raridade: k === "incenso" ? "raro" : "incomum",
+        titulo: k === "doce" ? "Mel Ancestral do mais fraco" : D.itens[k].nome,
+        texto:
+          k === "doce"
+            ? `+1 nível e +1 Ascensão (o caminho que ele tiver menos) no Selo de menor nível: ${nomeForma(fraco())}.`
+            : `${D.itens[k].efeito} Usado na hora.`,
+        extra: () => {
+          if (k === "incenso") {
+            R.itens.incenso++;
+            return usarItem("incenso"); // segue para a próxima escolha sozinho
+          }
+          const s = fraco();
+          s.asc = s.asc || { d: 0, c: 0, v: 0 };
+          const cam = ["d", "c", "v"].reduce((m, x) => ((s.asc[x] || 0) < (s.asc[m] || 0) ? x : m), "d");
+          s.asc[cam] = (s.asc[cam] || 0) + 1;
+          aplicarNivel(s, 1);
+          if (J) calcularSinergia();
+          proximaEscolha();
+        }
+      });
+  }
   const sorteio = [],
     pool = cand.slice();
-  while (sorteio.length < 3 && pool.length) {
+  while (sorteio.length < cartasPorTela() && pool.length) {
     const tot = pool.reduce((t, c) => t + c.peso, 0);
     let x = Math.random() * tot;
     const i = pool.findIndex(c => (x -= c.peso) <= 0);
     const c = pool.splice(i < 0 ? 0 : i, 1)[0];
     sorteio.push(c);
+    // no máximo uma Ascensão por tela quando há outra coisa para oferecer: no fim da run 9 em cada 10 cartas eram Ascensão
+    if (c.asc && pool.some(o => !o.asc)) for (let j = pool.length - 1; j >= 0; j--) if (pool[j].asc) pool.splice(j, 1);
   }
   if (sorteio.length && Math.random() < 0.07 + ((SIN.rm && SIN.rm.talisma) || 0) * 0.1) {
-    const c = escolha(sorteio.filter(c => !c.asc && !c.elem && c.s.pod[c.k] <= 3));
+    const c = escolha(sorteio.filter(c => !c.asc && !c.elem && !c.extra && c.s.pod[c.k] <= 3));
     if (c) {
       c.dourada = true;
       c.raridade = "lendario";
@@ -544,8 +661,15 @@ export function aplicarCartaNivel(c) {
     anel(s.x, s.y, 30, cor, 0.5);
     particulas(s.x, s.y, cor, 18, 90, 2);
     luzFlash(s.x, s.y, cor, 60, 0.4);
-    texto(s.x, s.y - 20, c.asc ? "Ascensão!" : c.elem ? PODER_ELEMENTO[c.elem].nome + "!" : "Mais forte!", c.elem ? COR[c.elem] : cor, 14);
+    texto(
+      s.x,
+      s.y - 20,
+      c.extra ? "Guardado!" : c.asc ? "Ascensão!" : c.elem ? PODER_ELEMENTO[c.elem].nome + "!" : "Mais forte!",
+      c.elem ? COR[c.elem] : cor,
+      14
+    );
   }
+  if (c.extra) return c.extra(); // cada carta de fim de jogo segue para a próxima escolha por conta própria
   if (c.elem) {
     aplicarElemental(c.elem);
     aplicarNivel(s, 1);
@@ -573,15 +697,38 @@ export function aplicarCartaNivel(c) {
   if (mod) return escolherMod(s, c.k);
   proximaEscolha();
 }
-export function abrirNivel() {
+export function abrirNivel(semAuto) {
   if (R.rerolagens == null) R.rerolagens = 2 + nivelLoja("oraculo");
   const sorteadas = cartasNivel();
+  const chaveBan = c =>
+    c.extra
+      ? c.titulo.startsWith("Ovo")
+        ? "x:ovo"
+        : "x:item"
+      : c.elem
+        ? "el:" + c.elem
+        : c.asc
+          ? // o último caminho livre do monstro não pode ser banido (senão os 3 voltam e os banimentos se perdem)
+            Object.keys(ASCENSAO).filter(k => !(R.banidos || []).includes(`asc:${c.s.mon.id}:${k}`)).length > 1
+            ? `asc:${c.s.mon.id}:${c.asc}`
+            : null
+          : `${c.s.mon.id}:${c.k}`;
   const cartas = sorteadas.map(c => ({
     titulo: c.titulo,
-    sprite: spriteSelo(c.s),
+    sprite: c.extra ? (c.titulo.startsWith("Ovo") ? spriteOvo(R.pacto[0], "raro") : undefined) : spriteSelo(c.s),
     raridade: c.raridade,
     texto: c.texto,
     classe: c.dourada ? "dourada" : null,
+    banir: chaveBan(c)
+      ? () => {
+          R.banidos = R.banidos || [];
+          R.banidos.push(chaveBan(c));
+          R.banir = (R.banir ?? 2) - 1;
+          som("tic");
+          const bn = [...$("cartasRodape").querySelectorAll("button")].find(x => x.textContent.startsWith("Banir"));
+          if (bn) bn.style.display = "none"; // um banimento por tela
+        }
+      : undefined,
     acao: () => aplicarCartaNivel(c)
   }));
   D.elos.forEach(e => {
@@ -604,16 +751,27 @@ export function abrirNivel() {
   if (ct) cartas.push(ct);
   const cl = cartaLenda();
   if (cl) cartas.push(cl);
-  if (cartas.some(c => c.raridade === "lendario")) som("ding");
+  // o som da carta especial toca quando ela aparece (ela entra por último), não antes
+  if (!SIM.ativo && cartas.some(c => c.raridade === "lendario" || c.classe === "dourada"))
+    setTimeout(
+      () => som(cartas.some(c => c.raridade === "lendario") ? "jackpot" : "ding"),
+      (Math.min(cartas.length + 2, 12) * 45 + 420) | 0
+    );
   // ritmo: em nível ímpar sem carta especial, a melhor carta entra sozinha (metade das interrupções; a força da equipe é a mesma)
+  // "especial" = veio Talismã, Lenda ou Elo além das sorteadas: aí o jogador escolhe (antes era sempre falso e essas cartas sumiam)
   const RANK = { comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4 },
-    especial = false;
-  if (J.nivel % 2 === 1 && !especial && sorteadas.length && !META.escolhaManual) {
+    especial = cartas.length > sorteadas.length;
+  // toda carta é escolhida pelo jogador; a Escolha rápida (opcional) devolve a carta automática em nível ímpar
+  // número desta tela: com níveis na fila, cada tela mostra o seu (antes as três diziam "Nível 9"), e a Escolha rápida
+  // alterna tela a tela em vez de pegar todas ou nenhuma da fila
+  const nvTela = Math.max(1, J.nivel - (J.niveisPend || 0)),
+    resta = J.niveisPend || 0;
+  if (nvTela % 2 === 1 && !especial && sorteadas.length && META.escolhaRapida && !semAuto) {
     const c = cartas
       .slice(0, sorteadas.length)
       .sort((a, b) => +(b.classe === "dourada") - +(a.classe === "dourada") || (RANK[b.raridade] || 0) - (RANK[a.raridade] || 0))[0];
-    if (!SIM.ativo) texto(J.jogador.x, J.jogador.y - 30, `Nível ${J.nivel}: ${c.titulo}`, "#ffe6a6", 13);
-    relatorioEscolha(`Nível ${J.nivel} (automática)`, c.titulo);
+    if (!SIM.ativo) texto(J.jogador.x, J.jogador.y - 30, `Nível ${nvTela}: ${c.titulo}`, "#ffe6a6", 13);
+    relatorioEscolha(`Nível ${nvTela} (automática)`, c.titulo);
     c.acao();
     return;
   }
@@ -621,17 +779,53 @@ export function abrirNivel() {
     const cp = cartaProibida();
     if (cp) cartas.push(cp);
   }
-  mostrarCartas(`Nível ${J.nivel}`, "Escolha uma carta.", cartas, { revelar: true });
+  mostrarCartas(`Nível ${nvTela}`, resta ? `Escolha uma carta · mais ${resta} em seguida` : "Escolha uma carta.", cartas, {
+    revelar: true,
+    carimbo: true
+  });
   if (R.rerolagens > 0) {
     const b = document.createElement("button");
     b.className = "botao sec";
     b.textContent = `Sortear de novo (${R.rerolagens})`;
     b.onclick = () => {
+      if ($("cartas")._escolhendo) return; // uma carta já foi escolhida
       R.rerolagens--;
       som("tic");
-      abrirNivel();
+      abrirNivel(true);
     };
     $("cartasRodape").appendChild(b);
+  }
+  // Pular: nenhuma carta serve? troca por um pouco de vida. Banir: tira uma carta da run (2 por run): a build fica do seu jeito
+  // (na primeira partida só a partir do mapa 2: o primeiro mapa ensina as cartas sem botões a mais)
+  const extras = (META.recorde || 0) > 0 || R.profundidade > 0;
+  if (extras) {
+    const p = document.createElement("button");
+    p.className = "botao sec";
+    p.textContent = J.vida >= J.vidaMax ? "Pular (+5 de Essência)" : "Pular (+10% de vida)";
+    p.onclick = ev => {
+      const box = $("cartas");
+      if (box._escolhendo || (ev.isTrusted && performance.now() - (box._abertaEm || 0) < 350)) return;
+      relatorioEscolha(`Nível ${J.nivel}`, "Pular");
+      if (J.vida >= J.vidaMax) {
+        R.essenciaRun += 5; // vida cheia: o pulo vale Essência
+        toast("Pulou: +5 de Essência");
+      } else curar(J.vidaMax * 0.1);
+      $("telaCartas").classList.remove("ativa");
+      proximaEscolha();
+    };
+    $("cartasRodape").appendChild(p);
+  }
+  if (extras && (R.banir ?? 2) > 0 && cartas.some(c => c.banir)) {
+    const bn = document.createElement("button");
+    bn.className = "botao sec";
+    bn.textContent = `Banir uma carta (${R.banir ?? 2})`;
+    bn.onclick = () => {
+      const box = $("cartas");
+      box._banir = !box._banir;
+      box.classList.toggle("banindo", !!box._banir);
+      bn.textContent = box._banir ? "Toque na carta para banir · cancelar" : `Banir uma carta (${R.banir ?? 2})`;
+    };
+    $("cartasRodape").appendChild(bn);
   }
 }
 export function escolherMod(s, k) {
@@ -651,11 +845,28 @@ export function escolherMod(s, k) {
   );
 }
 // ================================================================ ovos, filhotes, reserva, troca
+// Caça ao Brilho: ovo Épico (~8%) e Lendário (~1%), com Faro: cada ovo sem brilho aumenta a chance do próximo
+// (recompensa variável com garantia visível, sem frustração de sequência longa). O Faro vale para a run toda
+/** XP para chocar: a base do ovo cresce com o custo do nível (no fim um nível custa ~6.000 e o ovo chocava em segundos) */
+export function alvoOvo(rar) {
+  const base = (D.ovos.raridades[rar] || D.ovos.raridades.raro).xp;
+  return Math.round(base * Math.max(1, xpPara(J ? J.nivel : 1) / xpPara(12)));
+}
 export function sortearRaridade() {
   const r = Math.random(),
     o = D.ovos.raridades;
-  const bonus = Math.min(0.15, R.profundidade * 0.01) + MOD("sorte");
-  return r < o.lendario.chance + bonus * 0.3 ? "lendario" : r < o.lendario.chance + o.raro.chance + bonus ? "raro" : "comum";
+  const bonus = Math.min(0.15, R.profundidade * 0.01) + MOD("sorte"),
+    faro = R.faro || 0;
+  const pL = o.lendario.chance + bonus * 0.3 + faro * 0.004,
+    pE = pL + o.epico.chance + bonus * 0.5 + faro * 0.015,
+    pR = pE + o.raro.chance + bonus;
+  const rar = r < pL ? "lendario" : r < pE ? "epico" : r < pR ? "raro" : "comum";
+  if (rar !== "lendario" && rar !== "epico") {
+    R.faro = faro + 1;
+    if (R.faro === 6 && !SIM.ativo && J)
+      toast("<b>Faro aguçado</b><br><small>Os próximos ovos têm mais chance de vir Épicos ou Lendários.</small>");
+  }
+  return rar;
 }
 export function receberMonstro(mon, origem) {
   const vazio = R.selos.find(s => !s.mon);
@@ -721,6 +932,9 @@ export function spawnOvo(rar, id, x, y) {
     if (rar === "lendario") {
       anunciar({ el: "luz" }, "Ovo Lendário!", "Siga a luz dourada.");
       som("jackpot");
+    } else if (rar === "epico") {
+      anunciar({ el: "sombra" }, "Ovo Épico!", "Um brilho violeta no mapa.");
+      som("combo");
     } else if (rar === "raro") som("ding");
   }
   const a = Math.random() * Math.PI * 2,
@@ -749,11 +963,12 @@ export function pegarOvo(o) {
     texto(o.x, o.y - 8, "Ninho cheio: +XP", "#9fd6d0", 13);
     return;
   }
-  R.ninho.push({ id: o.id, rar: o.rar, prog: 0, alvo: D.ovos.raridades[o.rar].xp });
+  R.ninho.push({ id: o.id, rar: o.rar, prog: 0, alvo: alvoOvo(o.rar) });
+  if (o.rar === "epico" || o.rar === "lendario") R.faro = 0; // o Faro zera quando o brilho chega ao ninho
   R.st.ovos++;
   particulas(o.x, o.y, "#fff3c4", 12, 70);
   anel(o.x, o.y, 14, "#fff3c4", 0.4);
-  texto(o.x, o.y - 10, `Ovo ${RAR_NOME[o.rar]}!`, o.rar === "lendario" ? "#ffd34a" : "#fff3c4", 15);
+  texto(o.x, o.y - 10, `Ovo ${RAR_NOME[o.rar]}!`, o.rar === "lendario" ? "#ffd34a" : o.rar === "epico" ? "#d6a8ff" : "#fff3c4", 15);
   desenharNinho();
 }
 // ================================================================ Ovo Ancestral (Dragões lendários do Covil)
@@ -809,7 +1024,7 @@ export function abrirEquipe(seloIdx) {
     titulo: `${LINHA[m.id].filhote} (${RAR_NOME[m.rar]})`,
     sprite: spriteLinha(m.id, m.rar),
     raridade: m.rar,
-    texto: `${NOME_EL(LINHA[m.id].elemento)} · ${D.classes[LINHA[m.id].classe].nome} · ${D.linhagens[LINHA[m.id].linhagem].nome}<br>No Selo ${seloIdx + 1} entra no nível ${s.mon ? s.nivel : "novo"}${m.ramo != null ? `, forma ${LINHA[m.id].ramos[m.ramo].nome}` : ""}.`,
+    texto: `${NOME_EL(LINHA[m.id].elemento)} · ${D.classes[LINHA[m.id].classe].nome} · ${D.linhagens[LINHA[m.id].linhagem].nome}<br>No Selo ${seloIdx + 1} entra no nível ${s.mon ? s.nivel : "novo"}${m.ramo != null ? `, forma ${LINHA[m.id].ramos[m.ramo].nome}` : ""}.${previaEquipe(m, seloIdx)}`,
     desab: s.trocaCd > 0,
     acao: () => {
       trocar(seloIdx, i);
@@ -843,8 +1058,11 @@ export function trocar(si, ri) {
   s.y = J.jogador.y;
   efeitoInvocacao(s);
   s.cdEsp = Math.max(s.cdEsp || 0, 8);
-  // entrada em cena: quem entra chega com um golpe em área do seu elemento (troca vira jogada, não só arrumação)
-  if (J && !J.fim) {
+  // entrada em cena: quem entra chega com um golpe em área do seu elemento (troca vira jogada, não só arrumação).
+  // O golpe tem recarga própria de 15 s por monstro: a troca livre do 1º mapa de cada era não vira golpe infinito
+  if (J && !J.fim && (s.entradaMapa !== J || J.t - (s.entradaT ?? -99) >= 15)) {
+    s.entradaMapa = J;
+    s.entradaT = J.t;
     const el = elementoDe(s),
       dano = atrib(s).dano * 6;
     defFonte("habilidade");
@@ -865,7 +1083,7 @@ export function abrirBolsa() {
   if (!J || J.fim || pausado) return;
   const ks = Object.keys(D.itens);
   const cartas = ks.map(k => ({
-    titulo: `${D.itens[k].nome} ×${R.itens[k]}`,
+    titulo: `${D.itens[k].nome} ×${Math.floor(+R.itens[k]) || 0}`,
     texto: D.itens[k].efeito,
     desab: R.itens[k] <= 0,
     raridade: k === "chamado" ? "lendario" : k === "incenso" ? "raro" : "incomum",
@@ -933,7 +1151,11 @@ export function hojeStr() {
 export function diarias() {
   const hoje = hojeStr();
   let D2 = META.diarias;
-  if (!D2 || D2.dia !== hoje) {
+  // lista estragada (tipo que não existe, número que não é número): sorteia as do dia de novo
+  const valida = l =>
+    Array.isArray(l) &&
+    l.every(m => m && typeof m.t === "string" && m.t in TIPOS_DIARIA && Number.isFinite(m.alvo) && m.alvo > 0 && Number.isFinite(m.prog));
+  if (!D2 || D2.dia !== hoje || !valida(D2.lista)) {
     const r = semente("diaria" + hoje),
       tipos = Object.keys(TIPOS_DIARIA),
       lista = [];
@@ -953,13 +1175,15 @@ export function diarias() {
 export function diaria(t, n) {
   if (SIM.ativo || !R || R.teste) return;
   const D2 = diarias();
-  let mudou = false;
+  // grava só quando uma missão completa (a Essência ganha não se perde); o progresso parcial vai junto no próximo save.
+  // Antes gravava ao acaso em 10% dos eventos: várias gravações por segundo em combate, e às vezes nenhuma na hora do prêmio
+  let completou = false;
   for (const m of D2.lista) {
     if (m.t !== t || m.feito) continue;
     m.prog = Math.min(m.alvo, m.prog + (n || 1));
-    mudou = true;
     if (m.prog >= m.alvo) {
       m.feito = true;
+      completou = true;
       META.essencia += 40;
       toast(`<b>Missão do dia completa!</b><br><small>${TIPOS_DIARIA[t].txt(m.alvo)} · +40 de Essência</small>`);
       som("ding");
@@ -978,7 +1202,7 @@ export function diaria(t, n) {
       }
     }
   }
-  if (mudou && Math.random() < 0.1) gravar();
+  if (completou) gravar();
 }
 export function telaDiarias() {
   $("telaMenu").classList.remove("ativa");
@@ -1008,8 +1232,9 @@ export const FORMAS_TOTAL = () => D.linhas.length * 8;
 export function celulaForma(e, ramo) {
   return e <= 1 ? e : e === 2 ? 2 + (ramo ?? 0) : 5 + (ramo ?? 0);
 }
+/** marca a forma no Bestiário; devolve true se ela era nova (a cena de evolução completa só toca para forma nova) */
 export function registrarDex(id, e, ramo, rar) {
-  if (SIM.ativo && !SIM.dex) return;
+  if (SIM.ativo && !SIM.dex) return false;
   META.dex = META.dex || {};
   const d = META.dex[id] || (META.dex[id] = { f: 0, r: [] });
   const c = celulaForma(e, ramo);
@@ -1036,6 +1261,7 @@ export function registrarDex(id, e, ramo, rar) {
     if (!SIM.ativo) toast(`<b>Bestiário: ${tot} formas descobertas!</b><br><small>+${ganho} de Essência</small>`);
   }
   if (!SIM.ativo) gravar();
+  return novo;
 }
 export function formasVistas() {
   let n = 0;
@@ -1085,7 +1311,39 @@ export function telaBestiario() {
   mostrarCartas(
     "Bestiário",
     `Formas descobertas: <b>${tot}</b> de ${FORMAS_TOTAL()} · próxima recompensa em ${prox} (+50 de Essência). Evolua, capture e choque ovos para completar.`,
-    [...cartas, { titulo: "Voltar", texto: "", acao: () => menu() }],
+    [
+      {
+        titulo: `Códice das reações (${(META.codice || []).length}/${new Set(D.reacoes.map(r => r.nome)).size})`,
+        raridade: "epico",
+        texto: "Cada mistura de elementos já vista e o que ela faz.",
+        manter: true,
+        acao: () => telaCodice()
+      },
+      ...cartas,
+      { titulo: "Voltar", texto: "", acao: () => menu() }
+    ],
+    { grade: true, fundo: "ui__livro" }
+  );
+}
+// Códice: as reações já vistas (nome, par de elementos e efeito); as que faltam mostram só o par, como pista do que testar
+export function telaCodice() {
+  const vistas = META.codice || [];
+  const cartas = D.reacoes.map(r => {
+    const visto = vistas.includes(r.nome),
+      par = `<span style="color:${COR[r.a]}">${NOME_EL(r.a)}</span> + <span style="color:${COR[r.b]}">${NOME_EL(r.b)}</span>`;
+    return {
+      titulo: visto ? r.nome : "???",
+      raridade: visto ? "raro" : "comum",
+      texto: visto ? `${par}<br>${r.desc}` : `${par}<br><i>Ainda não vista: tenha os dois elementos na equipe.</i>`,
+      classe: visto ? null : "oculto",
+      manter: true,
+      acao: () => {}
+    };
+  });
+  mostrarCartas(
+    "Códice",
+    `Reações descobertas: <b>${new Set(vistas).size}</b> de ${new Set(D.reacoes.map(r => r.nome)).size}. Misturar elementos na Aliança é a maior fonte de dano do jogo.`,
+    [...cartas, { titulo: "Voltar", texto: "", acao: () => telaBestiario() }],
     { grade: true, fundo: "ui__livro" }
   );
 }
@@ -1127,6 +1385,8 @@ export function tentarCaptura(f) {
   f.vida = 99;
   particulas(x0, y0, "#fff3c4", 10, 60);
   tremor(2);
+  // os três balanços do sigilo sobem a escala (o "vai, vai, vai..." da captura); som() já é mudo na simulação
+  if (!SIM.ativo) [0.35, 0.65, 0.95].forEach((t, i) => agendar(t, () => som("degrau", i * 2)));
   vfx({
     max: 1.5,
     desenhar(ox, oy, q) {
@@ -1198,7 +1458,10 @@ export function cenaChoco(mon) {
   if (SIM.ativo || !J) return;
   const l = LINHA[mon.id],
     cor = COR[l.elemento],
-    ovo = spriteOvo(l.elemento, mon.rar === "lendario" ? "lendario" : mon.rar === "comum" || mon.rar === "incomum" ? "comum" : "raro");
+    ovo = spriteOvo(
+      l.elemento,
+      mon.rar === "lendario" ? "lendario" : mon.rar === "epico" ? "epico" : mon.rar === "comum" || mon.rar === "incomum" ? "comum" : "raro"
+    );
   const q = quadrosForma(mon.id, 0, null, mon.rar),
     novo = (q && q[0]) || spriteLinha(mon.id, mon.rar);
   let urlNovo = "";
@@ -1236,7 +1499,11 @@ export function cenaDescoberta(mon) {
   );
   som("jackpot");
 }
-export const CINE = { ativa: false, fila: [] };
+export const CINE = {
+  ativa: false,
+  geracao: 0,
+  fila: []
+};
 export function cenaTocar(html, classe, dur, aoFim) {
   if (SIM.ativo) return;
   CINE.fila.push({ html, classe, dur, aoFim });
@@ -1246,6 +1513,10 @@ export function cenaTocar(html, classe, dur, aoFim) {
 export function limparCenas() {
   CINE.fila.length = 0;
   CINE.ativa = false;
+  CINE.geracao = (CINE.geracao || 0) + 1; // o temporizador da cena que estava tocando não chama a próxima
+  // escolhas de ramo e especial pendentes eram de Selos da run que acabou
+  filaRamo.length = 0;
+  filaEsp.length = 0;
   const el = $("cine");
   if (el) {
     el.className = "cine";
@@ -1271,12 +1542,13 @@ export function cenaProxima() {
   void el.offsetWidth;
   el.classList.add("vis");
   let feito = false;
+  const geracao = CINE.geracao || 0;
   const fim = () => {
-    if (feito) return;
+    if (feito || geracao !== (CINE.geracao || 0)) return;
     feito = true;
     el.classList.remove("vis");
     if (c.aoFim) c.aoFim();
-    setTimeout(cenaProxima, 220);
+    setTimeout(() => geracao === (CINE.geracao || 0) && cenaProxima(), 220);
   };
   el.onclick = fim;
   setTimeout(fim, c.dur);
@@ -1289,7 +1561,7 @@ export function imgDe(spr) {
     return "";
   }
 }
-export function cenaEvolucao(s, antes, depois) {
+export function cenaEvolucao(s, antes, depois, nova = true) {
   if (SIM.ativo || !J) return;
   const q = (e, r) => {
     const f = quadrosForma(s.mon.id, e, r, s.mon.rar);
@@ -1316,8 +1588,9 @@ export function cenaEvolucao(s, antes, depois) {
   cenaTocar(
     `<div class="cine-raios" style="--cor:${cor}"></div><div class="cine-evo" style="--cor:${cor}"><div class="evo-aura"></div><img class="velho" src="${url(velho)}" alt=""><img class="novo" src="${url(novo)}" alt=""><div class="evo-faiscas">${faiscas}</div></div><div class="cine-clarao"></div>
     <div class="cine-texto"><small>Evoluiu para ${etapa}!</small><b style="color:${cor}">${nomeForma(s)}</b>${depois === 3 && ramoObj(s) ? `<i>${ramoObj(s).ultimate}</i>` : ""}</div>`,
-    "evolucao",
-    3600
+    // forma já vista: a mesma cena em versão curta (1,7 s; 1,4 s se há outra cena na fila). A primeira vez segue inteira (3,6 s)
+    nova ? "evolucao" : "evolucao rapida",
+    nova ? 3600 : CINE.fila && CINE.fila.length ? 1400 : 1700
   );
   som("ding");
 }
@@ -1383,6 +1656,7 @@ export function atualizarMoedasBaus(dt, ima) {
         m.pega = true;
         R.essenciaRun += m.v;
         som("moeda");
+        if (!SIM.ativo) moedaVoa(m.x, m.y);
         particulas(m.x, m.y, "#ffd34a", 3, 40);
       }
     }
@@ -1391,7 +1665,16 @@ export function atualizarMoedasBaus(dt, ima) {
   if (J.baus) {
     for (const b of J.baus) {
       b.t += dt;
-      if (!J.fim && Math.hypot(P.x - b.x, P.y - b.y) < 11) {
+      // chefe vencido: os baús que sobraram (o garantido do mini-chefe, os das elites) voam até o jogador como as moedas
+      // e abrem antes dos portais; antes ficavam no chão e sumiam com o mapa
+      const coletando = J.fim && J.portalEm != null;
+      if (coletando) {
+        const d = Math.hypot(P.x - b.x, P.y - b.y) || 1,
+          v = Math.min(d, 420 * dt);
+        b.x += ((P.x - b.x) / d) * v;
+        b.y += ((P.y - b.y) / d) * v;
+      }
+      if ((!J.fim || coletando) && Math.hypot(P.x - b.x, P.y - b.y) < 11) {
         b.aberto = true;
         abrirBau(b);
         break;
@@ -1596,7 +1879,7 @@ export function sortearPremios(tipo) {
               rar: "lendario",
               texto: "Ovo Raro",
               aplicar: () => {
-                R.ninho.push({ id: escolha(poolPacto()), rar: "raro", prog: 0, alvo: D.ovos.raridades.raro.xp });
+                R.ninho.push({ id: escolha(poolPacto()), rar: "raro", prog: 0, alvo: alvoOvo("raro") });
                 desenharNinho();
               }
             })
@@ -1717,17 +2000,30 @@ export function abrirBau(b) {
     som("abrir");
     chuvaMoedas(tela, ouro ? 40 : 22);
   }, 900);
+  // tocar no baú (ou Enter, ou A no controle) enquanto as casas giram faz todas pararem logo, em sequência;
+  // com tudo parado, coleta. Quem quer o suspense espera; quem está com pressa não fica preso 5 s.
+  const acelerar = [];
   casas.forEach((c, i) => {
     let atraso = 60;
-    const fim = 1500 + i * 480 + (premios.length === 5 && i === 4 ? 600 : 0),
+    // gacha: casa com prêmio épico/lendário gira mais e pulsa na cor da raridade antes de parar (o suspense é o prêmio)
+    const rarI = premios[i].rar,
+      raro = rarI === "lendario" ? 2 : rarI === "epico" ? 1 : 0,
       t0 = performance.now();
+    let fim = 1500 + i * 480 + (premios.length === 5 && i === 4 ? 600 : 0) + raro * 450;
+    acelerar.push(() => {
+      // o raro ainda segura um pouco mais: a pressa encurta o giro, não apaga o momento do prêmio bom
+      fim = Math.min(fim, performance.now() - t0 + 150 + i * 140 + raro * 260);
+    });
     const girar = () => {
       if (!tela.isConnected) return;
       const passou = performance.now() - t0;
       if (passou >= fim) {
         mostrar(c, premios[i]);
+        c.classList.remove("suspense");
         c.classList.add("parou", "r-" + premios[i].rar);
-        som(premios[i].rar === "lendario" ? "jackpot" : "ding");
+        vibrar(raro === 2 ? [40, 40, 120] : raro ? [30, 30, 60] : 10);
+        if (premios[i].rar === "lendario") som("jackpot");
+        else som("degrau", i * 2 + raro * 3); // cada casa que para sobe um degrau na escala
         tela.classList.remove("treme");
         void tela.offsetWidth;
         tela.classList.add("treme");
@@ -1737,6 +2033,7 @@ export function abrirBau(b) {
             const tt = tela.querySelector(".bau-titulo");
             if (!tt) return;
             if (premios.length === 5) {
+              vibrar([50, 40, 50, 40, 200]);
               tt.textContent = "JACKPOT!";
               tt.classList.add("jackpot");
               chuvaMoedas(tela, 60);
@@ -1746,17 +2043,25 @@ export function abrirBau(b) {
         return;
       }
       if (passou > 900) {
-        mostrar(c, { icone: escolha(todos), texto: "" });
+        // quase-lá: nos últimos giros de uma casa comum, a estrela (ícone do prêmio bom) passa por ela de vez em quando
+        const quase = !raro && passou > fim - 2.2 * atraso && Math.random() < 0.35;
+        mostrar(c, { icone: quase ? "estrela" : escolha(todos), texto: "" });
         som("tic");
         c.classList.toggle("pisca");
       }
-      atraso = Math.min(240, atraso * (passou > fim - 700 ? 1.18 : 1.04));
+      if (raro && passou > fim - 900 && !c.classList.contains("suspense")) {
+        c.classList.add("suspense");
+        c.style.setProperty("--rar", raro === 2 ? "#ffcc4a" : "#b77cff");
+      }
+      atraso = Math.min(260, atraso * (passou > fim - (700 + raro * 300) ? 1.18 : 1.04));
       setTimeout(girar, atraso);
     };
     setTimeout(girar, 60);
   });
-  tela.querySelector(".bau-coletar").onclick = () => {
-    if (!tela.classList.contains("pronto")) return;
+  let coletado = false;
+  const coletar = () => {
+    if (!tela.classList.contains("pronto") || coletado) return;
+    coletado = true;
     premios.forEach(p => p.aplicar());
     tela.classList.remove("vis");
     setTimeout(() => {
@@ -1765,6 +2070,14 @@ export function abrirBau(b) {
     defPausado(false);
     som("moeda");
     if (filaRamo.length || filaEsp.length || (J && J.niveisPend > 0)) proximaEscolha();
+  };
+  tela.querySelector(".bau-coletar").onclick = ev => {
+    ev.stopPropagation();
+    coletar();
+  };
+  tela.onclick = () => {
+    if (tela.classList.contains("pronto")) coletar();
+    else acelerar.forEach(f => f());
   };
 }
 export function chuvaMoedas(el, n) {
@@ -1782,14 +2095,13 @@ export function chuvaMoedas(el, n) {
 }
 // ================================================================ fim de mapa, portais, derrota
 export function vencerChefe(e) {
+  prepararQuedaChefe(e); // só desenho: guarda o cadáver do chefe antes de a horda encher a fila
   diaria("chefes");
   eventosVitoria(e);
   J.escuroFixo = 0;
   J.escuroAlvo = 0;
   J.perigos = [];
   e.puxao = false;
-  R.xp = J.xp;
-  R.nivel = J.nivel;
   R.st.mapas.push({
     mapa: R.profundidade + 1,
     universo: R.universo,
@@ -1812,33 +2124,42 @@ export function vencerChefe(e) {
   J.lento = 1.2;
   tremor(14);
   parar(0.25);
+  vibrar([80, 50, 200]);
   R.chefesVencidos++;
   R.profundidade++;
   R.vidaFrac = Math.max(0.05, J.vida / J.vidaMax);
-  J.flash = { vida: 0.6, cor: "#ffffff" };
   J.inimigos.forEach(o => {
     if (o !== e && o.hp > 0) {
       o.hp = 0;
       morrer(o);
     }
   });
+  // queda em 3 tempos (escuro com o chefe em branco, rachaduras de luz, onda que derruba a horda) no lugar do clarão
+  // branco de tela cheia; sem desenho (robô) fica o clarão de antes, que não mexe na simulação
+  if (!iniciarQuedaChefe(e)) J.flash = { vida: 0.6, cor: "#ffffff" };
   const u = UNIV[R.universo],
     doUniverso = D.linhas.filter(l => l.universo === u.id).map(l => l.id);
   doUniverso.forEach(id => {
     if (!META.liberados.includes(id)) META.liberados.push(id);
   });
   const doPacto = doUniverso.filter(id => R.pacto.includes(LINHA[id].elemento));
-  if (J.eraChefe) spawnOvo("lendario", escolha(doUniverso.length ? doUniverso : META.liberados), e.x, e.y);
-  else {
+  // Chifre do Chamado como o texto diz: garantido no Guardião da Era, 10% nos outros chefes (antes 0% e 5%)
+  if (J.eraChefe) {
+    spawnOvo("lendario", escolha(doUniverso.length ? doUniverso : META.liberados), e.x, e.y);
+    R.itens.chamado++;
+  } else {
     spawnOvo("raro", escolha(doPacto.length ? doPacto : doUniverso.length ? doUniverso : poolPacto()), e.x, e.y);
-    if (Math.random() < 0.05) R.itens.chamado++;
+    if (Math.random() < 0.1) R.itens.chamado++;
   }
   R.essenciaRun += 5 + R.profundidade * 2;
-  ativos().forEach(s => {
-    const antes = 2;
-    if (estBase(s) === 3) checarEvolucao(s, antes);
-  });
+  // o primeiro chefe libera a forma Suprema: só nele a cena toca (antes repetia a cada chefe para quem já era Supremo)
+  if (R.chefesVencidos === 1)
+    ativos().forEach(s => {
+      const antes = 2;
+      if (estBase(s) === 3) checarEvolucao(s, antes);
+    });
   if (J.eraChefe) {
+    iraGuardiao();
     R.eraIdx++;
     R.mapaNaEra = 0;
     if (R.eraIdx >= D.eras_ordem.length) {
@@ -1890,8 +2211,11 @@ export function mostrarPortais() {
       return im && !im.pronta && !im.falhou;
     })
   ) {
+    const mapaDaEspera = J;
     Promise.race([preCarregar(opcoes.map(u => `arte/reinos/${u.era}/${u.id}__keyart.png`)), new Promise(ok => setTimeout(ok, 2500))]).then(
       () => {
+        // o jogador pode ter saído para o menu durante a espera: não abre os portais por cima do menu
+        if (!rodando || J !== mapaDaEspera || !J.fim) return;
         PORTAIS.jaEsperou = true;
         PORTAIS.ops = opcoes;
         mostrarPortais();
@@ -1934,6 +2258,10 @@ export function aplicarPortal(u, rec) {
     };
   const seguir = () => {
     if (bussola && rec !== "Item" && rec !== "Ovo Raro") toast(`Bússola: + ${itemExtra()}`);
+    // XP e nível do fim do mapa (com os cristais do chefe e da horda já coletados): antes eram gravados na morte do chefe
+    // e o nível voltava atrás no mapa seguinte, repetindo as mesmas subidas
+    R.xp = J.xp;
+    R.nivel = J.nivel;
     salvarRun();
     iniciarMapa();
   };
@@ -1948,8 +2276,7 @@ export function aplicarPortal(u, rec) {
   }
   if (rec === "Ovo Raro") {
     for (let i = 0; i < (bussola ? 2 : 1); i++) {
-      if (R.ninho.length < D.ovos.ninho_max)
-        R.ninho.push({ id: escolha(poolPacto()), rar: "raro", prog: 0, alvo: D.ovos.raridades.raro.xp });
+      if (R.ninho.length < D.ovos.ninho_max) R.ninho.push({ id: escolha(poolPacto()), rar: "raro", prog: 0, alvo: alvoOvo("raro") });
       else R.itens.incenso++;
     }
     return seguir();
@@ -1962,7 +2289,11 @@ export function aplicarPortal(u, rec) {
     toast(msg);
     return seguir();
   }
-  const pool = embaralhar(poolPacto()).slice(0, 3);
+  // Elos à vista: se algum monstro da Aliança forma Elo com a equipe, ele entra entre os 3 (sem sorteio a mais)
+  const todos = embaralhar(poolPacto()),
+    iElo = todos.findIndex(id => !!parceiroElo(id));
+  if (iElo >= 3) [todos[2], todos[iElo]] = [todos[iElo], todos[2]];
+  const pool = todos.slice(0, 3);
   mostrarCartas(
     "Recrutar",
     "Escolha um monstro Raro da sua Aliança.",
@@ -1972,7 +2303,10 @@ export function aplicarPortal(u, rec) {
         titulo: l.filhote,
         sprite: spriteLinha(id, "raro"),
         raridade: "raro",
-        texto: `${NOME_EL(l.elemento)} · ${D.classes[l.classe].nome} · ${D.linhagens[l.linhagem].nome}`,
+        texto: `${NOME_EL(l.elemento)} · ${D.classes[l.classe].nome} · ${D.linhagens[l.linhagem].nome}${dicaElo(id)}${(() => {
+          const v = R.selos.findIndex(s => !s.mon); // com a equipe cheia ele vai para a reserva: a prévia aparece na troca
+          return v >= 0 ? previaEquipe({ id, rar: "raro", ramo: null }, v) : "";
+        })()}`,
         acao: () => {
           const vazio = R.selos.find(s => !s.mon);
           if (vazio) {
@@ -1980,11 +2314,72 @@ export function aplicarPortal(u, rec) {
             vazio.nivel = Math.max(1, Math.round((o.reduce((t, s) => t + s.nivel, 0) / o.length) * 0.6));
             vazio.mon = { id, rar: "raro", ramo: null };
           } else R.reserva.push({ id, rar: "raro", ramo: null });
+          if (!META.liberados.includes(id)) META.liberados.push(id);
+          registrarDex(id, 0, null, "raro");
           seguir();
         }
       };
     })
   );
+}
+/** Elo que o monstro `id` formaria com alguém da equipe ou da reserva (e ainda não ativo nesta run) */
+export function parceiroElo(id) {
+  const tem = new Set([...R.selos.filter(s => s.mon).map(s => s.mon.id), ...R.reserva.map(m => m.id)]);
+  if (tem.has(id)) return null;
+  for (const e of D.elos) {
+    if (R.elos.includes(e.nome)) continue;
+    if (e.a === id && tem.has(e.b)) return { elo: e, com: e.b };
+    if (e.b === id && tem.has(e.a)) return { elo: e, com: e.a };
+  }
+  return null;
+}
+/** texto curto para cartas de monstro: "Elo com X: nome" (o Elo abre quando um dos dois chega a Adulto) */
+// ---------------------------------------------------------------- prévia da build nas cartas
+/** reações que uma equipe consegue fazer (pares de elementos diferentes que têm reação) */
+function reacoesEquipe(eq) {
+  const els = [...new Set([...eq.map(elementoDe), ...relMods().nucleo])], // o Núcleo conta como elemento, como em calcularSinergia
+    out = new Set();
+  for (let i = 0; i < els.length; i++)
+    for (let j = i + 1; j < els.length; j++) {
+      const r = REAC[[els[i], els[j]].sort().join("|")];
+      if (r) out.add(r.nome);
+    }
+  return out;
+}
+function contarClasses(eq) {
+  const cc = {};
+  eq.forEach(s => {
+    cc[L(s).classe] = (cc[L(s).classe] || 0) + 1;
+    const ex = classeExtraDe(s);
+    if (ex) cc[ex] = (cc[ex] || 0) + 1;
+  });
+  return cc;
+}
+/** o que muda na build se `mon` entrar no Selo i. Ex.: "+ Eletrocutar · Mago 3: Eco · − Magma" */
+export function previaEquipe(mon, i) {
+  const antes = ativos(),
+    depois = R.selos.map((s, k) => (k === i ? { ...s, mon, tmpRamo: undefined } : s)).filter(s => s.mon);
+  const ra = reacoesEquipe(antes),
+    rd = reacoesEquipe(depois),
+    ca = contarClasses(antes),
+    cd = contarClasses(depois),
+    bom = [],
+    ruim = [];
+  rd.forEach(n => !ra.has(n) && bom.push("+ " + n));
+  for (const [c, n] of Object.entries(cd))
+    if (n >= 2 && Math.min(3, n) > Math.min(3, ca[c] || 0))
+      bom.push(`${D.classes[c].nome} ${Math.min(3, n)}${n >= 3 && REGRA_3[c] ? ": " + REGRA_3[c].nome : ""}`);
+  ra.forEach(n => !rd.has(n) && ruim.push("− " + n));
+  for (const [c, n] of Object.entries(ca))
+    if (n >= 2 && Math.min(3, cd[c] || 0) < Math.min(3, n)) ruim.push(`− ${D.classes[c].nome} ${Math.min(3, n)}`);
+  if (!bom.length && !ruim.length) return "";
+  return `<br><small class='prev'>${bom.map(t => `<span class='bom'>${t}</span>`).join(" · ")}${bom.length && ruim.length ? " · " : ""}${ruim
+    .map(t => `<span class='ruim'>${t}</span>`)
+    .join(" · ")}</small>`;
+}
+export function dicaElo(id) {
+  const p = parceiroElo(id);
+  return p ? `<br><b style="color:#ffd34a">Elo com ${LINHA[p.com].filhote}: ${p.elo.nome}</b>` : "";
 }
 export function salvarRun() {
   defRunSalva(
@@ -1997,6 +2392,7 @@ export function salvarRun() {
           mod: s.mod,
           esp: s.esp ?? null,
           asc: s.asc || null,
+          desp: s.desp || null, // Poderes Despertos (antes ficavam de fora e o "Continuar" perdia todos)
           mon: s.mon,
           trocaCd: 0
         }))
@@ -2080,6 +2476,144 @@ export function quemCarregou(st) {
         : `<b>${nome(lider)}</b> foi quem mais causou dano.`;
   return `<div class="rd-titulo">Quem carregou a run</div>${barras}<div class="rd-nota">${nota}</div>`;
 }
+// ---------------------------------------------------------------- placar da tela de fim (estilo Balatro/Hades)
+// linhas entram uma a uma com o número contando e a nota subindo; a Essência aparece como conta (o 1º número é o do HUD)
+// e uma barra compara com o recorde. Um toque completa a contagem; com Efeitos reduzidos tudo já aparece pronto.
+const fmtFator = n => (Math.round(n * 100) / 100).toString().replace(".", ",");
+export function placarFim(o) {
+  const mapa = R.vitoria ? JORNADA : R.profundidade + 1,
+    linha = (rot, v, extra = "", suf = "") =>
+      `<span class="pl-linha"><span>${rot}${extra}</span><b data-v="${v}" data-suf="${suf}">0${suf}</b></span>`;
+  // os fatores na mesma ordem do cálculo em derrota(); só os que mudam alguma coisa aparecem
+  const fatores = [
+    [1 + passiva("essencia"), "Lenda"],
+    [R.vitoria || R.abismo ? 1.5 : 1, "Jornada"],
+    [relMods().ess, "Relíquias"],
+    [bonusLoja("ganancia"), "Santuário"],
+    [multIra(), "Ira"]
+  ].filter(([f]) => Math.abs(f - 1) > 0.001);
+  const conta = fatores.length
+    ? `${o.baseEss}${fatores.map(([f, n]) => ` <i>× ${fmtFator(f)} ${n}</i>`).join("")} = <b>${o.ess}</b>`
+    : `${o.baseEss} de Essência na run`;
+  const topo = Math.max(1, o.ess, o.recEssAntes),
+    novoRec = !R.teste && o.ess > o.recEssAntes && o.recEssAntes > 0;
+  return (
+    `<span class="placar" id="placar">` +
+    linha("Abates", R.abates) +
+    linha("Maior combo", o.comboRun, o.comboRun > o.recComboAntes && o.recComboAntes > 0 ? ` <em>recorde!</em>` : "") +
+    linha("Chefes", R.chefesVencidos || 0) +
+    linha("Mapa", mapa, "", mapa <= JORNADA ? `/${JORNADA}` : "") +
+    `<span class="pl-total"><span class="pl-linha"><span>Essência</span><b class="conta-ess" data-v="${o.ess}" data-pre="+">+0</b></span>` +
+    `<span class="pl-conta">${conta}</span>` +
+    `<span class="pl-barra" style="--w:${((o.ess / topo) * 100).toFixed(1)}%">${o.recEssAntes > 0 ? `<i style="left:${((o.recEssAntes / topo) * 100).toFixed(1)}%"></i>` : ""}</span>` +
+    `<span class="pl-rec">${novoRec ? "<b>Novo recorde de Essência!</b>" : o.recEssAntes > 0 ? `recorde ${o.recEssAntes}` : "primeira marca"} · total ${META.essencia}</span></span>` +
+    `</span>`
+  );
+}
+export function animarPlacar() {
+  const pl = document.getElementById("placar");
+  if (!pl) return;
+  const itens = [...pl.querySelectorAll(".pl-linha")],
+    nums = itens.map(l => l.querySelector("b[data-v]")),
+    mostrar = (i, k) => {
+      const b = nums[i],
+        v = +b.dataset.v;
+      itens[i].classList.add("vis");
+      itens[i].parentElement.classList.add("vis"); // a caixa da Essência só aparece com a linha dela
+      b.textContent = (b.dataset.pre || "") + Math.round(v * (1 - Math.pow(1 - k, 3))) + (b.dataset.suf || "");
+    };
+  let feito = false;
+  const completar = () => {
+    if (feito) return;
+    feito = true;
+    itens.forEach((_, i) => mostrar(i, 1));
+    pl.classList.add("pronto");
+  };
+  if (efeitosReduzidos() || SIM.ativo) return completar();
+  // um toque no painel (fora dos botões e do bloco de detalhes) completa a contagem
+  const rol = pl.closest(".rolagem"),
+    toque = ev => {
+      if (!ev.target.closest("button, summary")) completar();
+    };
+  rol?.addEventListener("pointerdown", toque);
+  const t0 = performance.now(),
+    ATRASO = 350,
+    PASSO = 250,
+    CONTA = 420,
+    tocou = [];
+  const passo = () => {
+    if (!pl.isConnected || feito) {
+      rol?.removeEventListener("pointerdown", toque);
+      return;
+    }
+    const t = performance.now() - t0;
+    let fim = true;
+    itens.forEach((_, i) => {
+      const k = (t - ATRASO - i * PASSO) / CONTA;
+      if (k < 0) {
+        fim = false;
+        return;
+      }
+      if (!tocou[i]) {
+        tocou[i] = true;
+        som("degrau", Math.min(10, i * 2)); // cada linha uma nota acima
+      }
+      if (k < 1 && i === itens.length - 1) som("moeda");
+      mostrar(i, Math.min(1, k));
+      if (k < 1) fim = false;
+    });
+    if (fim) {
+      completar();
+      rol?.removeEventListener("pointerdown", toque);
+      return;
+    }
+    requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
+// vitória da Jornada (chefe do mapa 9): encerrar com o prêmio ou seguir no Abismo, sem fim, valendo recorde
+export function vitoria() {
+  defPausado(true);
+  som("jackpot");
+  if (!R.teste && !R.jornadaContada) META.jornadas = (META.jornadas || 0) + 1;
+  R.jornadaContada = true;
+  // a cópia salva (início do mapa 9) leva a marca: fechar aqui e Continuar refaz o mapa 9 e volta a esta escolha, sem contar de novo.
+  // Gravar a run inteira agora pulava a escolha (Continuar caía no Abismo) e voltava o nível
+  if (RUN_SALVA) RUN_SALVA.jornadaContada = true;
+  gravar();
+  mostrarCartas(
+    "Jornada completa!",
+    `Os 9 mapas vencidos com ${ativos()
+      .map(s => nomeForma(s))
+      .join(", ")}. Encerre agora com <b>+50% de Essência</b> ou siga no Abismo: sem fim, cada mapa mais forte, valendo recorde.`,
+    [
+      {
+        titulo: "Encerrar a Jornada",
+        raridade: "lendario",
+        texto: "Recebe a Essência da run com +50%.",
+        acao: () => {
+          R.vitoria = true;
+          // ovos que ainda chocavam no ninho não se perdem: a espécie entra no Bestiário
+          const novos = R.teste ? [] : R.ninho.map(o => o.id).filter((id, i, a) => a.indexOf(id) === i && !META.liberados.includes(id));
+          META.liberados.push(...novos);
+          derrota();
+          if (novos.length) toast(`Os ovos do ninho chocaram: ${novos.map(id => LINHA[id].filhote).join(", ")} no Bestiário.`);
+        }
+      },
+      {
+        titulo: "Seguir no Abismo",
+        raridade: "epico",
+        texto: "A run continua e o +50% de Essência vale também ao cair no Abismo.",
+        acao: () => {
+          R.abismo = true;
+          defPausado(false);
+          mostrarPortais();
+        }
+      }
+    ],
+    { fundo: "ui__vitoria" }
+  );
+}
 export function derrota() {
   defRodando(false);
   if (SIM.aoDerrota) {
@@ -2089,27 +2623,86 @@ export function derrota() {
   const ess = Math.round(
     (R.essenciaRun + Math.floor((R.abatesPeso ?? R.abates) / 15)) *
       (1 + passiva("essencia")) *
-      (1 + MOD("ouro")) *
-      relMods().ess *
-      bonusLoja("ganancia")
+      (R.vitoria || R.abismo ? 1.5 : 1) * // Jornada vencida: +50% (também para quem seguiu e caiu no Abismo)
+      relMods().ess * // o bônus de ouro já entrou nas moedas (antes era aplicado de novo aqui: moedas ×4 na Maré de Ouro)
+      bonusLoja("ganancia") *
+      multIra() // Ira dos Reinos: +10% por ponto (com teto junto do +50% da Jornada)
   );
   META.essencia += ess;
-  const relatorio = fecharRelatorio(); // antes de qualquer saída da tela: "Nova run" troca a run
+  // recordes só de exibição (placar e "recorde N" do combo no HUD): lidos antes de atualizar, para a tela comparar
+  const comboRun = Math.max(J.comboMax, ...(R.st?.mapas || []).map(m => m.combo || 0)),
+    recComboAntes = META.recordeCombo || 0,
+    recEssAntes = META.recordeEss || 0;
+  if (!R.teste) {
+    META.recordeCombo = Math.max(recComboAntes, comboRun);
+    META.recordeEss = Math.max(recEssAntes, ess);
+  }
+  const relatorio = fecharRelatorio(), // antes de qualquer saída da tela: "Nova run" troca a run
+    pacto = R.pacto.slice(),
+    inicial = R.inicial,
+    lenda = R.lenda,
+    pressagio = R.pressagio, // "Jogar de novo" repete o Presságio (antes abria a escolha de novo, justo no "só mais uma")
+    teste = R.teste; // run de teste do moderador: "Jogar de novo" não reaproveita o que o jogador não liberou
   defRunSalva(null);
   gravar();
   // fim de run que puxa para a próxima: recorde, quanto falta para a próxima melhoria e atalho para o Santuário
   const recorde = R.profundidade > (R.recordeAntes ?? 0) && R.profundidade > 0;
   const prox = LOJA.filter(it => nivelLoja(it.id) < it.max).sort((a, b) => precoLoja(a) - precoLoja(b))[0],
     podem = lojaAcessivel();
+  // "quase lá": quanto faltou (o que faz voltar) e a missão do dia mais perto de fechar
+  const ch = J.chefeVivo,
+    quase = R.vitoria
+      ? ""
+      : ch && ch.hp > 0
+        ? ` · o chefe estava com <b>${Math.max(1, Math.ceil((ch.hp / ch.max) * 100))}%</b> de vida`
+        : J.t < MAPA_SEG
+          ? ` · faltavam <b>${Math.ceil(MAPA_SEG - J.t)} s</b> para o chefe`
+          : "";
+  const mis = R.teste
+    ? undefined
+    : diarias()
+        .lista.filter(x => !x.feito)
+        .sort((a, b) => b.prog / b.alvo - a.prog / a.alvo)[0];
+  const txtMis = mis ? ` Missão: ${TIPOS_DIARIA[mis.t].txt(mis.alvo)} (${Math.min(mis.prog, mis.alvo)}/${mis.alvo}).` : "";
+  const txtRec = META.recorde >= JORNADA ? "Jornada completa" : `Mapa ${META.recorde + 1}/${JORNADA}`;
   const dica = podem.length
     ? `Dá para comprar <b>${podem.length}</b> melhoria${podem.length > 1 ? "s" : ""} no Santuário agora.`
     : prox
       ? `Faltam <b>${precoLoja(prox) - META.essencia}</b> de Essência para ${prox.nome}.`
       : "";
+  const baseEss = R.essenciaRun + Math.floor((R.abatesPeso ?? R.abates) / 15),
+    resumo = resumoRun(),
+    // Jornada vencida e Mesa ainda não aberta: ela se anuncia aqui (e o botão da Aliança leva o selo "novo" até a visita)
+    avisoMesa =
+      !R.teste && (R.vitoria || R.abismo) && mesaNova()
+        ? `<span class="pl-mesa">A Mesa dos Juramentos abriu: está na tela da Aliança.</span>`
+        : "";
   mostrarCartas(
-    recorde ? "Novo recorde!" : "A equipe caiu",
-    `Profundidade: <b>${R.profundidade}</b> mapa${R.profundidade === 1 ? "" : "s"}${recorde ? " (seu melhor)" : ` · recorde ${META.recorde}`} · Abates: ${R.abates} · Maior combo: ${J.comboMax}<br>Essência ganha: <b>+${ess}</b> (total ${META.essencia}). ${dica}${resumoRun()}`,
+    R.vitoria ? "Vitória!" : R.abismo ? "O Abismo venceu" : recorde ? "Novo recorde!" : "A equipe caiu",
+    placarFim({ ess, baseEss, comboRun, recComboAntes, recEssAntes }) +
+      avisoMesa +
+      `<span class="pl-nota">${R.vitoria ? `<b>Jornada completa</b> (${JORNADA} mapas)` : R.abismo ? `Jornada vencida · caiu no <b>${rotuloMapa()}</b>` : `Caiu no <b>${rotuloMapa()}</b>${quase}`}${recorde ? " (seu melhor)" : ` · recorde: ${txtRec}`}.${textoIra()} ${dica}${txtMis}</span>` +
+      (resumo ? `<details class="pl-det"><summary>De onde veio o dano · Quem carregou</summary>${resumo}</details>` : ""),
     [
+      // "só mais uma" em 1 toque: a mesma Aliança, direto na escolha do monstro inicial
+      {
+        titulo: "Jogar de novo",
+        raridade: podem.length ? "raro" : "epico",
+        texto: `Mesma Aliança, monstro inicial e Lenda${pressagio ? " e o mesmo Presságio" : ""}: direto para o mapa.`,
+        acao: () => {
+          if (teste || !inicial || !LINHA[inicial] || !META.liberados.includes(inicial)) return escolherInicial(pacto);
+          fechar();
+          $("telaMenu").classList.remove("ativa");
+          novaRun(pacto, inicial);
+          if (lenda) {
+            R.lenda = lenda;
+            R.lendaNv = 1;
+          }
+          if (pressagio) R.pressagioRepetir = pressagio;
+          salvarRun();
+          iniciarMapa();
+        }
+      },
       ...(podem.length
         ? [
             {
@@ -2120,18 +2713,23 @@ export function derrota() {
             }
           ]
         : []),
-      { titulo: "Nova run", raridade: podem.length ? "comum" : "raro", texto: "Formar uma nova Aliança agora.", acao: () => telaPacto() },
-      { titulo: "Voltar ao Nexo", texto: "Ir para o menu.", acao: () => menu() },
-      {
-        titulo: "Copiar relatório",
-        texto: "Os números desta partida, para comparar com as simulações.",
-        classe: "relatorio",
-        manter: true,
-        acao: () => copiarRelatorio(relatorio)
-      }
+      { titulo: "Nova Aliança", texto: "Escolher outros elementos.", acao: () => telaPacto() },
+      { titulo: "Menu", texto: "Voltar ao menu principal.", acao: () => menu() },
+      ...(MODERADOR_DISPONIVEL && META.moderador // na versão empacotada (Steam) nunca aparece, nem com save importado da web
+        ? [
+            {
+              titulo: "Copiar relatório",
+              texto: "Os números desta partida, para comparar com as simulações.",
+              classe: "relatorio",
+              manter: true,
+              acao: () => copiarRelatorio(relatorio)
+            }
+          ]
+        : [])
     ],
-    { fundo: recorde ? "ui__vitoria" : "ui__derrota" }
+    { fundo: recorde || R.vitoria || R.abismo ? "ui__vitoria" : "ui__derrota", fim: true }
   );
+  animarPlacar();
 }
 // ================================================================ especial individual (escolhido pelo jogador, dispara sozinho)
 export function recargaEspecial(s) {
@@ -2333,15 +2931,42 @@ export function usarCombinado() {
   J.comb = D.combinado_regras.recarga_seg;
   R.st.combinados++;
   defFonte("combinado");
-  const total = eq.reduce((t, s) => t + atrib(s).dano, 0) * 7 * c.forca;
+  // Detonação: o Combinado consome a Cadeia de reações (+50% por reação diferente ativa, até ×2,5) e a zera.
+  // Cria a escolha de quando disparar: na hora em que fica pronto ou quando os 3 Selos estão reagindo no mesmo bando
+  const nCad = Math.min(3, reacoesNaCadeia()), // teto ×2,5 (com Núcleo ou 4 elementos passaria disso)
+    det = 1 + 0.5 * nCad;
+  J.cadeiaReac = {};
+  const total = eq.reduce((t, s) => t + atrib(s).dano, 0) * 7 * c.forca * det;
   const naTela = f =>
     J.inimigos.forEach(e => {
       if (e.hp > 0 && Math.abs(e.x - P.x) < VW / 2 + 10 && Math.abs(e.y - P.y) < VH / 2 + 10) f(e);
     });
   texto(P.x, P.y - 28, c.nome, "#e0b0ff", 26);
-  J.flash = { vida: 0.45, cor: COR[els[0]] };
+  if (nCad)
+    texto(
+      P.x,
+      P.y - 48,
+      `Detonação ×${det.toFixed(1).replace(".", ",")}`,
+      ["#ffd08a", "#ffd08a", "#ffb040", "#ff8a5a"][nCad],
+      18 + nCad * 3
+    );
+  J.flash = { vida: 0.45 + 0.08 * nCad, cor: nCad >= 3 ? "#ffffff" : COR[els[0]] };
   tremor(14);
   parar(0.18);
+  // a Detonação cresce com as reações consumidas: pausa maior, um anel por reação em sequência e clarão dourado.
+  // Só fora da simulação (a pausa muda a linha do tempo do robô)
+  if (!SIM.ativo && nCad) {
+    parar(0.18 + 0.05 * nCad);
+    for (let i = 0; i < nCad; i++)
+      agendar(0.08 * (i + 1), () => {
+        if (!J) return;
+        anel(P.x, P.y, 70 + 35 * i, i === 2 ? "#ffffff" : "#ffd08a", 0.5);
+        som("degrau", 3 + i * 3); // cada anel da Detonação sobe um degrau na escala
+      });
+    luzFlash(P.x, P.y, "#ffd08a", 120 + 40 * nCad, 0.6);
+    if (nCad >= 3) som("jackpot");
+  }
+  vibrar([[40], [40, 30, 50], [40, 30, 50, 30, 70], [50, 30, 60, 30, 80, 30, 120]][nCad]);
   vfxCombinado(c, P);
   eq.forEach(s => {
     anel(s.x, s.y, 40, COR[elementoDe(s)], 0.8);

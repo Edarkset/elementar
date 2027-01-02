@@ -1,11 +1,12 @@
 // Elementar · efeitos dos poderes: partículas por elemento, círculos de invocação, golpes básicos, projéteis, especiais, reações, combinados e habilidades
 import "./08_horda.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
 import { ativos, COR, elementoDe, J, lg, mistura, rnd, SIM, tom, VH, VW } from "./01_nucleo.js";
-import { maisProximo, tremor, VFX_K } from "./02_combate.js";
+import { efeitosReduzidos, maisProximo, tremor, VFX_K } from "./02_combate.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor, rajada } from "./07_cenario.js";
 import { celulaArte, folhaArte } from "./07c_cenario_arte.js";
 import { luzFlash } from "./08g_luz.js";
+import { marcarElemento } from "./08l_cenario_vivo.js";
 // ================================================================ poderes: identidade visual de cada elemento e de cada classe
 // Cada golpe dos monstros tem forma (corte, onda, feixe, projétil) dada pela classe e "material" dado pelo elemento.
 // Quando as folhas de efeito forem importadas (arte/efeitos/...), especiais, reações e combinados tocam a animação da folha.
@@ -22,6 +23,7 @@ export const VFX_EL: Record<string, { c1: string; c2: string; forma: string; g: 
 export const vEl = (el: Elemento) => VFX_EL[el] || VFX_EL.luz;
 // partículas com forma (usa o mesmo J.parts; "forma" e "g" são opcionais)
 export function particulasEl(x: number, y: number, el: Elemento, n: number, vel: number) {
+  if (!SIM.ativo) marcarElemento(x, y, el, n); // marca no chão e gelo derretendo (08l_cenario_vivo; só desenho)
   const v = vEl(el),
     L = J.parts.length;
   if (L > 380) n = Math.ceil(n / 4);
@@ -232,9 +234,24 @@ export function circuloInvocacao(x: number, y: number, el: Elemento, r: number, 
     }
   });
 }
+// efeitos grandes (Combinado, Especial) são prioridade: com a fila cheia sai primeiro o mais antigo dos comuns.
+// Antes o Combinado sumia no próprio quadro em que acertava a horda (cada inimigo empurrava faíscas e reações)
+let prioVfx = 0;
+export function comPrioridade<T>(f: () => T): T {
+  prioVfx++;
+  try {
+    return f();
+  } finally {
+    prioVfx--;
+  }
+}
 export function vfx(o: Vfx) {
   J.vfx = J.vfx || [];
-  if (J.vfx.length > 80) J.vfx.shift();
+  if (prioVfx) o.prio = true;
+  if (J.vfx.length > 80) {
+    const i = J.vfx.findIndex(v => !v.prio);
+    J.vfx.splice(i < 0 ? 0 : i, 1);
+  }
   o.t = 0;
   J.vfx.push(o);
   return o;
@@ -444,8 +461,13 @@ export function desenharProjetil(p: Projetil, ox: number, oy: number) {
     orbe = !!p.alvo || !!p.explode;
   if (x < -12 || y < -12 || x > VW + 12 || y > VH + 12) return;
   p.rastro = p.rastro || [];
-  p.rastro.push([p.x, p.y]);
-  if (p.rastro.length > (orbe ? 8 : 6)) p.rastro.shift();
+  // um ponto a cada 1/60 s de jogo (não a cada quadro desenhado): o rastro tem o mesmo comprimento em 60, 90 e 120 Hz
+  if (!p.rastro.length || J.t - (p._tr ?? -1) >= 1 / 61) {
+    p._tr = J.t;
+    p.rastro.push([p.x, p.y]);
+    if (p.rastro.length > (orbe ? 8 : 6)) p.rastro.shift();
+  } else p.rastro[p.rastro.length - 1] = [p.x, p.y]; // entre amostras, a ponta acompanha o projétil
+
   const rs = p.rastro;
   lg.lineCap = "round";
   lg.strokeStyle = v.c2;
@@ -612,16 +634,48 @@ export function desenharProjetil(p: Projetil, ox: number, oy: number) {
 }
 
 // ---------------------------------------------------------------- especiais, reações e combinados (usa as folhas quando importadas)
-export function tocarFolha(caminho: string, cols: number, x: number, y: number, tam: number, dur: number) {
+// folha de efeito desenhada com cuidado, sem mudar a arte: pico rápido e dissipação longa, pop de entrada, fade suave no fim,
+// contato com o chão na cor da mistura e, no pico, o próprio quadro de novo em 'lighter' (brilho da arte, não um glow genérico)
+export function tocarFolha(
+  caminho: string,
+  cols: number,
+  x: number,
+  y: number,
+  tam: number,
+  dur: number,
+  o: { base?: number; brilho?: number; cor?: string } = {}
+) {
   const img = folhaArte(caminho);
   if (!img) return false;
+  const base = o.base ?? 0.5,
+    brilho = efeitosReduzidos() || QUAL < 2 ? 0 : o.brilho || 0; // o 2º desenho só na qualidade alta (aparelho folgado)
   vfx({
     max: dur,
     camada: "frente",
     desenhar(ox: number, oy: number, q: number) {
-      const s = celulaArte(img, cols, 1, Math.min(cols - 1, Math.floor(q * cols)), 0, tam, tam, 0.5);
-      lg.globalAlpha = q > 0.85 ? (1 - q) / 0.15 : 1;
-      lg.drawImage(s, Math.round(x - ox - tam / 2), Math.round(y - oy - tam / 2));
+      const qe = 1 - Math.pow(1 - q, 1.7),
+        s = celulaArte(img, cols, 1, Math.min(cols - 1, Math.floor(qe * cols)), 0, tam, tam, 0.5, false);
+      if (!s) return;
+      const k = q < 0.1 ? 0.8 + 2.6 * q : q < 0.2 ? 1.06 - 0.6 * (q - 0.1) : 1,
+        a = q > 0.7 ? Math.cos(((q - 0.7) / 0.3) * Math.PI * 0.5) : Math.min(1, q / 0.04),
+        w = tam * k,
+        X = Math.round(x - ox - w / 2),
+        Y = Math.round(y - oy - w * base);
+      if (o.cor) {
+        lg.globalCompositeOperation = "lighter";
+        lg.globalAlpha = 0.35 * (1 - q);
+        lg.drawImage(bolhaCor(J.cena!, o.cor), x - ox - tam * 0.45, y - oy - tam * 0.12, tam * 0.9, tam * 0.24);
+        lg.globalCompositeOperation = "source-over";
+      }
+      lg.globalAlpha = a;
+      lg.drawImage(s, X, Y, w, w);
+      if (brilho && q < 0.4) {
+        lg.globalCompositeOperation = "lighter";
+        lg.globalAlpha = brilho * (1 - q / 0.4);
+        lg.drawImage(s, X, Y, w, w);
+        lg.globalCompositeOperation = "source-over";
+      }
+      lg.globalAlpha = 1;
     }
   });
   return true;
@@ -1425,6 +1479,9 @@ export function desenharEspirito(z, ox: number, oy: number) {
   lg.globalAlpha = 1;
 }
 export function vfxEspecial(s: Selo, alvo: Ponto, cls: Classe, op: number, el: Elemento) {
+  comPrioridade(() => vfxEspecial0(s, alvo, cls, op, el));
+}
+function vfxEspecial0(s: Selo, alvo: Ponto, cls: Classe, op: number, el: Elemento) {
   const v = vEl(el),
     centro = ["guardiao", "mistico", "invocador", "xama"].includes(cls) ? s : alvo;
   luzFlash(centro.x, centro.y, v.c1, 90, 0.45);
@@ -1480,15 +1537,34 @@ export function nomeArqReacao(a: string, b: string) {
   }
   return null;
 }
+let jReac = { t: -1, n: 0 };
 export function vfxReacao(e, a, b) {
-  const c = nomeArqReacao(a, b);
-  luzFlash(e.x, e.y, mistura(COR[a], COR[b], 0.5), 34, 0.25);
-  if (c && tocarFolha(c, 6, e.x, e.y, 44, 0.45)) return;
+  const c = nomeArqReacao(a, b),
+    cor = mistura(COR[a], COR[b], 0.5);
+  luzFlash(e.x, e.y, cor, 34, 0.25);
+  // no meio da horda, no máximo 8 artes de reação a cada 0,1 s (o dano e o número continuam). Só fora da simulação:
+  // lá a ordem dos sorteios das partículas abaixo entra na assinatura da regressão
+  if (!SIM.ativo) {
+    if (J.t - jReac.t >= 0.1 || jReac.t > J.t) jReac = { t: J.t, n: 0 };
+    if (++jReac.n > (QUAL === 0 ? 4 : 8)) return;
+  }
+  // 26 das 28 artes são colunas com o pé no chão: nascem sob o inimigo. fogo+água e fogo+terra são explosões redondas
+  const redonda = !!c && /fogo_(agua|terra)/.test(c);
+  if (c && tocarFolha(c, 6, e.x, redonda ? e.y - 2 : e.y + 6, 52, 0.5, { base: redonda ? 0.5 : 0.94, brilho: 0.3, cor })) {
+    if (QUAL > 0) {
+      particulasEl(e.x, e.y - 14, a, 3, 55); // ramo da arte: nunca roda na simulação (lá não há arte)
+      particulasEl(e.x, e.y - 14, b, 3, 55);
+    }
+    return;
+  }
   particulasEl(e.x, e.y, a, 7, 85);
   particulasEl(e.x, e.y, b, 7, 85);
   vfxOnda({ x: e.x, y: e.y }, b, 18);
 }
-export function vfxCombinado(c, P: Ponto) {
+export function vfxCombinado(c: Parameters<typeof vfxCombinado0>[0], P: Ponto) {
+  comPrioridade(() => vfxCombinado0(c, P));
+}
+function vfxCombinado0(c, P: Ponto) {
   const chave = c.chave || c.a || "luz";
   luzFlash(P.x, P.y, "#ffffff", 160, 0.6);
   if (USAR_FOLHAS_ESPECIAL && tocarFolha(`arte/efeitos/combinado__${chave}.png`, 10, P.x, P.y, 170, 1.0)) return;

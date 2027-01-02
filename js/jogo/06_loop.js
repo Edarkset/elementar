@@ -15,6 +15,8 @@ import {
   defFonte,
   dist2,
   elementoDe,
+  gravar,
+  RUN_SALVA,
   FONTE,
   J,
   L,
@@ -23,6 +25,7 @@ import {
   pausado,
   R,
   redimensionar,
+  relatar,
   rnd,
   rodando,
   SIM,
@@ -41,7 +44,9 @@ import {
   dificuldade,
   emArea,
   ferir,
+  JORNADA,
   maisProximo,
+  morrer,
   parar,
   particulas,
   raio,
@@ -49,6 +54,7 @@ import {
   spawnInimigo,
   texto,
   tremor,
+  vibrar,
   xpPara
 } from "./02_combate.js";
 import {
@@ -61,6 +67,7 @@ import {
   derrota,
   efeitoEvolucao,
   mostrarPortais,
+  vitoria,
   pegarOvo,
   pegarOvoAncestral,
   spawnFilhote,
@@ -72,7 +79,7 @@ import {
 import { aplicarElementoNoSolo, atualizarSolo, CEL, efeitoSoloInimigo, soloEm } from "./04_ambiente.js";
 import { atualizarCena, danificarProp, lascas, propNoPonto, rajada } from "./07_cenario.js";
 import { passoAbertura, pularAbertura } from "./07d_estrutura.js";
-import { ameacaDiretor, atualizarAvisos, atualizarDiretor, taxaSurgimento } from "./08_horda.js";
+import { ameacaDiretor, atualizarAvisos, atualizarDiretor, ritmoMapa, taxaSurgimento } from "./08_horda.js";
 import { atualizarVfx, efCirculo, efExplosao, efPilar } from "./08b_efeitos.js";
 import { atualizarEventos, textoUnico } from "./08c_eventos.js";
 import { atualizarArvore, tal } from "./08d_poderes.js";
@@ -80,7 +87,7 @@ import { atualizarConquistas } from "./08e_conquistas.js";
 import { atualizarLenda, custo, lendaReviver, passiva } from "./08f_lendas.js";
 import { atualizarLuz, luzFlash } from "./08g_luz.js";
 import { passoElementais } from "./08j_elementais.js";
-import { atualizarCriaturas, passoCriatura } from "./09_criaturas.js";
+import { atualizarCriaturas, passoAquecer, passoCriatura } from "./09_criaturas.js";
 import { atualizarPerigos, criarProp, feriJogador, iaChefe, pintarSolo } from "./09b_chefes.js";
 import { chao, desenhar, desenharEquipe, desenharNinho, hud, quadroHeroi, toast } from "./10_desenho.js";
 import { pausar } from "./11_menu.js";
@@ -89,19 +96,46 @@ export const teclas = new Set();
 export let toque = null,
   ultimoToque = 0;
 addEventListener("pointerdown", () => pularAbertura());
+// cena (evolução, chefe) ou baú na frente: Enter, espaço e Esc agem nela. Antes a tela de cartas, escondida por baixo,
+// continuava com o foco e a tecla (ou o A do controle) escolhia uma carta que o jogador nem tinha visto.
+function telaNaFrente() {
+  if (CINE.ativa) return $("cine");
+  const b = $("bau");
+  return b && b.classList.contains("vis") ? b : null;
+}
+addEventListener(
+  "keydown",
+  e => {
+    const alvo = telaNaFrente();
+    if (alvo && (e.key === "Enter" || e.key === " " || e.key === "Escape")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) alvo.click();
+    }
+  },
+  true
+);
 addEventListener("keydown", e => {
   pularAbertura();
   const k = e.key.toLowerCase();
   teclas.add(k);
+  if (document.body.classList.contains("controle")) document.body.classList.remove("controle"); // voltou ao teclado: selos Shift/E/Espaço
+  if (e.repeat && (k === "escape" || k === "p")) return; // segurar Esc não liga e desliga a pausa
   if (e.key === " ") usarDespertar();
   if (k === "shift") esquivar();
   if (k === "e") usarCombinado();
+  // Esc ou P pausam no PC (a primeira tecla que todo mundo tenta)
+  if ((k === "escape" || k === "p") && rodando && !pausado && J && !J.intro && !$("telaCartas").classList.contains("ativa")) pausar();
+  // na pausa, Esc ou P voltam ao jogo; nas outras telas (Bolsa, Bestiário, Códice...), Esc aciona Voltar/Fechar
+  else if (k === "escape" || (k === "p" && $("cartasTitulo").textContent === "Pausado")) cartaSaida()?.click();
+  // o espaço não ativa o botão focado (a carta da tela de nível): ele é o Despertar
+  // (só com a run na tela: nos menus o espaço segue ativando o botão focado, como todo teclado espera)
+  if (e.key === " " && rodando && J && !pausado) e.preventDefault();
 });
 addEventListener("keyup", e => teclas.delete(e.key.toLowerCase()));
 cv.addEventListener("pointerdown", e => {
-  const agora = performance.now();
-  if (agora - ultimoToque < 260) esquivar();
-  ultimoToque = agora;
+  // sem esquiva por toque duplo: reposicionar o polegar gastava a esquiva sem querer (o botão de esquiva continua)
+  ultimoToque = performance.now();
   toque = { ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, id: e.pointerId };
   cv.setPointerCapture(e.pointerId);
 });
@@ -118,6 +152,7 @@ cv.addEventListener("pointerup", soltar);
 cv.addEventListener("pointercancel", soltar);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && rodando && !pausado) pausar();
+  if (document.hidden) gravar(); // o celular pode fechar o app em segundo plano: Essência e missões ganhas ficam salvas
 });
 $("btnUlt").onclick = () => usarDespertar();
 $("btnComb").onclick = () => usarCombinado();
@@ -178,28 +213,170 @@ export function mudarQual(q) {
   redimensionar();
   if (typeof chao !== "undefined" && chao && chao.pat) chao.pat = null;
 }
+// ---------------------------------------------------------------- teclado e controle nas telas de cartas (PC, Steam Deck)
+// setas/direcional movem o foco entre as cartas e os botões; Enter/A escolhe; Esc/Start pausa e volta
+function botoesTela() {
+  const sel = $("telaCartas").classList.contains("ativa")
+    ? "#telaCartas .carta, #cartasRodape button"
+    : $("telaMenu").classList.contains("ativa")
+      ? "#telaMenu button, #telaMenu .botao"
+      : null;
+  if (!sel) return [];
+  return [...document.querySelectorAll(sel)].filter(b => b.offsetParent !== null && !b.disabled);
+}
+/** a carta de saída da tela (Voltar, Fechar, Continuar): Esc e o B do controle a acionam */
+function cartaSaida() {
+  return [...document.querySelectorAll("#telaCartas.ativa .carta")].find(b =>
+    /^(Voltar|Fechar|Continuar)$/.test((b.querySelector("b")?.textContent || "").trim())
+  );
+}
+/** escolha pelo controle respeita a mesma trava de 350 ms do toque (quem martela A para esquivar não escolhe sem ler) */
+function cedoDemais() {
+  const box = $("cartas");
+  return $("telaCartas").classList.contains("ativa") && performance.now() - (box._abertaEm || 0) < 350;
+}
+function moverFoco(dx, dy) {
+  const bs = botoesTela();
+  if (!bs.length) return false;
+  const at = document.activeElement,
+    i = at ? bs.indexOf(at) : -1;
+  if (i < 0) {
+    bs[0].focus({ focusVisible: true });
+    return true;
+  }
+  // o vizinho mais perto na direção pedida (grade de cartas ou lista: funciona nos dois)
+  const r0 = bs[i].getBoundingClientRect(),
+    c0x = r0.left + r0.width / 2,
+    c0y = r0.top + r0.height / 2;
+  let melhor = -1,
+    md = 1e9;
+  bs.forEach((b, j) => {
+    if (j === i) return;
+    const r = b.getBoundingClientRect(),
+      vx = r.left + r.width / 2 - c0x,
+      vy = r.top + r.height / 2 - c0y,
+      ao = vx * dx + vy * dy;
+    if (ao <= 4) return;
+    const d = ao + Math.abs(vx * dy - vy * dx) * 2;
+    if (d < md) {
+      md = d;
+      melhor = j;
+    }
+  });
+  if (melhor < 0) melhor = (i + (dx + dy > 0 ? 1 : bs.length - 1)) % bs.length;
+  bs[melhor].focus({ focusVisible: true }); // contorno visível também quando o foco vem do controle
+  bs[melhor].scrollIntoView({ block: "nearest" });
+  return true;
+}
+addEventListener("keydown", e => {
+  const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[e.key.toLowerCase()];
+  // seta segurada desde o jogo (repeat) ou logo ao abrir a tela não mexe no foco: quem andava com as setas não cai numa carta
+  if (d && !e.repeat && !cedoDemais() && moverFoco(d[0], d[1])) e.preventDefault();
+});
+let padAnt = [],
+  padX = 0,
+  padY = 0,
+  padRep = 0;
+function lerControle(dt) {
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null;
+  padX = padY = 0;
+  if (!gp) return;
+  const bt = gp.buttons.map(b => b.pressed),
+    novo = i => bt[i] && !padAnt[i];
+  const ax = gp.axes[0] || 0,
+    ay = gp.axes[1] || 0;
+  // selos dos botões mostram A/B/X ao apertar um botão ou mexer o analógico
+  if ((bt.some(b => b) || Math.hypot(ax, ay) > 0.5) && !document.body.classList.contains("controle"))
+    document.body.classList.add("controle");
+  const frente = telaNaFrente();
+  if (frente) {
+    if (novo(0) || novo(1)) frente.click(); // A ou B: passa a cena, acelera ou coleta o baú
+    padAnt = bt;
+    return;
+  }
+  const telas = botoesTela().length > 0;
+  if (telas) {
+    // direcional ou analógico movem o foco (com repetição ao segurar)
+    let dx = (bt[15] ? 1 : 0) - (bt[14] ? 1 : 0) || (Math.abs(ax) > 0.6 ? Math.sign(ax) : 0),
+      dy = (bt[13] ? 1 : 0) - (bt[12] ? 1 : 0) || (Math.abs(ay) > 0.6 ? Math.sign(ay) : 0);
+    // o primeiro passo é imediato; segurando, o segundo vem em 0,35 s e os seguintes a cada 0,18 s
+    if (dx || dy) {
+      if (padRep === 0) {
+        moverFoco(dx, dy);
+        padRep = 0.35;
+      } else if ((padRep -= dt) <= 0) {
+        moverFoco(dx, dy);
+        padRep = 0.18;
+      }
+    } else padRep = 0;
+    if (novo(0) && !cedoDemais()) {
+      const at = document.activeElement;
+      if (at && botoesTela().includes(at)) at.click();
+      else moverFoco(0, 0);
+    }
+    if ((novo(1) || novo(9)) && !cedoDemais()) cartaSaida()?.click();
+  } else {
+    if (Math.hypot(ax, ay) > 0.18) {
+      padX = ax;
+      padY = ay;
+    }
+    if (bt[14]) padX = -1;
+    if (bt[15]) padX = 1;
+    if (bt[12]) padY = -1;
+    if (bt[13]) padY = 1;
+    if (novo(0)) esquivar();
+    if (novo(1) || novo(3)) usarDespertar();
+    if (novo(2)) usarCombinado();
+    if (novo(9) && rodando && !pausado && J && !J.intro) pausar();
+    if (J && J.intro && bt.some((b, i) => b && !padAnt[i])) pularAbertura();
+  }
+  padAnt = bt;
+}
+// taxa da tela medida pelo próprio navegador (intervalo médio entre chamadas): 60 e 90 Hz desenham todos os quadros;
+// telas rápidas (100 Hz ou mais) desenham um sim, outro não (120 → 60, 144 → 72). Antes o corte fixo em 15,5 ms
+// derrubava as telas de 90 Hz (muitos Android, Steam Deck OLED) para 45 quadros, com tremida.
+let periodoTela = 16.7,
+  ultimoRaf = 0,
+  atrasoQ = 1,
+  quedasQ = 0;
 export function passo(t) {
   requestAnimationFrame(passo);
+  const dRaf = t - ultimoRaf;
+  ultimoRaf = t;
+  if (dRaf > 2 && dRaf < 50) periodoTela = periodoTela * 0.9 + dRaf * 0.1;
   if (document.hidden) return;
-  if (t - ultimoQuadro < 15.5) return;
+  if (periodoTela < 10 && t - ultimoQuadro < periodoTela * 1.5) return;
   const intervalo = t - ultimoQuadro;
   ultimoQuadro = t;
   let dt = Math.min(0.05, (t - ultimoT) / 1000 || 0);
+  if (!SIM.ativo) lerControle(dt);
   ultimoT = t;
   if (!rodando || !J) return;
+  passoAquecer(J.intro || pausado || CINE.ativa ? 8 : 1.5);
   const parado = pausado || CINE.ativa;
   if (parado && desenhouPausado && !J.intro) return;
   if (!pausado && !CINE.ativa) tick(dt);
   if (J) {
-    desenhar(dt);
+    // um erro no desenho (arte estragada, canvas 0×0) não pode congelar a imagem para sempre: avisa e segue no próximo quadro
+    try {
+      desenhar(dt);
+    } catch (e) {
+      relatar("desenho do quadro", e, true);
+    }
     desenhouPausado = parado;
     if (!parado && intervalo < 200) {
       MSQ = MSQ * 0.95 + intervalo * 0.05;
-      const agora = t / 1000;
-      if (MSQ > 21 && QUAL > 0 && agora - tQual > 2.5) {
+      // atraso relativo ao ritmo que a tela permite (1 = em dia): com o celular em economia de bateria (30 Hz) o jogo não
+      // cai mais para a qualidade mínima à toa. Cada queda deixa a próxima subida mais demorada (não fica subindo e descendo)
+      const alvo = periodoTela < 10 ? periodoTela * 2 : Math.max(periodoTela, 6),
+        agora = t / 1000;
+      atrasoQ = atrasoQ * 0.95 + (intervalo / alvo) * 0.05;
+      if (atrasoQ > 1.25 && QUAL > 0 && agora - tQual > 2.5) {
         mudarQual(QUAL - 1);
+        quedasQ++;
+        atrasoQ = 1;
         MSQ = 16.7;
-      } else if (MSQ < 17.6 && QUAL < 2 && agora - tQual > 10) {
+      } else if (atrasoQ < 1.05 && QUAL < 2 && agora - tQual > Math.min(40, 10 * (1 + quedasQ))) {
         mudarQual(QUAL + 1);
       }
     }
@@ -255,7 +432,14 @@ function passoRelogios(dt) {
   if (J.comb > 0) J.comb -= dt;
   if (J.comboT > 0) {
     J.comboT -= dt;
-    if (J.comboT <= 0) J.combo = 0;
+    if (J.comboT <= 0) {
+      // quase-lá: o combo caiu a menos de 20% do próximo Frenesi; o jogador vê quanto faltou
+      if (!SIM.ativo) {
+        const m = D.combo.marcos.find(m => m > J.combo);
+        if (m && J.combo >= m * 0.8) texto(J.jogador.x, J.jogador.y - 26, `Faltaram ${m - J.combo} para o Frenesi ${m}!`, "#ff9a7a", 13);
+      }
+      J.combo = 0;
+    }
   }
   if (J.desp > 0) {
     J.desp -= dt;
@@ -279,6 +463,10 @@ function passoMovimento(dt, P, rm) {
   if (teclas.has("s") || teclas.has("arrowdown")) my++;
   if (teclas.has("a") || teclas.has("arrowleft")) mx--;
   if (teclas.has("d") || teclas.has("arrowright")) mx++;
+  if (padX || padY) {
+    mx = padX;
+    my = padY;
+  }
   if (toque) {
     const dx = toque.x - toque.ox,
       dy = toque.y - toque.oy,
@@ -369,6 +557,7 @@ function passoSurgimentos(dt) {
       atualizarDiretor(dt);
       atualizarEventos(dt);
     } // o diretor de horda decide densidade e ondas especiais (diretor.js)
+    ritmoMapa(dt); // Estouro, último trecho e escolta do chefe
     if (!J.miniFeito && J.t >= MINI_SEG) {
       J.miniFeito = true;
       spawnChefe(true);
@@ -389,15 +578,29 @@ function passoSurgimentos(dt) {
     }
   } else if (J.portalEm != null) {
     J.portalEm -= dt / (J.lento > 0 ? 0.3 : 1);
+    // tudo recolhido (cristais, moedas, ovo do chefe, baús): o portal abre logo, em vez de ~4 s de campo vazio em todo mapa
+    if (
+      !SIM.ativo &&
+      J.portalEm > 0.5 &&
+      J.portalEm < 4.5 &&
+      !J.gemas.length &&
+      !(J.moedas || []).length &&
+      !J.ovosMapa.length &&
+      !(J.baus || []).length
+    )
+      J.portalEm = 0.5;
     if (J.portalEm <= 0) {
       J.portalEm = null;
-      mostrarPortais();
+      if (R.profundidade >= JORNADA && !R.abismo && !SIM.ativo)
+        vitoria(); // >=: run salva antes da Jornada existir
+      else mostrarPortais();
     }
   }
 }
 /** inimigos: movimento, golpes, status e mortes. Devolve false se o mapa acabou no meio do quadro. */
 function passoInimigos(dt, P) {
   const temGuarda = J.crias.length > 0 && J.crias.some(c => c.guarda); // só procura o servo-escudo se existir algum (era uma busca por inimigo, todo quadro)
+  J.contQ = 0; // dano de contato somado neste quadro (teto abaixo)
   for (const e of J.inimigos) {
     if (e.escAlvo && e.esc !== e.escAlvo) {
       e.esc = Math.min(e.escAlvo, (e.esc || 1) + dt * 0.7);
@@ -441,6 +644,13 @@ function passoInimigos(dt, P) {
     const dP = Math.hypot(P.x - e.x, P.y - e.y);
     if (dP < e.r + 5 && J.invuln <= 0 && !e.oculto && !(e.surgindo > 0) && !e.estatua && !e.noAr) {
       let dano = ameacaDiretor() * tal.defesa() * e.dano * dt * (e.cego > 0 ? 0.3 : 1) * (J.reducao > 0 ? 0.7 : 1);
+      // teto de contato: a horda toda encostada tira no máximo 30% da vida por segundo. A morte deixa de ser súbita
+      // (antes 3 inimigos do mapa 9 matavam da vida cheia em ~2 s): a vida cai e dá tempo de reagir
+      {
+        const teto = J.vidaMax * 0.3 * dt;
+        dano = Math.min(dano, Math.max(0, teto - J.contQ));
+        J.contQ += dano;
+      }
       if (J.escudo > 0) {
         const a = Math.min(J.escudo, dano);
         J.escudo -= a;
@@ -448,7 +658,28 @@ function passoInimigos(dt, P) {
       }
       J.vida -= dano;
       J.danoRec = (J.danoRec || 0) + dano;
+      J.feridoEsp = (J.feridoEsp || 0) + dano;
       R.st.recContato += dano;
+      // contato que se sente (até 4 vezes por segundo): o herói pisca, a borda pulsa em vermelho, um som curto e o inimigo
+      // que encostou recua um pouco. O contato é a maior fonte de dano e antes não dava sinal nenhum ("morri sem ver")
+      if (dano > 0 && J.t >= (J.tContato || 0)) {
+        J.tContato = J.t + 0.25;
+        J.piscaHeroi = 0.06;
+        J.pulsoBorda = 0.35;
+        som("contato");
+        tremor(1.5);
+        if (SIN.espinhos) {
+          // Guardião 3: Espinhos. Dano dos Guardiões na hora (sem elemento: não marca nem dispara reação), na conta de "habilidade"
+          const f = FONTE;
+          defFonte("habilidade");
+          danoSimples(e, ativos().reduce((t, s) => t + (L(s).classe === "guardiao" ? atrib(s).dano : 0), 0) * 1.5);
+          defFonte(f);
+        }
+        if (!e.chefe && !e.mini) {
+          e.x -= ((P.x - e.x) / (dP || 1)) * 6;
+          e.y -= ((P.y - e.y) / (dP || 1)) * 6;
+        }
+      }
     }
     if (e.elite && !e.chefe && !e.mini && DIF.tiroElite > 0 && R.profundidade >= 1 && !J.fim) {
       e.tiro = (e.tiro ?? DIF.tiroElite) - dt;
@@ -481,6 +712,13 @@ function passoInimigos(dt, P) {
       }
     }
   }
+  // vida que virou NaN (valor estragado no save ou numa conta): chefe e mini-chefe morrem de verdade, senão o mapa nunca terminava
+  for (const e of J.inimigos)
+    if (e.hp !== e.hp && (e.chefe || e.mini)) {
+      e.hp = 0;
+      morrer(e);
+      if (!J) return false;
+    }
   J.inimigos = J.inimigos.filter(
     e => e.hp > 0 && ((Math.abs(e.x - P.x) < VW * 1.6 && Math.abs(e.y - P.y) < VH * 1.6) || e.chefe || e.mini)
   );
@@ -514,9 +752,10 @@ function passoInimigos(dt, P) {
           break;
         }
       }
-    } else if (J.invuln <= 0 && dist2(b, P) < 25) {
+    } else if (J.invuln <= 0 && dist2(b, P) < 25 && !(J.t < (J.tBalaIF ?? 0))) {
+      // depois de uma bala, 0,2 s em que as outras atravessam: uma rajada não tira 80% da vida no mesmo quadro
       b.vida = 0;
-      feriJogador(b.dano, b.el);
+      if (feriJogador(b.dano, b.el)) J.tBalaIF = J.t + 0.2;
       if (b.cura && b.dono && b.dono.hp > 0) b.dono.hp = Math.min(b.dono.max, b.dono.hp + b.dano * 0.5);
     }
     if (b.solo && Math.random() < dt * 2.5) pintarSolo(b.x, b.y, 3, b.solo, b.solo === "fogo" ? 5 : undefined);
@@ -847,6 +1086,28 @@ function passoOvosSelvagens(dt, P) {
   }
   J.selvagens = J.selvagens.filter(f => f.vida > 0);
 }
+/** fusão de cristais: com mais de 250 no chão, os que estão longe (fora da tela) se juntam por vizinhança num cristal maior com o
+ * valor somado. Nenhum XP se perde, o chão não vira um tapete e o laço por quadro não cresce sem fim (1 vez por segundo) */
+function fundirCristais(P) {
+  if (J.gemas.length <= 250 || J.t < (J.tFusao || 0)) return;
+  J.tFusao = J.t + 1;
+  const celula = new Map(),
+    fica = [];
+  for (const g of J.gemas) {
+    if (g.voa || (Math.abs(g.x - P.x) < VW * 0.6 && Math.abs(g.y - P.y) < VH * 0.6)) {
+      fica.push(g);
+      continue;
+    }
+    const k = Math.floor(g.x / 48) + "," + Math.floor(g.y / 48),
+      dono = celula.get(k);
+    if (dono) dono.v += g.v;
+    else {
+      celula.set(k, g);
+      fica.push(g);
+    }
+  }
+  J.gemas = fica;
+}
 /** cristais de experiência e o ímã. */
 function passoCristais(dt, P, rm) {
   const ima = 22 * rm.ima * tal.coleta();
@@ -873,6 +1134,20 @@ function passoCristais(dt, P, rm) {
     }
   }
   J.gemas = J.gemas.filter(g => !g.pega);
+  if (J.imas && J.imas.length)
+    J.imas = J.imas.filter(m => {
+      if (dist2(m, P) > 12 * 12) return true;
+      J.gemas.forEach(g => (g.puxar = true));
+      if (!SIM.ativo) {
+        som("jackpot");
+        anel(P.x, P.y, 60, "#ffd34a", 0.6);
+        luzFlash(P.x, P.y, "#ffe9a0", 90, 0.5);
+        texto(P.x, P.y - 30, "Ímã! Todos os cristais", "#ffd34a", 15);
+        vibrar([30, 30, 80]);
+      }
+      return false;
+    });
+  fundirCristais(P);
   atualizarMoedasBaus(dt, ima);
 }
 /** partículas, números de dano e textos. */
@@ -905,6 +1180,10 @@ function passoParticulas(dt) {
 }
 /** vida zerada: Ovo de Koschei, Lenda, Ankh e Segunda Chance levantam a equipe; sem nenhum, a run acaba. Devolve false se o mapa acabou no meio do quadro. */
 function passoVidaZerada(dt, P) {
+  if (J.caindo) {
+    J.vida = 0; // caindo: nenhuma cura no meio da queda desfaz a derrota já marcada
+    return true;
+  }
   if (J.vida <= 0 && temRel("Ovo de Koschei") && !J.koschei) {
     J.koschei = true;
     J.vida = 1;
@@ -930,8 +1209,18 @@ function passoVidaZerada(dt, P) {
         efExplosao(P.x, P.y, 70, "fogo", true);
         particulas(P.x, P.y, "#ff8a3d", 24, 150, 2);
       }
+    } else if (SIN.folego && R.folegoCap !== Math.floor(R.profundidade / 3)) {
+      R.folegoCap = Math.floor(R.profundidade / 3); // Místico 3: Segundo Fôlego, uma vez a cada 3 mapas
+      if (RUN_SALVA) RUN_SALVA.folegoCap = R.folegoCap; // fechar e Continuar não devolve o Fôlego
+      gravar();
+      J.vida = J.vidaMax * 0.3;
+      J.invuln = Math.max(J.invuln, 1.5);
+      anel(P.x, P.y, 60, "#9fe8c8", 0.8);
+      tremor(6);
+      toast("Segundo Fôlego: os Místicos levantam a equipe!", true);
     } else if (J.reviver > 0) {
       J.reviver--;
+      R.ankhUsos = (R.ankhUsos || 0) + 1;
       J.vida = J.vidaMax * 0.5;
       toast("Ankh: a equipe se levanta!");
     } else if (R.reviverMeta > 0) {
@@ -941,6 +1230,19 @@ function passoVidaZerada(dt, P) {
       anel(P.x, P.y, 60, "#ffd34a", 0.8);
       tremor(8);
       toast("Segunda Chance: a equipe se levanta!");
+    } else if (!SIM.ativo) {
+      // a queda: um instante em câmera lenta (tremor, tela escura, vibração) antes da tela de fim, em vez do corte seco
+      if (!J.caindo) {
+        J.caindo = true;
+        J.lento = Math.max(J.lento || 0, 1);
+        J.invuln = 9;
+        tremor(10);
+        vibrar([60, 40, 160]);
+        som("dano");
+        J.flash = { vida: 0.9, cor: "#200008" };
+        agendar(0.27, () => J && rodando && derrota());
+      }
+      J.vida = 0;
     } else {
       derrota();
       return false;
@@ -999,7 +1301,15 @@ export function ganharXp(v) {
     particulas(P.x, P.y, "#ffd34a", 16, 100);
     tremor(3);
   }
-  if (J.niveisPend > 0 && !pausado && !J.nivelAgendado) {
+  // mapas 1-3: no mínimo 12 s de ação entre uma tela de nível e a próxima (os níveis acumulados abrem em sequência
+  // depois, então o número de escolhas não muda). Antes o novato via uma tela a cada ~14 s: mais menu que ação
+  if (
+    J.niveisPend > 0 &&
+    !pausado &&
+    !J.nivelAgendado &&
+    !J.caindo &&
+    (R.profundidade > 2 || J.chefeVivo || J.t - (J.tFimNivel ?? -99) >= 12)
+  ) {
     J.nivelAgendado = true;
     agendar(0.15, () => {
       J.nivelAgendado = false;

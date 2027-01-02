@@ -1,12 +1,29 @@
 // GERADO por "npm run compilar" a partir de src/jogo/08_horda.ts. Edite o .ts, não este arquivo.
 // Elementar · diretor de horda (ritmo, ondas, ameaça) e contorno de leitura dos inimigos
 import "./07d_estrutura.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { agendar, ctx, H, J, MAPA_SEG, R, rnd, VH, VW, W } from "./01_nucleo.js";
+import {
+  agendar,
+  calcularSinergia,
+  ctx,
+  FONTE_TEXTO,
+  FONTE_TITULO,
+  H,
+  HUD_BAIXO,
+  J,
+  MAPA_SEG,
+  R,
+  rnd,
+  SIM,
+  som,
+  VH,
+  VW,
+  W
+} from "./01_nucleo.js";
 import { DIF, MOD, ondaCerco, particulas, spawnInimigo } from "./02_combate.js";
 import { abismoEm, estruturaU, pecasPerto } from "./07d_estrutura.js";
 import { evento } from "./08e_conquistas.js";
 import { relatorioAmostra } from "./08i_relatorio.js";
-import { perigo } from "./09b_chefes.js";
+import { perigo, telaCurta } from "./09b_chefes.js";
 import { chao } from "./10_desenho.js";
 // ================================================================ diretor de horda: ajusta o ritmo pelo que está acontecendo na tela
 // Mede a cada meio segundo quantos inimigos estão na tela, quantos estão colados no jogador e a vida.
@@ -22,9 +39,79 @@ export function iniciarDiretor() {
 export function alvoHorda() {
   const p = R.profundidade,
     u = Math.min(1, J.t / (MAPA_SEG * DIF.hordaSobe)),
-    ini = DIF.hordaIni + p * DIF.hordaIniProf,
-    pico = Math.min(DIF.hordaMax, DIF.hordaPico + p * DIF.hordaPicoProf);
+    pico = picoHorda(p),
+    // a horda não zera entre mapas: começa em parte do pico do mapa anterior (o vale entre um mapa e outro ficava longo demais)
+    ini = Math.max(DIF.hordaIni + p * DIF.hordaIniProf, p > 0 ? DIF.hordaHerda * picoHorda(p - 1) : 0);
   return (ini + (pico - ini) * Math.pow(u, DIF.hordaCurva)) * (1 + MOD("horda"));
+}
+/** pico da horda no mapa de profundidade p */
+export function picoHorda(p) {
+  return Math.min(DIF.hordaMax, DIF.hordaPico + p * DIF.hordaPicoProf);
+}
+// ---------------------------------------------------------------- trilho do mapa: o mesmo roteiro em todo mapa (aprendível)
+// ~70%: o Estouro, 15 s de enxame de inimigos fracos vindo de dois lados (fantasia de poder); últimos 20 s: aviso de "último trecho";
+// chefe: uma escolta pequena a cada 13 s (a luta não acontece numa arena vazia, e continua dando cristais)
+export function ritmoMapa(dt) {
+  if (J.fim || J.intro) return;
+  const P = J.jogador;
+  if (!J.estouroFeito && !J.chefeVivo && J.t >= MAPA_SEG * DIF.estouroEm && J.t < MAPA_SEG - 16) {
+    J.estouroFeito = true;
+    // o enxame chega 1,5 s depois do aviso: dá tempo de ler e se posicionar (antes nascia no mesmo quadro)
+    J.estouro = { t: DIF.estouroSeg + 1.5, a: Math.random() * Math.PI * 2, tick: 1.5 };
+    // diz de onde vêm com setas (curto: cabe em retrato) e marca as 2 bordas por 1,5 s
+    const SETA = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"],
+      seta = a => SETA[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+    avisar("Estouro!", `Fracos vindo de ${seta(J.estouro.a)} e ${seta(J.estouro.a + Math.PI)}`, "#ffb040");
+    J.setas = J.setas || [];
+    J.setas.push({ ang: J.estouro.a, vida: 1.5 }, { ang: J.estouro.a + Math.PI, vida: 1.5 });
+    som("estouro");
+  }
+  const es = J.estouro;
+  if (es) {
+    es.t -= dt;
+    es.tick -= dt;
+    if (es.t <= 0 || J.chefeVivo) J.estouro = null;
+    else if (es.tick <= 0) {
+      es.tick = 0.5;
+      const n = Math.ceil(DIF.estouroOnda * escalaOnda());
+      for (let i = 0; i < n && J.inimigos.length < DIF.max; i++) {
+        spawnInimigo(0);
+        const e = J.inimigos[J.inimigos.length - 1],
+          a = es.a + (i % 2 ? Math.PI : 0) + rnd(-0.35, 0.35),
+          d = Math.max(VW, VH) * 0.58;
+        e.x = P.x + Math.cos(a) * d;
+        e.y = P.y + Math.sin(a) * d;
+        if (e.elite) {
+          // o spawn sorteia elite em 3,5%: no Estouro todos são fracos (desfaz vida, dano e tamanho de elite)
+          e.max /= 7;
+          e.dano /= 2;
+          e.r /= 1.6;
+          e.esc = 1;
+          e.elite = false;
+        }
+        e.hp = e.max = e.max * DIF.estouroVida;
+        e.xpF = (e.xpF || 1) * DIF.estouroXp;
+        e.estouro = true;
+        e.esc = (e.esc || 1) * 0.8; // menores: lê-se na hora que são os fracos do Estouro
+      }
+    }
+  }
+  if (!J.ultimoTrecho && !J.chefeVivo && J.t >= MAPA_SEG - 20 && J.t < MAPA_SEG) {
+    J.ultimoTrecho = true;
+    avisar("Último trecho!", "O chefe chega em 20 segundos", "#ffd34a");
+  }
+  const ch = J.chefeVivo;
+  if (ch && ch.hp > 0) {
+    J.tEscolta = (J.tEscolta ?? 4) - dt;
+    if (J.tEscolta <= 0) {
+      J.tEscolta = DIF.escoltaSeg;
+      const n = Math.round(DIF.escolta * picoHorda(R.profundidade));
+      for (let i = 0; i < n && J.inimigos.length < DIF.max; i++) {
+        spawnInimigo(undefined, ch.el); // nasce já com o elemento do chefe (sprite e cor certos)
+        J.inimigos[J.inimigos.length - 1].estouro = true;
+      }
+    }
+  }
 }
 /** tamanho das ondas especiais em relação à horda do momento (onda de 20 numa horda de 40) */
 export function escalaOnda() {
@@ -38,10 +125,10 @@ export function inicioSuave() {
 export function ameacaDiretor() {
   return (J.diretor ? J.diretor.ameaca : 1) * inicioSuave();
 }
-// XP: quando o diretor pede mais inimigos que a curva (equipe dominando), cada um vale proporcionalmente menos
+// XP: o diretor não castiga quem joga bem. Antes, dominando, cada inimigo valia menos XP (o jogo escondia o progresso);
+// agora quem domina ganha mais tela para limpar, e o XP de cada inimigo é o mesmo
 export function fatorXPDiretor() {
-  const d = J.diretor;
-  return d && d.ajuste > 1 ? 1 / Math.sqrt(d.ajuste) : 1;
+  return 1;
 }
 /** inimigos que nascem por segundo agora: completa o que falta na tela para o alvo e repõe os que morrem; nada durante o
  * respiro, nem quando já há muitos chegando (logo além da borda) para não transbordar quando eles entrarem */
@@ -86,12 +173,27 @@ export function atualizarDiretor(dt) {
     d.ajuste += (alvoAj - d.ajuste) * 0.05;
     d.alvo = alvoHorda() * d.ajuste;
     d.tCheia = vida > 0.8 ? d.tCheia + 0.5 : Math.max(0, d.tCheia - 1.5);
-    const alvoA = vida < 0.55 ? 1 : 1 + Math.min(0.6, Math.max(0, d.tCheia - 15) / 60 + R.profundidade * 0.04);
+    // ameaça limitada a +25% (era +60%): a dificuldade vem da curva visível do mapa, não de um castigo escondido
+    // no fim da Jornada (mapas 7-9) o teto sobe para +35%, só para quem domina: quem está mal não sente nada.
+    // O jogador vê: o chip "Horda furiosa" aparece enquanto a ameaça está acima de +10%
+    const alvoA =
+      vida < 0.55
+        ? 1
+        : R.profundidade >= 6
+          ? d.tCheia > 15 // só para quem domina (vida cheia há mais de 15 s): quem está apertado não sente
+            ? 1 + Math.min(0.35, (d.tCheia - 15) / 40 + (R.profundidade - 3) * 0.03)
+            : 1
+          : 1 + Math.min(0.15, Math.max(0, d.tCheia - 15) / 60 + Math.max(0, R.profundidade - 3) * 0.02); // mapas 1-6 como antes
     d.ameaca += (alvoA - d.ameaca) * 0.15;
+    const furiosa = d.ameaca > 1.1;
+    if (furiosa !== !!J.furiosa && !SIM.ativo) {
+      J.furiosa = furiosa;
+      calcularSinergia(); // o chip "Horda furiosa" sai de calcularSinergia (que reescreve os chips a cada nível)
+    }
   }
   if (d.respiro > 0) d.respiro -= dt;
   d.tEvento -= dt;
-  if (d.tEvento <= 0 && !J.chefeVivo && J.t >= (R.profundidade === 0 ? 45 : 30)) {
+  if (d.tEvento <= 0 && !J.chefeVivo && !J.estouro && J.t >= (R.profundidade === 0 ? 45 : 30)) {
     if (d.vida > 0.5 && d.n < d.alvo * 1.2) {
       eventoHorda();
       d.eventos++;
@@ -182,6 +284,7 @@ export function eventoHorda() {
       if (!J || J.fim) return;
       const P = J.jogador;
       for (let i = 0; i < ne + 6; i++) {
+        if (J.inimigos.length >= DIF.max) break; // como o Enxame e a Emboscada: a onda respeita o limite da horda
         spawnInimigo(i < ne ? 2 : Math.floor(Math.random() * 2));
         const e = J.inimigos[J.inimigos.length - 1],
           lat = (i - (ne + 6) / 2) * 10;
@@ -243,19 +346,25 @@ export function atualizarAvisos(dt) {
 }
 export function desenharAvisos() {
   if (J.aviso && !(J.chefeVivo && J.chefeVivo.hp > 0)) {
+    // mesma letra do anúncio do chefe (fonte de título com contorno fechado, linha de baixo na de texto). No celular deitado o alto fica para
+    // o HUD e o meio para o herói: o aviso vai para o lugar do anúncio, embaixo no centro (com um anúncio na tela, logo acima dele)
     const a = J.aviso,
-      y = Math.round(H * 0.2) + 46 + (J.conqAtual ? 60 : 0);
+      y = telaCurta() ? H - 74 - (J.anuncio ? 70 : 0) : Math.max(Math.round(H * 0.2) + 46, HUD_BAIXO + 30) + (J.conqAtual ? 60 : 0);
     ctx.globalAlpha = Math.min(1, a.vida * 1.5);
     ctx.textAlign = "center";
-    ctx.font = `800 20px "Cinzel", Georgia, serif`;
-    ctx.fillStyle = "#120e1a";
-    ctx.fillText(a.txt, W / 2 + 2, y + 2);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(18,14,26,.92)";
+    ctx.font = `800 20px ${FONTE_TITULO}`;
+    ctx.lineWidth = 5;
+    ctx.strokeText(a.txt, W / 2, y);
     ctx.fillStyle = a.cor;
     ctx.fillText(a.txt, W / 2, y);
     if (a.sub) {
-      ctx.font = `13px "Nunito", system-ui, sans-serif`;
+      ctx.font = `700 13px ${FONTE_TEXTO}`;
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(a.sub, W / 2, y + 19);
       ctx.fillStyle = "#f2e7c9";
-      ctx.fillText(a.sub, W / 2, y + 18);
+      ctx.fillText(a.sub, W / 2, y + 19);
     }
     ctx.globalAlpha = 1;
   }

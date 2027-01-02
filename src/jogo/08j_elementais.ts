@@ -136,10 +136,8 @@ function depois(seg: number, fn: () => void) {
   });
 }
 const naTela = (e: Inimigo) => e.hp > 0 && Math.abs(e.x - J.jogador.x) < VW / 2 && Math.abs(e.y - J.jogador.y) < VH / 2;
-function alvosNaTela(n: number) {
-  const l = J.inimigos.filter(naTela);
-  embaralhar(l);
-  return l.slice(0, n);
+function alvosNaTela(n: number): Inimigo[] {
+  return embaralhar(J.inimigos.filter(naTela)).slice(0, n); // embaralhar devolve uma cópia (antes a cópia era jogada fora)
 }
 /** cada disparo devolve false se não havia alvo (tenta de novo em 1 s) */
 const DISPARO: Record<Elemento, (s: Selo, dano: number, lv: number, area: number) => boolean> = {

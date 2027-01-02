@@ -23,10 +23,15 @@ Repositório privado só publica no Pages com plano pago do GitHub. Nesse caso, 
 1. Abra o PowerShell **como administrador** na pasta do jogo e libere a porta uma vez:
    ```
    netsh http add urlacl url=http://+:8000/ user=Todos
-   netsh advfirewall firewall add rule name="Elementar 8000" dir=in action=allow protocol=TCP localport=8000
+   netsh advfirewall firewall add rule name="Elementar 8000" dir=in action=allow protocol=TCP localport=8000 profile=private remoteip=localsubnet
    ```
 2. Rode `powershell -ExecutionPolicy Bypass -File ferramentas\servidor.ps1 -Rede`.
 3. Ele mostra um endereço `http://192.168.x.x:8000`; abra no celular conectado ao mesmo Wi-Fi.
+4. A regra só vale na rede privada de casa (nunca em Wi-Fi público). Para desfazer quando não precisar mais:
+   ```
+   netsh advfirewall firewall delete rule name="Elementar 8000"
+   netsh http delete urlacl url=http://+:8000/
+   ```
 
 Por esse endereço o jogo roda, mas não instala como app nem funciona offline (o navegador só permite isso em HTTPS).
 
@@ -41,18 +46,21 @@ e abra http://localhost:8000. Não precisa de Python nem Node.
 - Aparece o botão **Modo moderador** no menu: liberar todos os monstros, Lendas, Panteão, Talismãs, +10.000 de Essência, ou tudo de uma vez.
 - O save de antes da primeira mudança fica guardado: **Restaurar save de antes** volta ao progresso normal.
 - Um save que passou pelo modo moderador não envia conquistas para a Steam.
-- **Antes de lançar na Steam:** em `js/jogo/11_menu.js`, troque `MODERADOR_DISPONIVEL=true` para `false`.
+- **Na Steam o modo moderador some sozinho:** `MODERADOR_DISPONIVEL` é falso quando o app de computador está empacotado (`app.isPackaged`). Usar qualquer ferramenta de teste marca o save e a run: nada disso destrava conquista na Steam nem conta recorde.
 
 ## 3. Versão de computador e Steam (`desktop/`)
 1. Instale o Node.js LTS (nodejs.org).
-2. Na pasta `desktop/`: `npm install` e depois `npm run jogar` (abre o jogo numa janela; F11 alterna tela cheia).
+2. Na pasta `desktop/`: `npm ci` (versões exatas do `package-lock.json`) e depois `npm run jogar` (abre o jogo numa janela; F11 alterna tela cheia).
 3. `npm run instalador` gera o instalador em `desktop/dist/`.
 
 O que já está pronto:
-- **Save em arquivo** (`%APPDATA%/Elementar/saves/`), gravado sem risco de ficar pela metade. Configure o *Steam Auto-Cloud* para essa pasta e o save sincroniza entre computadores.
+- **Save em arquivo** (`%APPDATA%/Elementar/saves/`), gravado sem risco de ficar pela metade (vai ao disco antes de trocar, e a versão anterior fica em `.bak`, usada se o arquivo vier vazio depois de uma queda de energia).
+- **Steam Auto-Cloud:** raiz `WinAppDataRoaming`, subpasta `Elementar/saves`, padrão `*.json` (sem `*.tmp` e `*.bak`). Mac: `MacAppSupport` + `Elementar/saves`. Linux: `LinuxXdgDataHome` não serve (o Electron usa `~/.config/Elementar/saves`): use `LinuxHome` + `.config/Elementar/saves`.
 - **Conquistas da Steam**: toda conquista do jogo chama a Steam. No painel do Steamworks, cadastre cada conquista com o **API Name igual ao `id`** de `dados/fonte_conquistas.py`.
-- **App ID** em `desktop/steam_appid.txt` (480 é o app de teste da Valve; troque pelo seu quando criar o jogo no Steamworks).
-- Overlay da Steam (Shift+Tab) ligado.
+- **App ID** em `"steamAppId"` do `desktop/package.json` (480 é o app de teste da Valve; troque pelo seu quando criar o jogo no Steamworks). `npm run instalador` se recusa a gerar com 480. O `steam_appid.txt` serve só para testar fora da Steam e não entra no pacote.
+- Overlay da Steam (Shift+Tab) ligado antes do app abrir (é quando as opções de GPU valem).
+- **Segurança do app:** Electron com versão fixa, fuses travados (sem rodar como Node, sem `NODE_OPTIONS`, sem inspetor, código só de dentro do pacote com integridade conferida), janela isolada (sandbox, sem Node na página), só a página do jogo grava save, sem janelas/webview novas, permissões só para tela cheia, tela acesa e copiar o relatório.
+- Falta antes de publicar: testar no Steam Deck (o sandbox do Chromium dentro do Steam Runtime), assinar o instalador no Windows e notarizar no Mac.
 
 Para portar para outro lugar (console, loja de celular), basta outra implementação em `js/plataforma.js`: o jogo só fala com `Plataforma.*`.
 
@@ -100,5 +108,5 @@ Feito:
 Artes no manifesto que o código não usa (ficam no repositório; com o carregamento sob demanda não pesam): `arte/itens/*` (34), `arte/lendarios/*__eclosao` (8) e 20 da pasta `arte/ui/` (`ui__barra_chefe`, `ui__barras`, `ui__botao_perigo`, `ui__camada_*`, `ui__cartas`, `ui__classes`, `ui__derrota`, `ui__elementos`, `ui__emblema`, `ui__faixa`, `ui__itens`, `ui__linhagens`, `ui__livro`, `ui__paineis`, `ui__portais`, `ui__refugio`, `ui__selos`, `ui__vitoria`).
 
 Pendente (por prioridade):
-1. **Fonte local.** A fonte Pixelify Sans vem do Google Fonts; sem internet (ou na Steam offline) cai na fonte reserva. Baixar o arquivo `.woff2` para `css/` resolve (licença livre, OFL).
-2. Desligar o modo moderador na versão Steam (`MODERADOR_DISPONIVEL=false`).
+1. **Fonte local:** feito. As fontes (Alegreya SC, Alegreya Sans e Fira Sans, licença OFL) vêm com o jogo, em `fontes/`.
+2. Modo moderador fora da versão Steam e do app de celular: feito (vale só na sessão, nunca fica no save). Falta trocar `"steamAppId"` em `desktop/package.json` (480 é o app de teste da Valve) pelo App ID do Elementar.

@@ -24,9 +24,20 @@ export const ARTE_IMG: Record<string, ArteCarregada> = new Proxy(
     }
   ),
   cacheArte = new Map();
-// o cache de recortes tem limite (o Safari do iPhone limita a memória total dos canvas): passando de 700, os mais antigos saem
+// o cache de recortes tem limite (o Safari do iPhone limita a memória total dos canvas): passando de 700, os menos usados saem.
+// Cada uso põe a entrada no fim da fila (LRU): antes saíam as 200 primeiras inseridas, que costumavam ser a equipe e o chefe em uso
 {
-  const set0 = cacheArte.set.bind(cacheArte);
+  const set0 = cacheArte.set.bind(cacheArte),
+    get0 = cacheArte.get.bind(cacheArte),
+    del0 = cacheArte.delete.bind(cacheArte);
+  cacheArte.get = k => {
+    const v = get0(k);
+    if (v !== undefined) {
+      del0(k);
+      set0(k, v);
+    }
+    return v;
+  };
   cacheArte.set = (k, v) => {
     if (cacheArte.size > 700) {
       let n = 0;
@@ -129,7 +140,10 @@ export function liberarMemoria(u: Universo) {
   const manter = new Set(artesDoMapa(u)),
     eraAtual = `arte/reinos/${u.era}/`;
   for (const k of Object.keys(MANIFESTO || {})) {
-    if (!k.startsWith("arte/reinos/") || manter.has(k)) continue;
+    // folhas de animação de monstros que não estão na equipe também saem (com as folhas 1536×1024 seriam ~6 MB cada);
+    // as imagens fixas (__base, usadas no menu e nas cartas) ficam
+    const folhaMonstro = /^arte\/(monstros|lendarios)\/.*__anim_/.test(k);
+    if ((!k.startsWith("arte/reinos/") && !folhaMonstro) || manter.has(k)) continue;
     if (k.startsWith(eraAtual) && k.includes("guardiao_")) continue;
     if (!(k in ARTE_IMG)) continue; // "in" não dispara o carregamento
     const im = ARTE_IMG[k];
@@ -183,7 +197,7 @@ export function artesDoMapa(u: Universo) {
 if (window.ARTE_MANIFESTO) {
   const av = document.createElement("div");
   av.style.cssText =
-    "position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;background:rgba(18,14,26,.88);color:#f2e7c9;border:1px solid #d6ab4f;padding:5px 12px;font:600 12px Nunito,system-ui,sans-serif;border-radius:4px;pointer-events:none;transition:opacity .4s";
+    "position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;background:rgba(18,14,26,.88);color:#f2e7c9;border:1px solid #d6ab4f;padding:5px 12px;font:600 12px var(--fonte-texto);border-radius:4px;pointer-events:none;transition:opacity .4s";
   av.textContent = "Carregando artes…";
   (document.body || document.documentElement).appendChild(av);
   (async () => {
@@ -220,6 +234,8 @@ if (window.ARTE_MANIFESTO) {
     }, 1800);
   })();
 }
+// raridade do monstro -> folha de arte: o monstro "raro" (ovo raro, Incenso, chefe) usa a arte Épica
+export const rarArte = (rar: string) => (rar === "lendario" ? "lendario" : rar === "epico" || rar === "raro" ? "epico" : "base");
 export function arteMonstro(id: string, e: number, ramo: number, rar: string) {
   const l = LINHA[id];
   if (!l) return null;
@@ -233,7 +249,7 @@ export function arteMonstro(id: string, e: number, ramo: number, rar: string) {
     cacheArte.set(k, c);
     return c;
   }
-  const sufixo = rar === "lendario" ? "lendario" : rar === "epico" ? "epico" : "base";
+  const sufixo = rarArte(rar);
   const img = ARTE_IMG[`arte/monstros/${l.elemento}/${id}__${sufixo}.png`] || ARTE_IMG[`arte/monstros/${l.elemento}/${id}__base.png`];
   if (!img || !img.pronta) return null;
   const celula = e <= 1 ? e : e === 2 ? 2 + (ramo ?? 0) : 5 + (ramo ?? 0),
@@ -253,6 +269,61 @@ export function arteMonstro(id: string, e: number, ramo: number, rar: string) {
 // linha (e a coluna) vazia mais próxima da grade, e cada quadro é alinhado pelos pés e pelo centro do corpo.
 export const FPS_ANIM = [5, 10, 12],
   cacheFatia = new Map();
+/** colunas de uma folha de 3 linhas (parado, andando, atacando): 6 nas folhas antigas (64 px) e 8 nas refeitas (128 px).
+ * Com células quadradas a proporção diz qual é (6×3 tem largura = 2× a altura, 8×3 tem 2,67×). O gerador de imagens só
+ * faz telas 1536×1024 ou 1024×1024, então uma folha de 8 poses pode chegar com proporção 1,5: nesse caso conta as poses. */
+export function colunasFolha(img: Imagem, rows = 3) {
+  if (rows !== 3) return 6;
+  const asp = img.width / img.height;
+  if (asp >= 2.5) return 8;
+  if (asp >= 1.9) return 6;
+  return posesPorLinha(img) >= 7 ? 8 : 6;
+}
+const cachePoses = new Map<number, number>();
+/** quantas poses separadas por coluna vazia há em cada terço da folha; vale o número que aparece em pelo menos duas linhas
+ * (a linha de ataque pode ter rastro ligando os quadros). Pedaços pequenos (faísca solta) não contam. */
+export function posesPorLinha(img: Imagem) {
+  if (!img._id) img._id = novoIdImg();
+  const ja = cachePoses.get(img._id);
+  if (ja != null) return ja;
+  let d: ImageDataArray | null = null;
+  try {
+    d = alfaDe(img);
+  } catch (e) {
+    relatar("arte: folha não pôde ser lida para contar as poses", e);
+  }
+  const W = img.width,
+    H = img.height,
+    contas: number[] = [];
+  if (d)
+    for (let r = 0; r < 3; r++) {
+      const y0 = Math.round((r * H) / 3),
+        y1 = Math.round(((r + 1) * H) / 3),
+        min = Math.max(2, (y1 - y0) * 0.01),
+        col = new Int32Array(W);
+      for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 24) col[x]++;
+      const blocos: number[] = [];
+      let massa = 0,
+        dentro = false;
+      for (let x = 0; x <= W; x++) {
+        const cheia = x < W && col[x] > min;
+        if (cheia) massa += col[x];
+        else if (dentro) blocos.push(massa);
+        if (!cheia) massa = 0;
+        dentro = cheia;
+      }
+      const maior = Math.max(0, ...blocos);
+      contas.push(blocos.filter(m => m >= maior * 0.15).length);
+    }
+  const ordem = contas.sort((a, b) => b - a),
+    n = ordem.length >= 2 ? ordem[1] : 0;
+  cachePoses.set(img._id, n);
+  return n;
+}
+/** quadros por segundo de uma linha: folhas de 8 quadros andam mais rápido, para o golpe e o passo durarem o mesmo tempo */
+export function ritmoQuadros(n: number) {
+  return Math.max(1, n / 6);
+}
 // ritmo por classe: guardiões e místicos são calmos, assassinos e caçadores inquietos (o mesmo quadro ganha personalidade)
 export const RITMO_CLASSE = {
   guardiao: 0.75,
@@ -537,21 +608,27 @@ export function folhaRecolorida(anim: Imagem, base: Imagem, alvo: Imagem, celula
   cacheRecor.set(k, out);
   return out;
 }
-// As folhas dos dragões ancestrais vieram de originais 3:2 (1536x1024) reduzidos para 2:1 (384x192): o desenho ficou 25% mais baixo.
-// Enquanto não forem convertidas de novo (ferramentas/converter_artes mantém a proporção), a altura é corrigida aqui.
-// folhas que a conversão antiga achatou: originais em 3:2 (1536x1024) foram forçados ao tamanho antigo, e o desenho ficou
-// 25% mais baixo (ou 33% mais largo). Reconhecidas pelo caminho E pelo tamanho exato da conversão antiga: uma arte
-// reconvertida com a proporção certa tem outro tamanho e não é esticada. Medido comparando escudos redondos e corpos.
-/** padrão do nome e tamanho do arquivo achatado */
-export const ARTE_ACHATADA: [RegExp, number, number][] = [
-  [/^arte\/monstros\/.*__anim_\d+\.png$/, 384, 192],
-  [/^arte\/monstros\/.*__(base|epico|lendario)\.png$/, 256, 128],
-  [/^arte\/lendarios\/.*__anim_\d+\.png$/, 384, 192],
-  [/^arte\/(lendas|panteao)\/[a-z0-9_]+\.png$/, 384, 192],
-  [/^arte\/reinos\/.*__inimigos\.png$/, 384, 288],
-  [/^arte\/reinos\/.*__mini\.png$/, 384, 320],
-  [/^arte\/reinos\/.*__chefe\.png$/, 576, 576],
-  [/^arte\/reinos\/.*guardiao_[a-z_]+__anim\.png$/, 576, 576]
+// Folhas que a conversão antiga achatou: o original do gerador foi forçado ao tamanho antigo sem manter a proporção.
+// Cada categoria veio de um original diferente, então a correção da altura (ky) é por categoria. Medido (jan/2027) com
+// objetos redondos e com a folha reconvertida do dragão Árvore (docs/ARTES_PARA_REFAZER.md):
+// - monstros, dragões, lendas e deuses (6x3, 384x192) vieram de 1536x1024 (3:2): ky 4/3. O dragão Árvore antigo (384x192)
+//   comparado com o reconvertido (768x512), quadro a quadro: 1,32 a 1,36.
+// - inimigos (8x6, 384x288) vieram de 1024x1024: ky 4/3. Orbes, faíscas de 4 pontas, escudo do hoplita e lanterna do
+//   Japão ficam redondos em 1,33 nos 34 reinos (em 1,0 o bicho fica "sentado"; em 1,6 fica espichado).
+// - mini-chefes (6x5, 384x320) vieram de 1024x1024: ky 1,2. Engrenagens de Atlântida e moedas de Eldorado redondas em
+//   1,17 a 1,33; o 4/3 de antes deixava o mini 11% espichado.
+// - chefes e Guardiões (6x6, 576x576) vieram de 1024x1024: ky 1 (não foram achatados). O orbe solar do chefe do Egito
+//   mede 34x33 px e a esfera do cajado da bruxa é redonda sem correção; o 4/3 de antes deixava o chefe 33% espichado.
+// Reconhecidas pelo caminho E pelo tamanho exato da conversão antiga: uma arte reconvertida com a proporção certa tem
+// outro tamanho e não é esticada.
+/** padrão do nome, tamanho do arquivo achatado e correção da altura */
+export const ARTE_ACHATADA: [RegExp, number, number, number][] = [
+  [/^arte\/monstros\/.*__anim_\d+\.png$/, 384, 192, 4 / 3],
+  [/^arte\/monstros\/.*__(base|epico|lendario)\.png$/, 256, 128, 4 / 3],
+  [/^arte\/lendarios\/.*__anim_\d+\.png$/, 384, 192, 4 / 3],
+  [/^arte\/(lendas|panteao)\/[a-z0-9_]+\.png$/, 384, 192, 4 / 3],
+  [/^arte\/reinos\/.*__inimigos\.png$/, 384, 288, 4 / 3],
+  [/^arte\/reinos\/.*__mini\.png$/, 384, 320, 1.2]
 ];
 export function correcaoAltura(img: Imagem) {
   if (!img) return 1;
@@ -559,7 +636,10 @@ export function correcaoAltura(img: Imagem) {
   let k = 1;
   for (const [n, i] of Object.entries(ARTE_IMG))
     if (i === img) {
-      if (!/__retrato\.png$/.test(n) && ARTE_ACHATADA.some(([re, w, h]) => re.test(n) && img.width === w && img.height === h)) k = 4 / 3;
+      if (!/__retrato\.png$/.test(n)) {
+        const a = ARTE_ACHATADA.find(([re, w, h]) => re.test(n) && img.width === w && img.height === h);
+        if (a) k = a[3];
+      }
       break;
     }
   return (img._ky = k);
@@ -572,7 +652,7 @@ export function quadroAnim(img: Imagem, row: number, i: number, alvo: number, co
   const fo = cor || img,
     k = (fo._id || (fo._id = novoIdImg())) + "|q" + row + "|" + i + "|" + alvo + "|" + rows + "|" + folga;
   if (cacheArte.has(k)) return cacheArte.get(k);
-  const f = fatiarFolha(img, 6, rows),
+  const f = fatiarFolha(img, colunasFolha(img, rows), rows),
     L = f.linhas[row],
     q = L && L.qs[i];
   if (!q) return null;
@@ -601,17 +681,21 @@ export function quadroAnim(img: Imagem, row: number, i: number, alvo: number, co
   return c;
 }
 // folha de animação da forma atual (com as cores da raridade), ou null
-export function folhaAnimMonstro(id: string, e: number, ramo: number, rar: string) {
-  const l = LINHA[id];
+export function folhaAnimMonstro(id: string, e: number, ramo: number, rarMon: string) {
+  const l = LINHA[id],
+    rar = rarArte(rarMon);
   if (!l) return null;
   if (l.ancestral) {
     const img = ARTE_IMG[`arte/lendarios/${id}__anim_${e + 1}.png`];
-    return img && img.pronta && fatiarFolha(img, 6, 3).valida ? { img, cor: null } : null;
+    return img && img.pronta && fatiarFolha(img, colunasFolha(img), 3).valida ? { img, cor: null } : null;
   }
   const celula = e <= 1 ? e : e === 2 ? 2 + (ramo ?? 0) : 5 + (ramo ?? 0),
     img = ARTE_IMG[`arte/monstros/${l.elemento}/${id}__anim_${celula + 1}.png`];
-  if (!img || !img.pronta || !fatiarFolha(img, 6, 3).valida) return null;
+  if (!img || !img.pronta || !fatiarFolha(img, colunasFolha(img), 3).valida) return null;
   if (rar !== "epico" && rar !== "lendario") return { img, cor: null };
+  // folha própria da raridade (arte/monstros/<el>/<id>__anim_N__epico.png ou __lendario.png): usa direto, sem repintar
+  const propria = ARTE_IMG[`arte/monstros/${l.elemento}/${id}__anim_${celula + 1}__${rar}.png`];
+  if (propria && propria.pronta && fatiarFolha(propria, colunasFolha(propria), 3).valida) return { img: propria, cor: null };
   const base = ARTE_IMG[`arte/monstros/${l.elemento}/${id}__base.png`],
     alvo = ARTE_IMG[`arte/monstros/${l.elemento}/${id}__${rar}.png`];
   if (!base || !base.pronta || !alvo || !alvo.pronta) return null;
@@ -654,9 +738,14 @@ export function quadroAnimSelo(s: Selo) {
   const e = est(s),
     fa = folhaAnimMonstro(s.mon.id, e, ramoAtual(s), s.mon.rar);
   if (!fa) return null;
-  const f = fatiarFolha(fa.img, 6, 3),
+  const f = fatiarFolha(fa.img, colunasFolha(fa.img), 3),
     nAtk = f.linhas[2] ? f.linhas[2].qs.length : 0;
-  let row = s.atkT != null && nAtk >= 2 && J.t >= s.atkT && J.t - s.atkT < nAtk / FPS_ANIM[2] ? 2 : (s._vel || 0) > 6 ? 1 : 0;
+  let row =
+    s.atkT != null && nAtk >= 2 && J.t >= s.atkT && J.t - s.atkT < nAtk / (FPS_ANIM[2] * ritmoQuadros(nAtk))
+      ? 2
+      : (s._vel || 0) > 6
+        ? 1
+        : 0;
   if (!f.linhas[row] || f.linhas[row].qs.length < 2) row = 0;
   const n = f.linhas[row].qs.length;
   if (n < 1) return null;
@@ -672,14 +761,14 @@ export function quadroAnimSelo(s: Selo) {
   // andando: a cadência acompanha a velocidade (pés não "patinam" no chão)
   const dtF = Math.min(0.1, Math.max(0, J.t - (s._tf ?? J.t)));
   s._tf = J.t;
-  if (row === 1) s._fase = (s._fase || 0) + dtF * FPS_ANIM[1] * Math.max(0.6, Math.min(1.8, (s._vel || 0) / 45));
+  if (row === 1) s._fase = (s._fase || 0) + dtF * FPS_ANIM[1] * ritmoQuadros(n) * Math.max(0.6, Math.min(1.8, (s._vel || 0) / 45));
   const rc = RITMO_CLASSE[L(s).classe] || 1,
     alvoA = ALVO_ARTE[e] * (LINHA[s.mon.id].ancestral ? 1.15 : 1);
   let fr,
     prox = null,
     mix = 0;
   if (row === 2) {
-    const dur = (n / (FPS_ANIM[2] * rc)) * 1.25,
+    const dur = (n / (FPS_ANIM[2] * rc * ritmoQuadros(n))) * 1.25,
       k = Math.min(1, (J.t - s._t0) / dur);
     fr = Math.min(n - 1, Math.floor(progressoAtaque(k) * n));
   } else if (row === 1) {
@@ -692,7 +781,7 @@ export function quadroAnimSelo(s: Selo) {
   else {
     // parado: vai e volta pelos quadros (0,1,2,3,2,1...), num ritmo próprio de cada monstro, com mistura suave entre um quadro e o próximo
     const per = Math.max(1, 2 * n - 2),
-      pos = ((J.t - s._t0) * FPS_ANIM[0] * rc * (0.9 + (0.2 * ((s.mon.id.length * 7) % 5)) / 5)) % per,
+      pos = ((J.t - s._t0) * FPS_ANIM[0] * rc * ritmoQuadros(n) * (0.9 + (0.2 * ((s.mon.id.length * 7) % 5)) / 5)) % per,
       a = Math.floor(pos),
       b = (a + 1) % per,
       ida = (i: number) => (i < n ? i : per - i);

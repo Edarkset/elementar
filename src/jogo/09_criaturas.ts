@@ -1,5 +1,5 @@
 // Elementar · criaturas: inimigos comuns e mini-chefes (corpo, passo, golpe, derrota e desenho)
-import "./08j_elementais.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
+import "./08l_cenario_vivo.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
 import {
   agendar,
   ativos,
@@ -8,12 +8,17 @@ import {
   ctx,
   defFonte,
   dist2,
+  elementoDe,
   escolha,
   FONTE,
+  FONTE_TEXTO,
   J,
   lg,
   linhagemDe,
+  Q,
   R,
+  REAC,
+  relogioDesenho,
   rnd,
   S,
   SIM,
@@ -23,18 +28,31 @@ import {
   VH,
   VW
 } from "./01_nucleo.js";
-import { anel, danoSimples, DIF, dificuldade, morrer, particulas, raio, sombraContato, spawnInimigo, texto, tremor } from "./02_combate.js";
+import {
+  anel,
+  danoSimples,
+  DIF,
+  dificuldade,
+  morrer,
+  particulas,
+  efeitosReduzidos,
+  raio,
+  sombraContato,
+  sombraContatoLote,
+  spawnInimigo,
+  texto,
+  tremor
+} from "./02_combate.js";
 import { aplicarElementoNoSolo, CEL, frio, mudarSolo, soloEm } from "./04_ambiente.js";
 import { fatiarFolha, quadroAnim } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
-import { brasa, fumaca, particulaAr } from "./07_cenario.js";
+import { brasa, fumaca, particulaAr, rajada } from "./07_cenario.js";
 import { silhueta, silhuetaMundo } from "./07b_cenario_desenho.js";
-import { celulaArte, desenharSprite, folhaArte, folhaU } from "./07c_cenario_arte.js";
+import { celulaArte, desenharSprite, folhaArte, folhaU, versaoHi } from "./07c_cenario_arte.js";
 import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
-import { sombraProjetada } from "./08g_luz.js";
-import { bala, criarProp, feriJogador, perigo } from "./09b_chefes.js";
-import { MULTIDAO } from "./10_desenho.js";
+import { rimLuz, silhuetaSuave, sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
+import { bala, criarProp, feriJogador, perigo, silhuetaBrilho } from "./09b_chefes.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
 // Cada inimigo vem de dados/fonte_combate.py: corpo, jeito de andar, golpe, derrota, mania e detalhes.
 // Os sprites são pintados pixel a pixel por tipo de corpo, com quadros de caminhada, ataque, dor e piscada.
@@ -865,6 +883,11 @@ export function spriteCriatura(def, tam: number, cor: string, q: number, pose: s
   return c;
 }
 
+// recorte de personagem: a versão grande ganha a tinta comum de contorno (ver tingirContorno)
+function tinta(c: HTMLCanvasElement | null) {
+  if (c) c._tinta = true;
+  return c;
+}
 // ---------------------------------------------------------------- arte importada (folhas 8x6 de inimigos, 6x4 de mini, 6x5 de chefe, 6x6 de Guardião)
 export function arteCriatura(e, pose: string, q: number) {
   const u = UNIV[R.universo];
@@ -899,10 +922,11 @@ export function arteCriatura(e, pose: string, q: number) {
       const q = quadroAnim(img, row, Math.min(col, L.qs.length - 1), tam / 1.3, null, rows, 1.3);
       if (q) {
         q.base = q._pe / q.height;
+        q._tinta = true;
         return q;
       }
     }
-    return celulaArte(img, 6, rows, col, row, tam, tam, 0.85);
+    return tinta(celulaArte(img, 6, rows, col, row, tam, tam, 0.85));
   }
   if (e.especial || e.tipo > 2 || e.clone) return null;
   const img = folhaU("inimigos");
@@ -924,8 +948,47 @@ export function arteCriatura(e, pose: string, q: number) {
     row = r0 + 1;
     col = 5 + (q % 3);
   } else col = q % 2;
-  return celulaArte(img, 8, 6, col, row, tam, tam, 0.85);
+  return tinta(celulaArte(img, 8, 6, col, row, tam, tam, 0.85));
 } // grade simples: o recorte inteligente trazia pedaços de outras poses nestas folhas (ver docs/ARTES_PARA_REFAZER.md)
+// ---------------------------------------------------------------- aquecimento dos recortes
+// Cada quadro de arte da horda é recortado, ampliado e ganha silhuetas (sombra, véu, brilho do golpe) na primeira vez que
+// aparece: no primeiro quadro com inimigos eram ~250 telas criadas de uma vez (uma travada de centenas de ms), e mais um
+// tanto a cada pose nova. A fila abaixo prepara tudo aos poucos, com orçamento de tempo por quadro: mais durante a abertura
+// do mapa, pausas e cenas, pouco durante o jogo. Só desenho: nada roda na simulação.
+const AQ: { f: () => boolean; n: number }[] = [];
+export function aquecerHorda() {
+  if (SIM.ativo) return;
+  AQ.length = 0;
+  for (let k = 0; k < 3; k++) {
+    const tam = Math.round([17, 20, 23][k] * 1.55);
+    for (const row of [2 * k, 2 * k + 1])
+      for (let col = 0; col < 8; col++)
+        AQ.push({
+          n: 0,
+          f: () => {
+            const img = folhaU("inimigos");
+            if (!img) return false; // arte ainda chegando: tenta de novo mais tarde
+            const c = tinta(celulaArte(img, 8, 6, col, row, tam, tam, 0.85));
+            if (!c) return true;
+            if (Q > 1 && c._src) versaoHi(c, Q * 1.25);
+            silhuetaSuave(c); // a sombra (a silhueta escura cheia não é mais usada)
+            silhueta(c, "#140c1c");
+            branco(c);
+            const rim = contornoLeitura(c);
+            if (rim) silhueta(c, rim);
+            return true;
+          }
+        });
+  }
+}
+export function passoAquecer(ms: number) {
+  if (!AQ.length) return;
+  const t0 = performance.now();
+  while (AQ.length && performance.now() - t0 < ms) {
+    const it = AQ.shift()!;
+    if (!it.f() && ++it.n < 30) AQ.push(it);
+  }
+}
 // ---------------------------------------------------------------- nascimento, passo e animação
 export function defInimigo(k: number) {
   const u = UNIV[R.universo];
@@ -1416,6 +1479,7 @@ export function spriteDe(e: Inimigo, pose: string, q: number) {
 // ---------------------------------------------------------------- derrota: cada inimigo cai do seu jeito
 export function aoMorrerCriatura(e: Inimigo) {
   const d = e.def;
+  if ((e.elite || e.mini) && !e.chefe) estouroSaque(e);
   if (!d || e.semCadaver) return;
   const C = J.cena;
   if (e.roubou) {
@@ -1454,7 +1518,7 @@ export function aoMorrerCriatura(e: Inimigo) {
   }
   if (d.mania === "esporos") for (let i = 0; i < 6; i++) J.cena && particulaAr("esporos", e.x + rnd(-6, 6), e.y + rnd(-6, 6), rnd(0, 6));
   J.cadaveres = J.cadaveres || [];
-  if (J.cadaveres.length > 60) J.cadaveres.shift();
+  abrirVagaCadaver();
   const spr = spriteDe(e, "dor", 0),
     dur = e.chefe ? 1.6 : e.mini ? 1 : 0.55;
   const foto = { chefe: e.chefe, mini: e.mini, eraChefe: e.eraChefe, tipo: e.tipo, tam: e.tam, especial: e.especial, clone: e.clone };
@@ -1608,17 +1672,46 @@ export function poseDe(e: Inimigo) {
   if (e.piscaT > 0) return "pisca";
   return "anda";
 }
-export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
+// geometria do inimigo no quadro (sprite, tamanho, altura, balanço, transparência): calculada uma vez por quadro e usada
+// pelo passe de sombras e pelo corpo. Só leitura: nada aqui muda o estado do inimigo nem sorteia.
+type GeoIni = {
+  x: number;
+  y: number;
+  d: NonNullable<Inimigo["def"]>;
+  pose: string;
+  q: number;
+  voa: boolean;
+  spr: HTMLCanvasElement;
+  w: number;
+  h: number;
+  z: number;
+  sx: number;
+  sy: number;
+  dx: number;
+  /** inclinação do corpo (radianos), no lugar do antigo achatamento */
+  rot: number;
+  sombraW: number;
+  rim: string | null;
+  clip: number;
+  a: number;
+  a2: number;
+  virar: boolean;
+  /** detalhe fino (véu, quadro intermediário, sombra projetada): 1 perto do herói, cai a 0 longe quando a horda é grande */
+  det: number;
+};
+let quadroGeo = 0,
+  SOMBRAS_EM_LOTE = false,
+  RAIO_DET = 1e4;
+function geoInimigo(e: Inimigo, ox: number, oy: number, P: Ponto): GeoIni | null {
   const x = e.x - ox,
     y = e.y - oy;
-  if (x < -40 || y < -50 || x > VW + 40 || y > VH + 40) return;
+  if (x < -40 || y < -50 || x > VW + 40 || y > VH + 40) return null;
   const d = e.def;
-  if (!d) {
-    return false;
-  }
+  if (!d) return null;
+  let a = 1;
   if (e.oculto && !e.mergulho) {
-    if (e.revoada) return;
-    lg.globalAlpha = 0.15;
+    if (e.revoada) return null;
+    a = 0.15;
   }
   const pose = poseDe(e),
     q = Math.floor(e.passo || 0) % 4,
@@ -1635,38 +1728,214 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
   if (voa) z += 7 + Math.sin(J.t * 5 + e.fase) * 1.5;
   if (flut) z += 3 + Math.sin(J.t * 2 + e.fase) * 2;
   if (d.andar === "pula" || (d.andar === "salta" && !e.chefe)) z += Math.max(0, Math.sin(e.fase)) * (d.andar === "salta" ? 6 : 3);
-  if (d.andar === "corre" && pose === "anda") {
-    sx = 1.06;
-    sy = 0.95;
+  // Movimento sem amassar o desenho: o corpo sobe e desce no ritmo dos passos e inclina um pouco, mas largura e altura
+  // da arte não mudam. Antes "corre" achatava 5% e alargava 6%, "rasteja" pulsava ±7% e a passada/respiração apertavam
+  // a altura: a arte pintada parecia "sentada em cima". Só escala uniforme de 1–2% em impacto curto (golpe).
+  let rot = 0;
+  const anda = pose === "anda" && Math.hypot(e.vx || 0, e.vy || 0) >= 3,
+    lado = e.x > P.x ? -1 : 1;
+  if (d.andar === "corre" && anda) {
+    z += Math.abs(Math.sin((e.fase || 0) * 1.6)) * 1.2;
+    rot = 0.06 * lado; // corre inclinado para a frente
   }
   if (d.andar === "rasteja") {
-    sx = 1 + Math.sin(e.fase) * 0.07;
-    sy = 1 - Math.sin(e.fase) * 0.06;
+    dx += Math.sin(e.fase || 0) * 0.8; // serpenteia de lado, rente ao chão
+    rot = Math.sin((e.fase || 0) * 0.5) * 0.04;
   }
-  if (d.andar === "cambaleia") dx = Math.round(Math.sin(e.fase * 0.4) * 1);
+  if (d.andar === "cambaleia") {
+    dx += Math.round(Math.sin(e.fase * 0.4) * 1);
+    rot = Math.sin(e.fase * 0.4) * 0.05;
+  }
   if ((d.andar === "caminha" || d.andar === "marcha") && pose === "anda") {
     const pa = Math.abs(Math.sin((e.fase || 0) * 1.2));
-    z += pa * 0.8;
-    sy *= 1 - 0.04 * (1 - pa);
-    sx *= 1 + 0.03 * (1 - pa);
+    z += pa * 1.1;
+    rot = Math.sin((e.fase || 0) * 1.2) * 0.025; // balança de um pé para o outro
   } // passada: sobe e desce no ritmo dos pés
-  if (pose === "pisca" || (pose === "anda" && Math.hypot(e.vx || 0, e.vy || 0) < 3)) {
-    const b = Math.sin(J.t * 2.4 + (e.fase || 0));
-    sy *= 1 + 0.025 * b;
-  } // parado: respira
+  if (pose === "pisca" || (pose === "anda" && !anda)) z += (Math.sin(J.t * 2.4 + (e.fase || 0)) + 1) * 0.25; // parado: respira subindo meio pixel
   if (pose === "atk" && !e.chefe) dx += Math.sin(J.t * 30 + e.fase) * 0.5; // tremor leve e contínuo (antes sorteava a cada quadro e o bicho 'pulava')
   if (e.chefe || e.mini) z += Math.sin(J.t * 2.2) * 1.2;
-  if (e.giro > 0) sx = Math.cos(J.t * 18);
+  if (e.giro > 0) {
+    sx = Math.cos(J.t * 18) < 0 ? -1 : 1; // rodopio: vira de lado a lado (antes encolhia até largura zero)
+    rot = Math.sin(J.t * 18) * 0.12;
+  }
+  if (e.flash > 0) {
+    const k = 1 + 0.02 * Math.min(1, e.flash / 0.08); // golpe: 2% maior por um instante, igual nos dois eixos
+    sx *= k;
+    sy = k;
+  }
   const sombraW = Math.max(4, w * 0.55 * (voa ? 0.7 : 1)),
     rim = contornoLeitura(spr);
-  sombraContato(x, y + h * 0.32, sombraW * 1.1, rim ? 0.55 : 0.45);
   // nascendo: sobe do chão (ou desce do céu, se voa)
   let clip = 1;
   if (e.surgindo > 0) {
     clip = 1 - e.surgindo / 0.45;
     if (voa) z += e.surgindo * 60;
-    else if (Math.random() < 0.3) particulas(e.x, e.y + 3, "#a89878", 1, 25);
   }
+  let a2 = a;
+  if (e.oculta) a2 = 0.3;
+  if ((flut && d.corpo === "espectro") || e.eco) a2 = Math.min(a2, 0.82);
+  if (e.clone) a2 = Math.min(a2, 0.6 + 0.2 * Math.sin(J.t * 9));
+  if (e.congela > 0) a2 *= 0.75;
+  // orçamento de detalhe: com poucos inimigos, todos têm tudo; com a horda crescendo, o raio de detalhe encolhe aos poucos
+  // (antes, acima de 110 inimigos o detalhe de todos desligava de uma vez e a tela dava um estalo)
+  let det = 1;
+  if (!e.chefe && !e.mini && !e.elite && RAIO_DET < 1e4)
+    det = Math.max(0, Math.min(1, 1 - (Math.hypot(e.x - P.x, e.y - P.y) - RAIO_DET) / 40));
+  // inclinar custa um desenho girado por inimigo (~3 ms com 200 na tela): na horda grande só quem tem detalhe inclina;
+  // os outros seguem subindo e descendo no ritmo dos passos
+  if (det <= 0 && !e.chefe && !e.mini && !e.elite && !(e.giro > 0)) rot = 0;
+  return { x, y, d, pose, q, voa, spr, w, h, z, sx, sy, dx, rot, sombraW, rim, clip, a, a2, virar: e.x > P.x, det };
+}
+// sombras de todos os inimigos num passe só, no chão, antes dos corpos. Antes cada inimigo trocava a suavização e
+// salvava/restaurava o pincel duas vezes no meio da fila: com a horda cheia era ~40% do custo dos inimigos.
+// A sombra fica embaixo de todos os corpos, como chão de verdade. Só desenho: nada aqui roda na simulação.
+export function sombrasInimigos(ox: number, oy: number, P: Ponto) {
+  quadroGeo++;
+  SOMBRAS_EM_LOTE = true;
+  const nIni = J.inimigos.length;
+  // o raio de detalhe encolhe de "a tela toda" (60 inimigos) até zero (110): a horda grande fica tão leve quanto antes,
+  // mas a passagem é gradual, sem o estalo do corte de uma vez. Medido: manter detalhe perto do herói na horda grande
+  // custava ~50% a mais por quadro
+  RAIO_DET = nIni <= 60 ? 1e4 : nIni >= 110 ? -100 : 320 - ((nIni - 60) / 50) * 360;
+  const lista: [Inimigo, GeoIni][] = [];
+  for (const e of J.inimigos) {
+    const g = geoInimigo(e, ox, oy, P);
+    e._g = g;
+    e._gq = quadroGeo;
+    if (g) lista.push([e, g]);
+  }
+  const suave = lg.imageSmoothingEnabled;
+  lg.imageSmoothingEnabled = true;
+  lg.globalAlpha = 1;
+  for (const [, g] of lista) sombraContatoLote(g.x, g.y + g.h * 0.32, g.sombraW * 1.1, (g.rim ? 0.55 : 0.45) * g.a);
+  lg.imageSmoothingEnabled = suave;
+  if (!SIM.ativo) aneisElite(lista);
+  const T0 = lg.getTransform(),
+    somb = sombraProjetadaPrep();
+  if (somb)
+    for (const [e, g] of lista) {
+      if (g.z >= 2 || e.oculta || e.cavando || g.clip < 1 || g.det <= 0) continue;
+      sombraProjetadaLote(
+        T0,
+        somb,
+        g.spr,
+        g.x + g.dx,
+        g.y + g.h * 0.35 + g.h * (1 - (g.spr.base || 1)),
+        g.w,
+        g.h,
+        g.virar,
+        e.chefe || e.mini ? 1 : 0.85,
+        g.a2 * g.det,
+        e
+      );
+    }
+  lg.setTransform(T0);
+  lg.globalAlpha = 1;
+}
+// elite legível na horda: anel fino cor de ferrugem no chão com 2 marcas girando (espelho do anel da equipe, que tem 3
+// marcas na cor do elemento). Ferrugem = perigo; nunca dourado (dourado e violeta com movimento são só das skins).
+const MAX_ANEIS_ELITE = 24;
+function aneisElite(lista: [Inimigo, GeoIni][]) {
+  // um traço só para todos os anéis e outro para todas as marcas (por transparência): 3 traços por elite viravam 15+
+  // operações de desenho por quadro na horda cheia
+  const gi = efeitosReduzidos() ? 0.6 : J.t * 1.6;
+  let n = 0;
+  ANEIS_SEL.length = 0;
+  for (const [e, g] of lista) {
+    if (!e.elite || e.chefe || e.mini || g.clip < 1 || e.oculta || e.cavando) continue;
+    if (++n > MAX_ANEIS_ELITE) break;
+    ANEIS_SEL.push(g);
+  }
+  if (!n) return;
+  lg.strokeStyle = "#b5532e"; // ferrugem escura: não confunde com o contorno de vulnerável (#e06a5a)
+  for (let passo = 0; passo < 2; passo++) {
+    lg.lineWidth = passo ? 1.3 : 0.8;
+    for (let i = 0; i < ANEIS_SEL.length; i++) {
+      const a = ANEIS_SEL[i].a;
+      if (ANEIS_SEL.findIndex(g => g.a === a) !== i) continue; // cada transparência uma vez
+      lg.globalAlpha = (passo ? 0.9 : 0.5) * a;
+      lg.beginPath();
+      for (const g of ANEIS_SEL) {
+        if (g.a !== a) continue;
+        const ra = Math.max(6, g.sombraW * 0.62),
+          rb = ra * 0.36,
+          cy = g.y + g.h * 0.32 - 0.5;
+        if (!passo) {
+          lg.moveTo(g.x + ra, cy);
+          lg.ellipse(g.x, cy, ra, rb, 0, 0, Math.PI * 2);
+        } else
+          for (let k = 0; k < 2; k++) {
+            const a0 = gi + k * Math.PI;
+            lg.moveTo(g.x + Math.cos(a0) * ra, cy + Math.sin(a0) * rb);
+            lg.ellipse(g.x, cy, ra, rb, 0, a0, a0 + 0.7);
+          }
+      }
+      lg.stroke();
+    }
+  }
+  lg.lineWidth = 1;
+  lg.globalAlpha = 1;
+}
+const ANEIS_SEL: GeoIni[] = [];
+export function fimSombrasInimigos() {
+  SOMBRAS_EM_LOTE = false;
+}
+// teto de estados desenhados por quadro (silhueta extra por inimigo afetado)
+let estQ = -1,
+  estN = 0;
+function vezEstado() {
+  if (estQ !== quadroGeo) {
+    estQ = quadroGeo;
+    estN = 0;
+  }
+  return ++estN <= 40;
+}
+// elementos que reagem com algum monstro da equipe (refeito a cada meio segundo)
+let reacT = -1,
+  reacEls = new Set<string>();
+function reagePossivel(el: string) {
+  if (J.t - reacT > 0.5 || J.t < reacT) {
+    reacT = J.t;
+    reacEls = new Set();
+    const meus = new Set(ativos().map(s => elementoDe(s)));
+    for (const k in REAC) {
+      const [a, b] = k.split("|");
+      if (meus.has(a as Elemento)) reacEls.add(b);
+      if (meus.has(b as Elemento)) reacEls.add(a);
+    }
+  }
+  return reacEls.has(el);
+}
+// marca do elemento que o inimigo carrega: losango com contorno (antes um ponto de 2 px que ninguém via). Pisca quando a
+// janela de reação (4 s) está fechando; com contorno claro quando a equipe tem um elemento que reage com ele
+function marcaReacao(e: Inimigo, x: number, y: number, perto: boolean) {
+  const st = e.status!,
+    resta = 4 - (J.t - st.t);
+  if (resta <= 0) return;
+  if (!perto) {
+    lg.fillStyle = COR[st.el];
+    lg.fillRect(Math.round(x) - 1, y + 2, 2, 2);
+    return;
+  }
+  if (resta < 0.8 && Math.floor(J.t * 10) % 2) return;
+  const cx = Math.round(x),
+    cy = y;
+  lg.fillStyle = reagePossivel(st.el) ? "#f4f0d8" : "#140c1c";
+  lg.fillRect(cx - 1, cy - 3, 2, 6);
+  lg.fillRect(cx - 2, cy - 2, 4, 4);
+  lg.fillRect(cx - 3, cy - 1, 6, 2);
+  lg.fillStyle = COR[st.el];
+  lg.fillRect(cx - 1, cy - 2, 2, 4);
+  lg.fillRect(cx - 2, cy - 1, 4, 2);
+}
+export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
+  const g = e._gq === quadroGeo && SOMBRAS_EM_LOTE ? (e._g as GeoIni | null) : geoInimigo(e, ox, oy, P);
+  if (!g) return;
+  const { x, y, d, pose, q, voa, spr, w, h, sx, sy, rot, rim, clip, virar } = g;
+  let { z, dx } = g;
+  lg.globalAlpha = g.a;
+  if (!SOMBRAS_EM_LOTE) sombraContato(x, y + h * 0.32, g.sombraW * 1.1, rim ? 0.55 : 0.45);
+  if (e.surgindo > 0 && !voa && Math.random() < 0.3) particulas(e.x, e.y + 3, "#a89878", 1, 25);
   if (e.cavando) {
     lg.fillStyle = "#6a5038";
     lg.beginPath();
@@ -1677,14 +1946,10 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
     lg.globalAlpha = 1;
     return true;
   }
-  if (e.oculta) lg.globalAlpha = 0.3;
-  if ((flut && d.corpo === "espectro") || e.eco) lg.globalAlpha = Math.min(lg.globalAlpha, 0.82);
-  if (e.clone) lg.globalAlpha = Math.min(lg.globalAlpha, 0.6 + 0.2 * Math.sin(J.t * 9));
-  if (e.congela > 0) lg.globalAlpha *= 0.75;
-  const virar = e.x > P.x ? true : false,
-    img = e.flash > 0 ? branco(spr) : spr;
-  if (z < 2 && !e.oculta && clip >= 1)
-    sombraProjetada(spr, x + dx, y + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, e.chefe || e.mini ? 1 : 0.85);
+  lg.globalAlpha = g.a2;
+  const img = e.flash > 0 ? branco(spr) : spr;
+  if (!SOMBRAS_EM_LOTE && z < 2 && !e.oculta && clip >= 1)
+    sombraProjetada(spr, x + dx, y + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, e.chefe || e.mini ? 1 : 0.85, e);
   if (e.rx || e.ry) {
     dx += e.rx;
     z -= e.ry * 0.6;
@@ -1695,41 +1960,43 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
       e.ry = 0;
     }
   } // tranco do golpe
-  e._vis = { spr, x: x + dx, y: y - z + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, t: J.t }; // para o brilho noturno, desenhado depois da escuridão
+  e._vis = { spr, x: x + dx, y: y - z + h * 0.35 + h * (1 - (spr.base || 1)), w, h, virar, rot, t: J.t }; // para o brilho noturno, desenhado depois da escuridão
   lg.save();
   lg.translate(x + dx, y - z + h * 0.35 + h * (1 - (spr.base || 1)));
   if (e.caido > 0 && !spr._src) lg.rotate(virar ? -1.4 : 1.4);
   /* só o desenho por código deita girando; a arte pintada girada virava uma mancha achatada */ if (pose === "mania")
     lg.scale(Math.floor(J.t * 5) % 2 ? -1 : 1, 1);
+  if (rot) lg.rotate(rot); // gira em volta dos pés: inclina sem deformar
   lg.scale((virar ? -1 : 1) * sx, sy);
   if (clip < 1) {
     lg.globalAlpha *= clip;
     lg.translate(0, (1 - clip) * 3);
   }
-  if (rim && e.flash <= 0) {
+  if ((rim || e.vulner > 0) && e.flash <= 0) {
     const a0 = lg.globalAlpha;
     lg.globalAlpha = a0 * 0.6;
-    lg.drawImage(silhueta(spr, rim), -w / 2 - 1, -h - 1, w + 2, h + 2);
+    lg.drawImage(silhueta(spr, e.vulner > 0 ? "#e06a5a" : rim!), -w / 2 - 1, -h - 1, w + 2, h + 2); // vulnerável: contorno avermelhado
     lg.globalAlpha = a0;
   } // contorno de leitura
   // levou golpe: brilho branco por cima do corpo (mais leve em chefe, que apanha o tempo todo)
   desenharSprite(spr, -w / 2, -h, w, h);
+  if (e.chefe || e.mini) rimLuz(spr, -w / 2, -h, w, h, e);
   // quadro intermediário: no andar, mistura com o próximo passo pela fração do ciclo (animação mais fluida com os mesmos quadros)
-  if (QUAL > 0 && !SIM.ativo && !MULTIDAO && pose === "anda" && spr._src && !e.eco && !e.estatua) {
+  if (QUAL > 0 && !SIM.ativo && g.det > 0 && pose === "anda" && spr._src && !e.eco && !e.estatua) {
     const f = (e.passo || 0) % 1;
     if (f > 0.15) {
       const nx = spriteDe(e, pose, (q + 1) % 4);
       if (nx && nx !== spr) {
         const a0 = lg.globalAlpha;
-        lg.globalAlpha = a0 * f * 0.7;
+        lg.globalAlpha = a0 * f * 0.7 * g.det;
         desenharSprite(nx, -w / 2, -h, w, h);
         lg.globalAlpha = a0;
       }
     }
   }
-  if (!e.chefe && !e.mini && !e.elite && QUAL > 0 && !SIM.ativo && !MULTIDAO) {
+  if (!e.chefe && !e.mini && !e.elite && QUAL > 0 && !SIM.ativo && g.det > 0) {
     const a0 = lg.globalAlpha;
-    lg.globalAlpha = a0 * 0.16;
+    lg.globalAlpha = a0 * 0.16 * g.det;
     lg.drawImage(silhueta(spr, "#140c1c"), -w / 2, -h, w, h);
     lg.globalAlpha = a0;
   }
@@ -1740,6 +2007,30 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
     lg.drawImage(img, -w / 2, -h, w, h);
     lg.globalAlpha = a0;
     lg.globalCompositeOperation = "source-over";
+  }
+  // estado no corpo: um por vez (congelado > queimando), com teto por quadro para a horda cheia não pesar
+  if ((e.congela > 0 || e.dot > 0) && (g.det > 0 || e.chefe || e.mini || e.elite) && vezEstado()) {
+    const a0 = lg.globalAlpha;
+    if (e.congela > 0) {
+      lg.globalAlpha = a0 * 0.45;
+      lg.drawImage(silhueta(spr, "#bfe8ff"), -w / 2, -h, w, h);
+      lg.globalAlpha = a0 * 0.9;
+      lg.fillStyle = "#ffffff";
+      lg.fillRect(Math.round(-w * 0.2), Math.round(-h * 0.75), 1, 1); // brilhinhos do gelo
+      lg.fillRect(Math.round(w * 0.15), Math.round(-h * 0.45), 1, 1);
+    } else {
+      // queimando: brilho laranja só da cintura para baixo, pulsando
+      lg.save();
+      lg.beginPath();
+      lg.rect(-w / 2, -h * 0.5, w, h * 0.5);
+      lg.clip();
+      lg.globalCompositeOperation = "lighter";
+      lg.globalAlpha = a0 * (0.25 + 0.15 * Math.sin(J.t * 50 + e.fase));
+      lg.drawImage(silhueta(spr, "#ff8a3a"), -w / 2, -h, w, h);
+      lg.restore();
+      if (QUAL > 0 && Math.random() < 0.06) brasa(e.x + rnd(-w / 3, w / 3), e.y, h * 0.4, rnd(-4, 4), -rnd(10, 20));
+    }
+    lg.globalAlpha = a0;
   }
   if (e.virouElite > 0) {
     lg.globalAlpha = Math.min(1, e.virouElite * 2) * 0.7;
@@ -1780,9 +2071,14 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
     }
     lg.globalAlpha = 1;
   } // mira do Assassino
-  if (e.status) {
-    lg.fillStyle = COR[e.status.el];
-    lg.fillRect(Math.round(x) - 1, Math.round(y - z - h * 0.65) - 3, 2, 2);
+  if (e.status) marcaReacao(e, x, Math.round(y - z - h * 0.65) - 5, g.det > 0 || !!e.chefe || !!e.mini || !!e.elite);
+  if (e.cego > 0 && g.det > 0) {
+    // cego: dois pontinhos girando sobre a cabeça
+    lg.fillStyle = "#f4f0d8";
+    for (let i = 0; i < 2; i++) {
+      const a = J.t * 6 + i * Math.PI;
+      lg.fillRect(Math.round(x + Math.cos(a) * 4), Math.round(y - z - h * 0.85 + Math.sin(a) * 1.5), 1, 1);
+    }
   }
   if ((e.elite || e.mini) && !e.chefe) {
     lg.fillStyle = "#000";
@@ -1801,12 +2097,319 @@ export function desenharInimigo(e: Inimigo, ox: number, oy: number, P: Ponto) {
   }
   return true;
 }
+// ---------------------------------------------------------------- estouro de saque e queda do chefe (só desenho)
+const agoraS = () => relogioDesenho();
+// morte de elite/mini: a silhueta branca do corpo cresce de 1 para 1,35 em 0,12 s e some (o "pop" do saque)
+type Estouro = { x: number; y: number; spr: HTMLCanvasElement; w: number; h: number; base: number; virar: boolean; t0: number };
+const ESTOUROS: Estouro[] = [],
+  MAX_ESTOUROS = 10,
+  T_ESTOURO = 0.12;
+function estouroSaque(e: Inimigo) {
+  const v = e._vis as { spr: HTMLCanvasElement; w: number; h: number; virar: boolean } | undefined;
+  if (SIM.ativo || !v || !v.spr) return;
+  if (ESTOUROS.length >= MAX_ESTOUROS) ESTOUROS.shift();
+  ESTOUROS.push({ x: e.x, y: e.y, spr: v.spr, w: v.w, h: v.h, base: v.spr.base || 1, virar: v.virar, t0: agoraS() });
+}
+export function desenharEstouros(ox: number, oy: number) {
+  if (SIM.ativo || !ESTOUROS.length) return;
+  const agora = agoraS(),
+    red = efeitosReduzidos();
+  for (let i = ESTOUROS.length - 1; i >= 0; i--) {
+    const o = ESTOUROS[i],
+      u = (agora - o.t0) / T_ESTOURO;
+    if (u >= 1 || u < 0) {
+      ESTOUROS.splice(i, 1);
+      continue;
+    }
+    const k = 1 + (red ? 0.15 : 0.35) * u,
+      cy = o.y - oy + o.h * 0.35 + o.h * (1 - o.base) - o.h / 2; // cresce a partir do meio do corpo
+    lg.save();
+    lg.globalAlpha = 0.85 * (1 - u);
+    lg.translate(o.x - ox, cy);
+    lg.scale((o.virar ? -1 : 1) * k, k);
+    lg.drawImage(branco(o.spr), -o.w / 2, -o.h / 2, o.w, o.h);
+    lg.restore();
+  }
+  lg.globalAlpha = 1;
+}
+// Queda do chefe em 3 tempos (no lugar do clarão branco de tela cheia; a simulação não muda):
+// 1) na pausa do golpe final o mundo escurece ~55% e só o chefe aparece, em branco;
+// 2) rachaduras finas de luz na cor do elemento se abrem dentro do corpo por 0,6 s, com o desenho tremendo;
+// 3) uma onda se expande a 260 px/s; cada cadáver da horda só cai quando a onda passa, e a onda empurra a grama.
+// Tudo no relógio do desenho: para em pausa, baú e cartas, e continua de onde estava ao voltar.
+type Queda = {
+  x: number;
+  y: number;
+  cor: string;
+  t0: number;
+  spr: HTMLCanvasElement | null;
+  w: number;
+  h: number;
+  base: number;
+  virar: boolean;
+  raios: { a: number; l: number; j: number[] }[];
+  cad: Cadaver | null;
+  rajR: number;
+};
+let QUEDA: Queda | null = null,
+  /** cadáver do chefe guardado antes de a horda morrer: a fila de cadáveres não pode descartá-lo */
+  CAD_CHEFE: Cadaver | null = null,
+  RACHAS: HTMLCanvasElement | null = null;
+const Q_BRANCO = 0.25,
+  Q_RACHA = 0.6,
+  Q_ONDA = 260;
+// fila de cadáveres cheia: no robô sai o mais antigo (como sempre); com desenho, nunca o do chefe nem os que esperam a onda,
+// e na queda do chefe cabem mais (a horda inteira cai na onda)
+function abrirVagaCadaver() {
+  const L = J.cadaveres;
+  if (SIM.ativo) {
+    if (L.length > 60) L.shift();
+    return;
+  }
+  if (L.length <= (J.fim ? 160 : 60)) return;
+  const i = L.findIndex(c => c !== CAD_CHEFE && c !== (QUEDA && QUEDA.cad) && c.onda == null);
+  L.splice(i >= 0 ? i : 0, 1);
+}
+/** chamado no começo de vencerChefe, antes de a horda morrer: guarda o cadáver do chefe (o último da fila) */
+export function prepararQuedaChefe(e: Inimigo) {
+  if (SIM.ativo || !J) return;
+  const L = J.cadaveres || [];
+  CAD_CHEFE = null;
+  for (let i = L.length - 1; i >= 0; i--)
+    if (L[i].x === e.x && L[i].y === e.y && L[i].t === 0) {
+      CAD_CHEFE = L[i];
+      break;
+    }
+}
+export function iniciarQuedaChefe(e: Inimigo) {
+  if (SIM.ativo || !J) return false;
+  const t0 = relogioDesenho(),
+    v = e._vis as { spr: HTMLCanvasElement; w: number; h: number; virar: boolean } | undefined,
+    cad = CAD_CHEFE,
+    inicioOnda = t0 + Q_BRANCO + Q_RACHA,
+    n = 5 + Math.floor(Math.random() * 3),
+    h = v ? v.h : e.tam! * 1.8;
+  CAD_CHEFE = null;
+  const raios: Queda["raios"] = [];
+  for (let i = 0; i < n; i++)
+    raios.push({
+      a: (i / n) * Math.PI * 2 + rnd(-0.35, 0.35),
+      l: rnd(0.35, 0.6),
+      j: [0, 0, 0, 0, 0].map(() => rnd(-0.55, 0.55))
+    });
+  QUEDA = {
+    x: e.x,
+    y: e.y,
+    cor: COR[e.el] || "#ffffff",
+    t0,
+    spr: v ? v.spr : null,
+    w: v ? v.w : 0,
+    h,
+    base: v && v.spr ? v.spr.base || 1 : 1,
+    virar: v ? v.virar : false,
+    raios,
+    cad,
+    rajR: 0
+  };
+  // o relógio dos cadáveres anda no tempo do jogo (parado na pausa, lento depois): a vida deles cresce o bastante para a
+  // queda atrasada caber inteira. Só desenho: a lista de cadáveres não entra na simulação.
+  for (const c of J.cadaveres) {
+    if ((c.t > 0 && c !== cad) || c.onda != null) continue;
+    const d = c === cad ? 0 : Math.hypot(c.x - e.x, c.y - e.y);
+    c.dur = c.max;
+    c.onda = inicioOnda + d / Q_ONDA;
+    c.max += c.onda - t0 + 0.5;
+  }
+  return true;
+}
+// desenha pela arte original quando o quadro guarda de onde veio (nítido na tela grande); senão, o próprio quadro
+function desenharNitido(g: CanvasRenderingContext2D, spr: HTMLCanvasElement, X: number, Y: number, W: number, H: number) {
+  const o = spr._src;
+  if (o && o.dest) g.drawImage(o.img, o.sx, o.sy, o.sw, o.sh, X + o.dest[0] * W, Y + o.dest[1] * H, o.dest[2] * W, o.dest[3] * H);
+  else g.drawImage(spr, X, Y, W, H);
+}
+// tempos 1 e 2, desenhados na tela (ctx) depois do brilho: o escuro abafa também os clarões de luz, e o chefe fica por cima.
+// g = contexto da tela; k = pixels da tela por pixel do mundo. Função isolada para a junção com o novo bloom.
+export function desenharQuedaTela(g: CanvasRenderingContext2D, ox: number, oy: number, kMundo: number) {
+  const Qd = QUEDA;
+  if (!Qd || SIM.ativo) return;
+  const t = relogioDesenho() - Qd.t0,
+    fimRacha = Q_BRANCO + Q_RACHA,
+    tOnda = t - fimRacha,
+    red = efeitosReduzidos();
+  const esc = (red ? 0.3 : 0.55) * (tOnda < 0 ? Math.min(1, t / 0.05) : Math.max(0, 1 - tOnda / 0.5));
+  if (esc <= 0) return;
+  g.save();
+  // a tela chega com a escala do aparelho (dpr 2 no celular): trabalha em pixels reais para o chefe e as rachaduras
+  // saírem nítidos, convertendo posição e tamanho pela mesma matriz que a tela já tinha
+  const m = g.getTransform(),
+    k = kMundo * m.a,
+    dx0 = m.e,
+    dy0 = m.f;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = esc;
+  g.fillStyle = "#05030a";
+  g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+  g.globalAlpha = 1;
+  if (tOnda < 0 && Qd.spr) {
+    const racha = t > Q_BRANCO,
+      kR = racha ? Math.min(1, (t - Q_BRANCO) / 0.3) : 0,
+      tre = racha && !red ? Math.sin(t * 95) * 1.1 * (0.4 + 0.6 * kR) : 0,
+      W = Math.max(1, Math.round(Qd.w * k)),
+      H = Math.max(1, Math.round(Qd.h * k)),
+      X = Math.round(dx0 + (Qd.x - ox + tre) * k - W / 2),
+      Y = Math.round(dy0 + (Qd.y - oy + Qd.h * 0.35 + Qd.h * (1 - Qd.base)) * k - H);
+    g.imageSmoothingEnabled = true;
+    g.translate(X + W / 2, 0);
+    g.scale(Qd.virar ? -1 : 1, 1);
+    g.translate(-W / 2, 0);
+    if (racha) desenharNitido(g, Qd.spr, 0, Y, W, H);
+    g.globalAlpha = racha ? Math.max(0, 1 - (t - Q_BRANCO) / Q_RACHA) : 1; // branco na pausa, a cor volta rachando
+    g.drawImage(branco(Qd.spr), 0, Y, W, H);
+    g.globalAlpha = 1;
+    // rachaduras: linhas quebradas desenhadas num quadro do tamanho do chefe e recortadas pela silhueta dele
+    if (racha) {
+      if (!RACHAS) RACHAS = document.createElement("canvas");
+      const c = RACHAS;
+      if (c.width !== W || c.height !== H) {
+        c.width = W;
+        c.height = H;
+      }
+      const r = c.getContext("2d")!;
+      r.globalCompositeOperation = "source-over";
+      r.clearRect(0, 0, W, H);
+      r.lineCap = "round";
+      r.lineJoin = "round";
+      const cx = W / 2,
+        cy = H * 0.55;
+      for (const [lw, al, cor] of (QUAL > 0
+        ? [
+            [Math.max(1.5, k * 0.9), 0.45, Qd.cor],
+            [Math.max(0.8, k * 0.35), 1, "#ffffff"]
+          ]
+        : [[Math.max(1, k * 0.5), 1, Qd.cor]]) as [number, number, string][]) {
+        r.strokeStyle = cor;
+        r.lineWidth = lw;
+        r.globalAlpha = al;
+        r.beginPath();
+        for (const rr of Qd.raios) {
+          let px = cx,
+            py = cy;
+          r.moveTo(px, py);
+          const seg = (rr.l * H * kR) / rr.j.length;
+          for (const j of rr.j) {
+            px += Math.cos(rr.a + j) * seg;
+            py += Math.sin(rr.a + j) * seg;
+            r.lineTo(px, py);
+          }
+        }
+        r.stroke();
+      }
+      r.globalAlpha = 1;
+      r.globalCompositeOperation = "destination-in";
+      desenharNitido(r, Qd.spr, 0, 0, W, H);
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.7 + 0.3 * Math.sin(t * 40);
+      g.drawImage(c, 0, Y);
+      g.globalCompositeOperation = "source-over";
+      g.globalAlpha = 1;
+    }
+  }
+  g.restore();
+}
+// tempo 3 no mundo: a onda (anel fino na cor do elemento) e a rajada que empurra a grama
+export function desenharQuedaChefe(ox: number, oy: number) {
+  const Qd = QUEDA;
+  if (!Qd || SIM.ativo) return;
+  const t = relogioDesenho() - Qd.t0,
+    tOnda = t - Q_BRANCO - Q_RACHA,
+    rOnda = tOnda * Q_ONDA,
+    rMax = Math.hypot(VW, VH) + 40,
+    red = efeitosReduzidos();
+  if (!J || t < 0 || rOnda > rMax) {
+    QUEDA = null;
+    return;
+  }
+  if (tOnda < 0) return;
+  const x = Qd.x - ox,
+    yc = Qd.y - oy,
+    a = Math.max(0, 1 - rOnda / rMax);
+  lg.globalCompositeOperation = "lighter";
+  lg.strokeStyle = Qd.cor;
+  lg.globalAlpha = 0.45 * a;
+  lg.lineWidth = red ? 1 : 2.4;
+  lg.beginPath();
+  lg.arc(x, yc, rOnda, 0, Math.PI * 2);
+  lg.stroke();
+  if (QUAL > 0) {
+    lg.strokeStyle = "#ffffff";
+    lg.globalAlpha = 0.6 * a;
+    lg.lineWidth = 0.7;
+    lg.stroke();
+  }
+  lg.globalCompositeOperation = "source-over";
+  lg.globalAlpha = 1;
+  lg.lineWidth = 1;
+  // a frente da onda empurra a grama e os objetos leves (um anel de rajadas a cada 36 px; no máximo um por quadro)
+  if (Qd.rajR < rOnda && Qd.rajR < 420) {
+    Qd.rajR += 36;
+    const n = Math.min(16, Math.max(8, Math.round((Qd.rajR * Math.PI * 2) / 48)));
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2;
+      rajada(Qd.x + Math.cos(ang) * Qd.rajR, Qd.y + Math.sin(ang) * Qd.rajR, 26, red ? 0.3 : 0.6);
+    }
+  }
+}
+// brilho noturno dos cadáveres (como o dos inimigos vivos em 09b_chefes): nos mapas escuros a queda da horda some no preto
+const CAD_VIS: { spr: HTMLCanvasElement; x: number; y: number; w: number; h: number; flip: boolean; a: number }[] = [];
+export function desenharBrilhoCadaveres() {
+  if (SIM.ativo || QUAL === 0 || !CAD_VIS.length) {
+    CAD_VIS.length = 0;
+    return;
+  }
+  const L = (UNIV[R.universo] || {}).luz;
+  if ((L && L.noite) || J.escuro > 0.05) {
+    lg.globalCompositeOperation = "lighter";
+    for (const v of CAD_VIS) {
+      lg.save();
+      lg.translate(v.x, v.y);
+      if (v.flip) lg.scale(-1, 1);
+      lg.globalAlpha = 0.22 * v.a;
+      lg.drawImage(silhuetaBrilho(v.spr, "#ffffff"), -v.w / 2, -v.h, v.w, v.h);
+      lg.restore();
+    }
+    lg.globalCompositeOperation = "source-over";
+    lg.globalAlpha = 1;
+  }
+  CAD_VIS.length = 0;
+}
+function visCadaver(spr: HTMLCanvasElement, x: number, y: number, w: number, h: number, flip: boolean, a: number) {
+  if (!SIM.ativo && QUAL > 0 && CAD_VIS.length < 40 && a > 0.05) CAD_VIS.push({ spr, x, y, w, h, flip, a });
+}
 export function desenharCadaveres(ox: number, oy: number) {
   if (!J.cadaveres) return;
+  const agora = agoraS(),
+    fimRacha = QUEDA ? QUEDA.t0 + Q_BRANCO + Q_RACHA : 0;
   for (const c of J.cadaveres) {
-    const q = c.t / c.max,
+    if (QUEDA && c === QUEDA.cad && agora < fimRacha) continue; // o chefe em branco e rachando é desenhado por cima do escuro
+    // queda do chefe: cada cadáver da horda fica de pé até a onda passar por ele (relógio real, só desenho)
+    const q = c.onda == null ? c.t / c.max : agora < c.onda ? 0 : Math.min(1, (agora - c.onda) / (c.dur || 0.5)),
       x = c.x - ox,
       y = c.y - oy;
+    if (q >= 1) continue;
+    if (c.onda != null && agora < c.onda && c.spr) {
+      // a onda ainda não chegou: fica de pé na pose de dor, no mesmo lugar do corpo vivo
+      const w = c.spr.width * c.esc,
+        h = c.spr.height * c.esc;
+      const py = Math.round(y + h * 0.35 + h * (1 - (c.spr.base || 1)));
+      lg.save();
+      lg.translate(Math.round(x), py);
+      if (c.flip) lg.scale(-1, 1);
+      lg.drawImage(c.spr, -w / 2, -h, w, h);
+      lg.restore();
+      visCadaver(c.spr, Math.round(x), py, w, h, c.flip, 1);
+      continue;
+    }
     if (c.foto) {
       const n = c.foto.chefe || c.foto.mini ? 6 : 4,
         s = arteCriatura(c.foto, "morte", Math.min(n - 1, Math.floor(q * n)));
@@ -1816,10 +2419,12 @@ export function desenharCadaveres(ox: number, oy: number) {
         lg.save();
         lg.translate(Math.round(x), Math.round(y + h * 0.35 + h * 0.15));
         if (c.flip) lg.scale(-1, 1);
-        lg.globalAlpha = q > 0.85 ? (1 - q) / 0.15 : 1;
+        const a = q > 0.85 ? (1 - q) / 0.15 : 1;
+        lg.globalAlpha = a;
         lg.drawImage(s, -w / 2, -h, w, h);
         lg.restore();
         lg.globalAlpha = 1;
+        visCadaver(s, Math.round(x), Math.round(y + h * 0.35 + h * 0.15), w, h, c.flip, a);
         continue;
       }
     }
@@ -1894,19 +2499,30 @@ export function desenharCadaveres(ox: number, oy: number) {
 export function desenharFalas(ox: number, oy: number) {
   if (!J.falas) return;
   ctx.textAlign = "center";
-  ctx.font = `600 13px "Nunito", system-ui, sans-serif`;
+  ctx.font = `800 12px ${FONTE_TEXTO}`;
+  // balão redondo com ponta e filete na cor da fala (antes um retângulo cru): lê como fala, não como número de dano
   for (const f of J.falas) {
     const e = f.e,
       x = (e.x - ox) * S,
       y = (e.y - oy - (e.tam || 10) * 1.1 - (1.6 - f.vida) * 6) * S,
-      w = ctx.measureText(f.txt).width + 10;
-    ctx.globalAlpha = Math.min(1, f.vida * 2);
-    ctx.fillStyle = "rgba(18,14,26,.82)";
-    ctx.fillRect(x - w / 2, y - 13, w, 17);
+      w = ctx.measureText(f.txt).width + 14;
+    const al = Math.min(1, f.vida * 2);
+    ctx.globalAlpha = al;
     ctx.beginPath();
-    ctx.moveTo(x - 3, y + 4);
-    ctx.lineTo(x + 3, y + 4);
-    ctx.lineTo(x, y + 8);
+    if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 13, w, 18, 9);
+    else ctx.rect(x - w / 2, y - 13, w, 18);
+    ctx.fillStyle = "rgba(18,14,26,.88)";
+    ctx.fill();
+    ctx.globalAlpha = al * 0.55;
+    ctx.strokeStyle = f.cor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = al;
+    ctx.fillStyle = "rgba(18,14,26,.88)";
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + 4.5);
+    ctx.lineTo(x, y + 9);
+    ctx.lineTo(x + 4, y + 4.5);
     ctx.fill();
     ctx.fillStyle = f.cor;
     ctx.fillText(f.txt, x, y);

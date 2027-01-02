@@ -18,8 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # a CI só lê o código: o token não fica no disco
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -39,6 +41,8 @@ jobs:
         run: npm run compilar -- --conferir
       - name: Save (saves antigos abrem; save estragado é corrigido sem perder o original)
         run: npm run save
+      - name: Pacote de prompts igual aos dados do jogo
+        run: npm run prompts -- --conferir
       - name: Instalar o navegador de teste
         # o Playwright fica fora do package.json de propósito: quem roda os testes na própria máquina usa o que já tem instalado
         run: |
@@ -46,6 +50,8 @@ jobs:
           npx playwright install chromium   # sem --with-deps: a máquina do GitHub já tem as bibliotecas, e instalar pacotes do sistema falha quando o servidor do Ubuntu oscila
       - name: Artes (grade, recorte, transparência e manifesto; avisos no relatório)
         run: npm run artes
+      - name: Página de conferência das imagens geradas
+        run: npm run conferencia
       - name: Arquivos, telas e mecânicas
         run: |
           node testes/verificar.js --so carga
@@ -60,7 +66,7 @@ jobs:
         run: npm run regressao
       - name: Relatório
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: relatorio
           path: |

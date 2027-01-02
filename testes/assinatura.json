@@ -1,43 +1,43 @@
 {
  "nota": "Assinatura de referência do jogo: o robô joga estas sementes e cada partida vira um resumo. A verificação do GitHub confere a cada envio (npm run regressao). Mudou o jogo de propósito? npm run regressao:gravar no mesmo commit.",
- "navegador": "chromium 153.0.8010.12",
+ "navegador": "chromium 159.0.8154.112",
  "mapas": 4,
  "partidas": [
   {
    "semente": 2,
-   "mapas": "10.5/22 14.3/30 19/39 19.1/45",
+   "mapas": "24.5/14 67.9/18 48.3/25 41/32",
    "fim": "vivo",
-   "abates": 7616,
-   "sorteios": 1693142,
-   "segundos": 583,
-   "estado": "2c5ad95c"
+   "abates": 8628,
+   "sorteios": 2232299,
+   "segundos": 705,
+   "estado": "4530d63f"
   },
   {
    "semente": 3,
-   "mapas": "6.9/22 7.4/32 15.8/42 5.3/53",
+   "mapas": "35/11 52/20 42.1/26 65.2/30",
    "fim": "vivo",
-   "abates": 11798,
-   "sorteios": 1787479,
-   "segundos": 562,
-   "estado": "09e85ec5"
+   "abates": 8581,
+   "sorteios": 2038999,
+   "segundos": 715,
+   "estado": "b4ed0887"
   },
   {
    "semente": 9,
-   "mapas": "33.6/25 13.8/32 12.5/38 27.5/45",
+   "mapas": "26.6/11 38.3/19 40.1/25 67/31",
    "fim": "vivo",
-   "abates": 9975,
-   "sorteios": 1833538,
-   "segundos": 612,
-   "estado": "c0526df4"
+   "abates": 7309,
+   "sorteios": 1846289,
+   "segundos": 694,
+   "estado": "60d35420"
   },
   {
    "semente": 13,
-   "mapas": "4.6/22 13/34 8.9/44 10.9/50",
+   "mapas": "9.9/13 45.3/24 48.7/30 41.6/34",
    "fim": "vivo",
-   "abates": 10711,
-   "sorteios": 1860662,
-   "segundos": 563,
-   "estado": "0fff159a"
+   "abates": 9884,
+   "sorteios": 2035539,
+   "segundos": 671,
+   "estado": "7d19e8c8"
   }
  ]
 }

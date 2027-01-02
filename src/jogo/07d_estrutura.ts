@@ -1,11 +1,32 @@
 // Elementar · estrutura do mapa: abismos, pontes, lagos, praças, construções, fauna e cena de abertura
 import "./07c_cenario_arte.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
-import { $, COR, ctx, cv, H, hexRgb, J, lg, mistura, R, relatar, rnd, semente, SIM, UNIV, VH, VW, W } from "./01_nucleo.js";
+import {
+  $,
+  COR,
+  ctx,
+  cv,
+  FONTE_TEXTO,
+  FONTE_TITULO,
+  H,
+  hexRgb,
+  J,
+  lg,
+  mistura,
+  R,
+  relatar,
+  rnd,
+  semente,
+  SIM,
+  UNIV,
+  VH,
+  VW,
+  W
+} from "./01_nucleo.js";
 import { morrer, texto } from "./02_combate.js";
-import { CEL, frio, hash2, soloEm } from "./04_ambiente.js";
+import { CEL, frio, hash2, pontilhar, soloEm } from "./04_ambiente.js";
 import { ARTE_IMG } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
-import { bolhaCor, particulaAr, vento } from "./07_cenario.js";
+import { bolhaCor, particulaAr, quebrar, vento } from "./07_cenario.js";
 import { silhueta } from "./07b_cenario_desenho.js";
 import { bboxCelula, celulaArte, folhaU, temArteU } from "./07c_cenario_arte.js";
 import { evento } from "./08e_conquistas.js";
@@ -127,8 +148,10 @@ export function sairDoAbismo(o: Ponto, r: number) {
   const dx = o.x - f.x,
     dy = o.y - f.y,
     a = Math.atan2(dy / (f.ry + r), dx / (f.rx + r)),
-    bx = f.x + Math.cos(a) * (f.rx + r + 0.5),
-    by = f.y + Math.sin(a) * (f.ry + r + 0.5);
+    // a borda real é irregular (raioAbismo de 0,8 a 1,2): sem ela, metade dos ângulos devolvia o ponto ainda dentro do buraco
+    k = raioAbismo(f, a),
+    bx = f.x + Math.cos(a) * ((f.rx + r) * k + 0.5),
+    by = f.y + Math.sin(a) * ((f.ry + r) * k + 0.5);
   let tx = bx,
     ty = by;
   if (f.ponte) {
@@ -194,6 +217,11 @@ export function atualizarEstrutura(dt: number) {
       const e = LI[i];
       if (e.hp <= 0 || voa(e) || Math.abs(e.x - P.x) > VW || Math.abs(e.y - P.y) > VH) continue;
       if (fundoDoAbismo(e.x, e.y) > 0.12) {
+        // fora da tela não cai (seria abate e XP de graça para quem fica perto do abismo): é posto na beirada
+        if (Math.abs(e.x - P.x) > VW / 2 || Math.abs(e.y - P.y) > VH / 2) {
+          sairDoAbismo(e, e.r * 0.6);
+          continue;
+        }
         queda(e.x, e.y, e.spr, e.esc || 1);
         texto(e.x, e.y - 10, "Caiu!", "#e8e0ff", 12);
         evento("queda");
@@ -238,7 +266,9 @@ export function atualizarEstrutura(dt: number) {
     if (p.caindo > 0) {
       p.caindo -= dt;
       if (p.caindo <= 0) {
-        p.morto = true;
+        // carvalho e ovo do Koschei quebram ao cair (libertam a morte); antes só sumiam e o chefe ficava imortal para sempre
+        if (p.carvalho || p.ovoMorte) quebrar(p);
+        else p.morto = true;
       }
     }
   }
@@ -282,7 +312,7 @@ export function fundoAbismo() {
 // (sem as bordas irregulares) e as 4 viram uma faixa contínua, alinhadas pelo topo da grama
 export function faixaParedao(img) {
   if (!img) return null;
-  if (img._faixa) return img._faixa;
+  if (img._faixa !== undefined) return img._faixa; // null = já falhou uma vez (não tenta de novo a cada quadro)
   const cw = img.width / 4,
     ch = img.height / 2,
     t = document.createElement("canvas");
@@ -294,6 +324,7 @@ export function faixaParedao(img) {
   try {
     d = tg.getImageData(0, 0, t.width, t.height).data;
   } catch (e) {
+    img._faixa = null;
     return null;
   }
   const caixa = (c: number, r: number) => {
@@ -397,8 +428,9 @@ export function nevoaAbismo(fundo) {
   } catch (e) {
     relatar("abismo: cor da névoa não pôde ser lida", e);
   }
+  // 16 colunas pontilhadas (cada fatia do paredão usa uma): o degradê não faz faixas
   const n = document.createElement("canvas");
-  n.width = 1;
+  n.width = 16;
   n.height = 64;
   const gn = n.getContext("2d")!,
     gr = gn.createLinearGradient(0, 0, 0, 64);
@@ -406,7 +438,8 @@ export function nevoaAbismo(fundo) {
   gr.addColorStop(0.55, `rgba(${r | 0},${g | 0},${b | 0},.75)`);
   gr.addColorStop(1, `rgba(${r | 0},${g | 0},${b | 0},1)`);
   gn.fillStyle = gr;
-  gn.fillRect(0, 0, 1, 64);
+  gn.fillRect(0, 0, 16, 64);
+  pontilhar(n);
   fundo._nev = n;
   return n;
 }
@@ -605,7 +638,7 @@ export function desenharEstrutura(ox: number, oy: number) {
       // a parede se dissolve na névoa da cor do fundo (antes terminava num corte reto no meio do buraco)
       const a0 = lg.globalAlpha;
       lg.globalAlpha = a0;
-      lg.drawImage(nev, 0, 0, 1, 64, x, yt + PH * 0.35, passo + 0.6, PH * 0.75);
+      lg.drawImage(nev, Math.round(wx) & 15, 0, 1, 64, x, yt + PH * 0.35, passo + 0.6, PH * 0.75);
       lg.globalAlpha = 1;
       if (agua && Math.random() < 0.012 && C.ar.length < 400) {
         const p = particulaAr("bolhas", x + ox, yt + oy + 30, 0);
@@ -999,6 +1032,8 @@ export function desenharFauna(ox: number, oy: number, camada: string) {
 // ---------------------------------------------------------------- cena de abertura: a arte-conceito do reino como cena de cinema
 // faixas de cinema, câmera lenta, raios de luz e brasas na cor do elemento, título letra a letra e saída em íris revelando o mapa.
 // O HUD e o aviso do mapa só aparecem quando ela termina. Se a arte ainda está chegando, espera até 2,5 s com a tela escura.
+// reino já visto nesta sessão: a abertura começa do meio (título já escrito, saída em íris), ~2 s em vez de 4,6 s
+const REINOS_VISTOS = new Set<string>();
 export function iniciarAbertura() {
   const u = UNIV[R.universo];
   if (!u || SIM.ativo) return;
@@ -1007,7 +1042,9 @@ export function iniciarAbertura() {
   const r = semente(u.id + "intro"),
     motes: { x: number; y: number; v: number; a: number; s: number; b: number }[] = [];
   for (let i = 0; i < 46; i++) motes.push({ x: r(), y: r(), v: 0.03 + r() * 0.08, a: r() * 6.28, s: 0.6 + r() * 1.8, b: 0.3 + r() * 0.7 });
-  J.intro = { t: 0, dur: 4.6, img, u, espera: 0, motes, depois: [], cor: COR[u.elemento] || "#ffd890" };
+  const visto = REINOS_VISTOS.has(u.id);
+  REINOS_VISTOS.add(u.id);
+  J.intro = { t: visto ? 2.4 : 0, dur: 4.6, img, u, espera: 0, motes, depois: [], cor: COR[u.elemento] || "#ffd890" };
   $("hud").style.display = "none";
   $("hudBase").style.display = "none";
 }
@@ -1018,6 +1055,7 @@ export function aposAbertura(fn: () => void) {
 export function fimAbertura() {
   const I = J.intro;
   J.intro = null;
+  if (CV_INTRO) CV_INTRO.width = CV_INTRO.height = 0; // solta o canvas da abertura (tela cheia: até 33 MB no 4K)
   $("hud").style.display = "";
   $("hudBase").style.display = "";
   for (const f of I.depois) f();
@@ -1186,7 +1224,7 @@ export function desenharAbertura() {
     cy = H * (H > W * 1.05 ? 0.74 : 0.76),
     larguraMax = W * 0.86,
     medir = (txt: string, f: number) => {
-      g.font = `800 ${f}px "Cinzel", Georgia, serif`;
+      g.font = `800 ${f}px ${FONTE_TITULO}`;
       return g.measureText(txt).width;
     };
   // nome numa linha se couber grande; senão quebra na vírgula ("Santuário dos 12 Signos" / "Grécia") e cada linha cabe na largura
@@ -1212,16 +1250,21 @@ export function desenharAbertura() {
     g.globalAlpha = Math.max(0, Math.min(1, tt / 0.6) * fade);
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = `600 ${fe}px "Nunito", system-ui, sans-serif`;
+    g.font = `600 ${fe}px ${FONTE_TEXTO}`;
     const era = (D.eras[I.u.era].nome + (R.ciclo ? ` · ciclo ${R.ciclo + 1}` : "") + ` · mapa ${R.profundidade + 1}`)
       .toUpperCase()
       .split("")
       .join(" ");
+    // contorno escuro fechado, como os letreiros do combate (lê sobre qualquer arte)
+    g.lineJoin = "round";
     g.shadowColor = "rgba(0,0,0,.9)";
     g.shadowBlur = fe * 0.6;
+    g.strokeStyle = "#140f1c";
+    g.lineWidth = Math.max(2.5, fe * 0.28);
+    g.strokeText(era, W / 2, cy - fs * 0.95);
+    g.shadowBlur = 0;
     g.fillStyle = "#f0c96a";
     g.fillText(era, W / 2, cy - fs * 0.95);
-    g.shadowBlur = 0;
     const yl = cy + fs * 0.72 + alto * 1.2,
       lw = suaveO((tt - 0.2) / 0.9) * Math.min(W * 0.32, fs * 5.2);
     if (lw > 1) {
@@ -1243,7 +1286,7 @@ export function desenharAbertura() {
     linhas.forEach((txt, li) => {
       const f = li ? fs2 : fs,
         yb = li ? cy + fs * 0.55 + fs2 * 0.55 : cy;
-      g.font = `800 ${f}px "Cinzel", Georgia, serif`;
+      g.font = `800 ${f}px ${FONTE_TITULO}`;
       const larg = g.measureText(txt).width;
       let xx = W / 2 - larg / 2;
       g.textAlign = "left";
@@ -1262,9 +1305,12 @@ export function desenharAbertura() {
         g.fillStyle = "#140f1c";
         g.fillText(ch, xx + f * 0.05, yy + f * 0.06);
         g.shadowBlur = f * 0.3;
+        g.lineWidth = Math.max(2.5, f * 0.1);
+        g.strokeStyle = "#140f1c";
+        g.strokeText(ch, xx, yy);
+        g.shadowBlur = 0;
         g.fillStyle = k < 1 ? mistura("#ffffff", li ? "#ffe6a6" : "#f6ead0", k) : li ? "#ffe6a6" : "#f6ead0";
         g.fillText(ch, xx, yy);
-        g.shadowBlur = 0;
         xx += cw;
       }
       atraso += txt.length * 0.035;

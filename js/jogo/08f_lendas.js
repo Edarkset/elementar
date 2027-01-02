@@ -27,15 +27,15 @@ import {
 } from "./01_nucleo.js";
 import { curar, emArea, ferir, iniciarMapa, maisProximo, morrer, parar, particulas, pontoDenso, texto, tremor } from "./02_combate.js";
 import { mostrarCartas, proximaEscolha, salvarRun } from "./03_progressao.js";
-import { ARTE_IMG, fatiarFolha, preCarregar, quadroAnim } from "./05_arte.js";
+import { ARTE_IMG, colunasFolha, fatiarFolha, preCarregar, quadroAnim, ritmoQuadros } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
 import { silhueta } from "./07b_cenario_desenho.js";
 import { desenharSprite, folhaArte } from "./07c_cenario_arte.js";
-import { avisar } from "./08_horda.js";
+import { avisar, lumChao } from "./08_horda.js";
 import { particulasEl, vfx, VFX_EL, vfxCorte, vfxFeixe, vfxOnda, vfxSelo } from "./08b_efeitos.js";
 import { avisoConquista, metaConq, telaConquistas } from "./08e_conquistas.js";
-import { luzFlash, nivelEscuro } from "./08g_luz.js";
+import { luzFlash, nivelEscuro, rimLuz, sombraProjetada } from "./08g_luz.js";
 import { perigo, pintarSolo } from "./09b_chefes.js";
 import { quadroHeroi } from "./10_desenho.js";
 // ================================================================ Lendas jogáveis: poder próprio (até o nível 5) e passiva
@@ -52,7 +52,7 @@ export function custo(ef) {
 // afinidade com o Pacto (quantos elementos em comum), para a escolha ter peso; as bloqueadas dizem como liberar
 export function arteHeroiLenda(l) {
   const img = folhaArte(l.dom ? `arte/panteao/${l.id}.png` : `arte/lendas/${l.id}.png`);
-  if (!img || !fatiarFolha(img, 6, 3).valida) return null;
+  if (!img || !fatiarFolha(img, colunasFolha(img), 3).valida) return null;
   return quadroAnim(img, 0, 0, 64);
 }
 export function telaInvocador(pacto, id, esperou) {
@@ -400,21 +400,27 @@ export function desenharLenda(ox, oy) {
     pose = J.lendaPose,
     lancando = !!pose,
     esq = (J.pvx || 0) < -1;
-  if (img && fatiarFolha(img, 6, 3).valida) {
-    const f = fatiarFolha(img, 6, 3);
+  if (img && fatiarFolha(img, colunasFolha(img), 3).valida) {
+    const f = fatiarFolha(img, colunasFolha(img), 3);
     let lin = lancando ? 2 : andando ? 1 : 0;
     if (f.linhas[lin].qs.length < 1) lin = 0;
     const n = f.linhas[lin].qs.length;
-    const q = lin === 2 ? Math.min(n - 1, Math.floor((pose.t / pose.dur) * n)) : Math.floor(J.t * (lin === 1 ? 10 : 6)) % n,
+    const q =
+        lin === 2 ? Math.min(n - 1, Math.floor((pose.t / pose.dur) * n)) : Math.floor(J.t * (lin === 1 ? 10 : 6) * ritmoQuadros(n)) % n,
       s = quadroAnim(img, lin, q, 38); // um pouco maior que antes (34): o herói é o centro da tela
     if (s) {
-      const resp = lin === 0 ? 1 + 0.012 * Math.sin(J.t * 2.4) : 1;
+      s._tinta = true; // a mesma tinta de contorno dos monstros (ver tingirContorno)
+      // respira subindo meio pixel e anda subindo no ritmo dos passos, sem apertar a altura da arte (antes a escala
+      // vertical de 1,2% deixava a Lenda "amassando" parada)
+      const sobe = lin === 0 ? (Math.sin(J.t * 2.4) + 1) * 0.25 : lin === 1 ? Math.abs(Math.sin(J.t * 10)) * 0.9 : 0;
+      sombraProjetada(s, x, y + 1, s.width, s.height, esq, 1, P);
       lg.save();
-      lg.translate(x, y + 1);
+      lg.translate(x, y + 1 - sobe);
       lg.rotate(Math.max(-0.08, Math.min(0.08, (J.pvx || 0) / 400)));
-      lg.scale(esq ? -1 : 1, resp);
+      lg.scale(esq ? -1 : 1, 1);
       contornoHeroi(s, -s.width / 2, -s._pe, s.width, s.height, COR[l.elementos[0]]);
       desenharSprite(s, -s.width / 2, -s._pe, s.width, s.height);
+      rimLuz(s, -s.width / 2, -s._pe, s.width, s.height, P);
       lg.restore();
       return true;
     }
@@ -434,10 +440,12 @@ export function luzPesHeroi(x, y, cor) {
 }
 export function contornoHeroi(spr, x, y, w, h, cor) {
   if (SIM.ativo || QUAL === 0) return;
+  // mais fino que antes (0,8): com a tinta escura comum por dentro, a luz grossa parecia um adesivo recortado. Em chão claro
+  // de dia a tinta já separa o herói do chão e a luz fica discreta; em chão escuro e à noite volta inteira
   const sil = silhueta(spr, mistura(cor, "#ffffff", 0.55)),
     a0 = lg.globalAlpha,
-    d = 0.8;
-  lg.globalAlpha = a0 * Math.min(0.95, 0.55 + 0.9 * nivelEscuro());
+    d = 0.6;
+  lg.globalAlpha = a0 * Math.min(0.95, (lumChao() < 0.3 ? 0.55 : 0.35) + 0.9 * nivelEscuro());
   for (const [dx, dy] of [
     [-d, 0],
     [d, 0],

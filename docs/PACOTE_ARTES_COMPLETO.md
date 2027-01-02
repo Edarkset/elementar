@@ -1,5 +1,8 @@
 # Elementar · todas as propostas de arte nova
 
+> **Pacote atual: [docs/prompts/00 - COMO USAR.md](<prompts/00 - COMO USAR.md>).** Prompts completos, gerados dos dados do jogo, no formato que o gerador de imagem entrega e no layout que o código lê. Este arquivo fica como histórico.
+
+
 Arquivo único para gerar as artes novas e as correções. Tem três partes:
 1. **Pacote de prompts:** o que a auditoria encontrou, o bloco de estilo e o bloco técnico para colar em todo prompt, e um prompt por folha (herói, monstros, raridades, dragões, Lendas, ovos, baús, coletáveis, inimigos, chefes, efeitos, abismo, pisos, pontes, ambiente, ícones e interface).
 2. **Propostas da auditoria por capturas:** 166 telas gravadas (34 mapas com chefe, 51 monstros em 3 estágios e 47 Lendas e deuses), com propostas por mapa, monstro e Lenda e o prompt L-FX dos poderes das Lendas.

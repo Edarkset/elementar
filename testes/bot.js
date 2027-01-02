@@ -13,7 +13,16 @@
     };
   }
   const cartaVisivel = () => document.getElementById("telaCartas").classList.contains("ativa");
-  function escolherCarta(r, log) {
+  // política "sinergia": a carta mais valiosa (dourada, depois a raridade mais alta); "aleatoria": qualquer uma.
+  // Comparar as duas mede se as escolhas importam (quem escolhe bem precisa vencer bem mais)
+  const RANK = { comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4 };
+  const valor = b => {
+    const rar = [...b.classList].find(c => c.startsWith("r-"));
+    // prévia da build (verde = abre reação ou sinergia, vermelho = perde): desempata cartas da mesma raridade
+    const prev = b.querySelectorAll(".prev .bom").length * 0.6 - b.querySelectorAll(".prev .ruim").length * 0.6;
+    return (b.classList.contains("dourada") ? 10 : 0) + (RANK[rar ? rar.slice(2) : "comum"] || 0) + Math.max(-1.5, Math.min(1.5, prev));
+  };
+  function escolherCarta(r, log, cfg, cartas) {
     const titulo = document.getElementById("cartasTitulo").textContent;
     let bs = [...document.querySelectorAll("#cartas button.carta:not([disabled])")].filter(
       b => !/^(Voltar|Ver equipe)/.test(b.querySelector("b")?.textContent || "")
@@ -33,8 +42,23 @@
       pausado = false;
       return;
     }
-    const b = bs[Math.floor(r() * bs.length)];
-    log.push(titulo + " → " + (b.querySelector("b")?.textContent || ""));
+    let b = bs[Math.floor(r() * bs.length)];
+    if (cfg.politica === "sinergia") {
+      const m = Math.max(...bs.map(valor)),
+        melhores = bs.filter(x => valor(x) === m);
+      b = melhores[Math.floor(r() * melhores.length)];
+    }
+    const nome = x => x.querySelector("b")?.textContent || "";
+    log.push(titulo + " → " + nome(b));
+    // registro de toda tela de cartas: o que foi oferecido, o que foi escolhido e quando (ritmo entre telas)
+    if (J && !/^Pausado/.test(titulo))
+      cartas.push({
+        mapa: R.profundidade + (J.fim ? 0 : 1), // depois do chefe o mapa já contou (as telas pós-chefe são do mapa que acabou)
+        t: +J.t.toFixed(1),
+        tela: titulo.replace(/\d+/g, "#"),
+        oferta: bs.map(nome),
+        escolha: nome(b)
+      });
     b.click();
   }
   function entrada(r) {
@@ -97,9 +121,15 @@
       fy += Math.sin(a) * 0.3;
     }
     const m = Math.hypot(fx, fy) || 1;
-    return { x: fx / m, y: fy / m, esquivar: perto < 8, despertar: J.ult >= 100, combinado: J.comb <= 0 };
+    // critério segura o Combinado até a Cadeia ter 2 reações (Detonação), ou no máximo 8 s depois de pronto
+    if (J.comb > 0) J.tCombPronto = null;
+    else if (J.tCombPronto == null) J.tCombPronto = J.t;
+    const segurar = cfgAtual.politica === "sinergia" && reacoesNaCadeia() < 2 && J.t - J.tCombPronto < 8;
+    return { x: fx / m, y: fy / m, esquivar: perto < 8, despertar: J.ult >= 100, combinado: J.comb <= 0 && !segurar };
   }
+  let cfgAtual = {};
   async function rodar(cfg) {
+    cfgAtual = cfg;
     cfg = Object.assign({ semente: 1, maxMapas: 12, maxSeg: 3600, dif: null, passo: 1 / 30 }, cfg || {});
     const r = rng(cfg.semente);
     const rOrig = Math.random,
@@ -123,7 +153,8 @@
       morreu = true;
     };
     if (cfg.dif) Object.assign(DIF, cfg.dif);
-    const log = [];
+    const log = [],
+      cartas = [];
     document.getElementById("telaMenu").classList.remove("ativa");
     const pac =
       cfg.pacto ||
@@ -139,7 +170,8 @@
     rodando = false; // o laço de desenho fica parado; o bot avança o tempo
     let tSim = 0;
     const vidaMin = [];
-    let vm = 1,
+    let trocas = 0,
+      vm = 1,
       profAnt = 0;
     // medidas da horda por mapa: inimigos na tela (média e pico), abates, tempo com a vida baixa e tempo com a tela quase vazia
     const horda = [];
@@ -180,7 +212,7 @@
     while (!morreu && R.profundidade < cfg.maxMapas && tSim < cfg.maxSeg) {
       for (let k = 0; k < 300; k++) {
         if (cartaVisivel()) {
-          escolherCarta(r, log);
+          escolherCarta(r, log, cfg, cartas);
           continue;
         }
         if (pausado) {
@@ -196,6 +228,32 @@
           profAnt = R.profundidade;
           fechaAm();
           am = novaAm();
+          // robô com critério usa a reserva: no começo do mapa, o monstro de raridade maior entra no lugar do de menor
+          // (o Selo guarda nível e poderes; trocar é ganho puro). O robô do acaso não mexe na equipe.
+          // o robô do acaso também usa a reserva, ao acaso (metade das vezes, um Selo sorteado): senão o placar
+          // media "usar a reserva" e não "escolher bem as cartas"
+          if (cfg.politica !== "sinergia" && R.reserva.length && r() < 0.5) {
+            const sel = R.selos.map((s, i) => ({ s, i })).filter(x => x.s.mon);
+            if (sel.length) {
+              trocar(sel[Math.floor(r() * sel.length)].i, Math.floor(r() * R.reserva.length));
+              trocas++;
+            }
+          }
+          if (cfg.politica === "sinergia" && R.reserva.length) {
+            const RB = { comum: 1, incomum: 1.04, raro: 1.08, epico: 1.14, lendario: 1.22 };
+            for (let n = 0; n < 3; n++) {
+              const sel = R.selos.map((s, i) => ({ s, i })).filter(x => x.s.mon);
+              if (!sel.length) break;
+              const pior = sel.reduce((m, x) => (RB[x.s.mon.rar] < RB[m.s.mon.rar] ? x : m), sel[0]);
+              let ri = -1;
+              R.reserva.forEach((m, i) => {
+                if (RB[m.rar] > RB[pior.s.mon.rar] && (ri < 0 || RB[m.rar] > RB[R.reserva[ri].rar])) ri = i;
+              });
+              if (ri < 0) break;
+              trocar(pior.i, ri);
+              trocas++;
+            }
+          }
         }
         // lupa (cfg.lupa={mapa,t0,t1}): estado completo a cada passo num trecho curto, para achar o que mudou primeiro entre duas execuções
         if (cfg.lupa && J && R.profundidade === cfg.lupa.mapa && J.t >= cfg.lupa.t0 && J.t <= cfg.lupa.t1) {
@@ -283,6 +341,7 @@
     const st = R.st;
     return {
       semente: cfg.semente,
+      trocas,
       pacto: pac,
       inicial: ini,
       profundidade: R.profundidade,
@@ -311,6 +370,8 @@
       recBala: Math.round(st.recBala),
       reacoes: st.reacoes,
       escolhas: log.slice(-400),
+      cartas,
+      politica: cfg.politica || "aleatoria",
       vidaFinal: J ? +(J.vida / J.vidaMax).toFixed(2) : 0,
       mapaMorte: morreu ? R.profundidade + 1 : null,
       tNoMapaMorte: morreu && J ? Math.round(J.t) : null,

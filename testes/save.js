@@ -2,7 +2,8 @@
 //
 //   node testes/save.js
 //
-// testes/saves/ guarda saves de verdade, gravados pelo jogo: v0_mapa1.json (antes de o save ter versão) e v1_mapa1.json.
+// testes/saves/ guarda saves de verdade, gravados pelo jogo: v0_mapa1.json (antes de o save ter versão), v1_mapa1.json e
+// v2_mapa1.json (com a Ira dos Reinos: juramentos na Mesa, recorde por Guardião e juramentos da run).
 // Eles precisam abrir sem nenhuma correção para sempre: quando o formato mudar, grave um save novo (v2_...) e mantenha os antigos.
 // Sai com código 1 se algum teste falhar.
 const fs = require("fs"),
@@ -78,9 +79,11 @@ const RAIZ = path.join(__dirname, "..");
 
   // progresso permanente: o campo estragado sai (o jogo usa o padrão) e o resto fica
   caso("números inválidos saem", () => {
-    const r = ler(comMeta({ essencia: "muito", recorde: -3, dexMarco: null }));
+    const r = ler(comMeta({ essencia: "muito", recorde: -3, dexMarco: null, recordeCombo: "999", recordeEss: -1 }));
     assert.equal("essencia" in r.meta, false);
     assert.equal("recorde" in r.meta, false);
+    assert.equal("recordeCombo" in r.meta, false);
+    assert.equal("recordeEss" in r.meta, false);
     assert.equal("dexMarco" in r.meta, false);
     assert.deepEqual(r.meta.liberados, exemplo.meta.liberados);
   });
@@ -136,7 +139,7 @@ const RAIZ = path.join(__dirname, "..");
     const r = ler(comMeta({ som: { mudo: true, vol: 7 }, diarias: { dia: "2026-11-12" }, moderador: "sim", escolhaManual: false }));
     assert.deepEqual(r.meta.som, { mudo: true });
     assert.equal("diarias" in r.meta, false);
-    assert.equal(r.meta.moderador, true);
+    assert.equal("moderador" in r.meta, false); // modo moderador só vale na sessão: o save nunca o liga
     assert.equal(r.meta.escolhaManual, false);
     assert.deepEqual(ler(comMeta({ diarias: exemplo.meta.diarias })).avisos, []);
   });
@@ -164,12 +167,73 @@ const RAIZ = path.join(__dirname, "..");
   descarta("ovo do ninho desconhecido", r => (r.ninho = [{ id: "sumido", rar: "raro", prog: 0, alvo: 10 }]));
   descarta("relíquias que não são lista", r => (r.reliquias = "x"));
   descarta("Poder do Elemento ilegível", r => (r.elementais = "fogo"));
+  descarta("cartas banidas ilegíveis", r => (r.banidos = [3]));
+  descarta("banimentos ilegíveis", r => (r.banir = -1));
+  descarta("Faro ilegível", r => (r.faro = "muito"));
+  descarta("ramo fora da lista do monstro", r => (r.selos[0].mon.ramo = 9));
+  descarta("relíquia que não é nome", r => (r.reliquias = [42]));
+  descarta("elo com texto gigante", r => (r.elos = ["x".repeat(500)]));
+  descarta("bolsa com texto no lugar de quantidade", r => (r.itens = { incenso: "<img>" }));
+  descarta("Segundo Fôlego ilegível", r => (r.folegoCap = "x"));
+  descarta("regras vistas ilegíveis", r => (r.regrasVistas = "abc"));
+  caso("run com Faro, banidos e ovo Épico abre como foi salva", () => {
+    const s = comRun(r => {
+      r.faro = 4;
+      r.banidos = ["el:fogo"];
+      r.banir = 1;
+      r.ninho = [{ id: r.selos[0].mon.id, rar: "epico", prog: 0, alvo: 380 }];
+    });
+    assert.deepEqual(ler(s).run, s.run);
+  });
   caso("run com Poder do Elemento e relatório da partida abre como foi salva", () => {
     const s = comRun(r => {
       r.elementais = { fogo: 3, luz: 1 };
       r.st = { rel: { mapas: [], escolhas: ["Nível 2 → Erupção (novo)"], t0: 1 }, elementais: 4 };
     });
     assert.deepEqual(ler(s).run, s.run);
+  });
+  // Ira dos Reinos (08k_ira): juramentos e recorde por Guardião no progresso; juramentos da run na run salva
+  caso("Ira dos Reinos: Mesa e recordes abrem como foram salvos", () => {
+    const ira = { sel: { horda: 2, estreita: 1 }, rec: { berco: 4, reinos: 1 } };
+    const r = ler(comMeta({ jornadas: 1, ira }));
+    assert.deepEqual(r.avisos, []);
+    assert.deepEqual(r.meta.ira, ira);
+  });
+  caso("Ira dos Reinos: nível ilegível e Guardião desconhecido saem; Ira que não é tabela some", () => {
+    const r = ler(comMeta({ ira: { sel: { horda: 2, couro: -1, passo: 1.5, ferida: "x" }, rec: { berco: 3, lua: 9 } } }));
+    assert.deepEqual(r.meta.ira, { sel: { horda: 2 }, rec: { berco: 3 } });
+    assert.equal(r.avisos.length, 1);
+    const r2 = ler(comMeta({ ira: [1, 2] }));
+    assert.equal("ira" in r2.meta, false);
+    assert.equal(r2.avisos.length, 1);
+  });
+  caso("Mesa dos Juramentos vista: sim/não abre como foi salvo; outro valor vira sim/não com aviso", () => {
+    const r = ler(comMeta({ jornadas: 1, mesaVista: true }));
+    assert.deepEqual(r.avisos, []);
+    assert.equal(r.meta.mesaVista, true);
+    const r2 = ler(comMeta({ mesaVista: "sim" }));
+    assert.equal(r2.meta.mesaVista, true);
+    assert.equal(r2.avisos.length, 1);
+    const r3 = ler(comMeta({ mesaVista: 0 }));
+    assert.equal(r3.meta.mesaVista, false);
+  });
+  caso("Ira dos Reinos: run com juramentos abre como foi salva", () => {
+    const s = comRun(r => {
+      r.ira = { sel: { horda: 1, furia: 1 }, pts: 2 };
+      r.iraAplic = { horda: 0.15 };
+      r.mods = { ...(r.mods || {}), horda: 0.15 };
+    });
+    assert.deepEqual(ler(s).run, s.run);
+  });
+  descarta("Ira da run ilegível", r => (r.ira = { sel: { horda: "muito" }, pts: 1 }));
+  descarta("Ira da run com nível negativo", r => (r.ira = { sel: { horda: -1 }, pts: 0 }));
+  descarta("Ira da run com nível quebrado", r => (r.ira = { sel: { horda: 1.5 }, pts: 1 }));
+  descarta("parte da Ira nos modificadores ilegível", r => (r.iraAplic = { horda: "x" }));
+  caso("save da versão 1 (sem Ira) abre sem juramentos e sem avisos", () => {
+    const r = ler({ ...copia(exemplo), v: 1 });
+    assert.deepEqual(r.avisos, []);
+    assert.equal("ira" in r.meta, false);
+    assert.equal("ira" in r.run, false);
   });
   descarta("run que não é tabela", (r, s) => Object.keys(r).forEach(k => delete r[k]));
   caso("run de save antigo sem campos novos (ninho, elos) continua", () => {

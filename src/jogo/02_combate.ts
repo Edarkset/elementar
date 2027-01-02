@@ -28,6 +28,7 @@ import {
   fRecarga,
   gerarSprite,
   gravar,
+  gravarDepois,
   J,
   L,
   lg,
@@ -45,12 +46,14 @@ import {
   rnd,
   SIM,
   SIN,
+  TOQUE,
   som,
   spriteSelo,
   temRel,
   UNIV,
   VH,
-  VW
+  VW,
+  relogioDesenho
 } from "./01_nucleo.js";
 import {
   abrirBau,
@@ -66,6 +69,7 @@ import {
   soltarMoedas,
   vencerChefe
 } from "./03_progressao.js";
+import { pontilhar } from "./04_ambiente.js";
 import { artesDoMapa, liberarMemoria, preCarregar, resetAnimSelo } from "./05_arte.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor, danificarProp, iniciarCena, propMaisProximo, rajada } from "./07_cenario.js";
@@ -102,18 +106,24 @@ import { aoDisparar, atribPoder, bauDesperto, tal } from "./08d_poderes.js";
 import { evento } from "./08e_conquistas.js";
 import { custo, multDanoLenda, passiva } from "./08f_lendas.js";
 import { luzFlash } from "./08g_luz.js";
-import { aoMorrerCriatura, defInimigo, prepararCriatura } from "./09_criaturas.js";
+import { ajustarIra } from "./08k_ira.js";
+import { aoMorrerCriatura, aquecerHorda, defInimigo, prepararCriatura } from "./09_criaturas.js";
 import { anunciar, fadigaChefe, faseDois } from "./09b_chefes.js";
-import { desenharEquipe, desenharNinho, gerarChao, toast } from "./10_desenho.js";
+import { bradoSequencia, desenharEquipe, desenharNinho, gerarChao, limparToasts, toast } from "./10_desenho.js";
 // ================================================================ mapa
 export function iniciarMapa() {
   defMapaSeg(R.profundidade < 3 ? 110 : 150);
   defMiniSeg(Math.round(MAPA_SEG / 2));
   const u = UNIV[R.universo];
+  ajustarIra(); // Ira dos Reinos: no Abismo os juramentos de inimigo valem a metade
+  aquecerHorda(); // recortes da horda preparados aos poucos durante a abertura (sem travada no primeiro quadro)
   if (!SIM.ativo) {
     liberarMemoria(u);
     preCarregar(artesDoMapa(u));
+    if (R.profundidade === 0) limparToasts(); // só na run nova: avisos do fim do mapa anterior (portal, Bússola) seguem na fila
   }
+  // níveis que ficaram na fila (espera de 12 s entre telas nos mapas 1-3) passam para o próximo mapa: nenhuma escolha se perde
+  const pendAntes = J && R.profundidade > 0 && J.niveisPend > 0 ? J.niveisPend : 0;
   defJ({
     t: 0,
     inimigos: [],
@@ -141,7 +151,7 @@ export function iniciarMapa() {
     xpProx: xpPara(R.nivel || 1),
     ult: 0,
     spawn: 0,
-    niveisPend: 0,
+    niveisPend: pendAntes,
     miniFeito: false,
     chefeFeito: false,
     chefeVivo: null,
@@ -210,7 +220,7 @@ export function iniciarMapa() {
   }
   if (SIN.rm.curaTroca) R.vidaFrac = 1;
   J.vida = J.vidaMax * (R.vidaFrac ?? 1);
-  J.reviver = SIN.rm.reviver;
+  J.reviver = Math.max(0, SIN.rm.reviver - (R.ankhUsos || 0)); // Ankh: uma vez por run, não por mapa
   if (temRel("Taça de Jamshid") && R.profundidade > 0) {
     J.vida = Math.min(J.vidaMax, J.vida + J.vidaMax * 0.25);
     J.escudo += J.vidaMax * 0.15;
@@ -229,7 +239,8 @@ export function iniciarMapa() {
   J.escudoGolpes = passiva("escudo_golpes");
   for (let i = 0; i < (R.profundidade === 0 ? 2 : 4); i++) spawnInimigo();
   if (R.profundidade === 0) J.invuln = Math.max(J.invuln, 2.5);
-  $("lugar").textContent = `${u.nome} · ${D.eras[u.era].nome}${R.ciclo ? ` · ciclo ${R.ciclo + 1}` : ""} · mapa ${R.profundidade + 1}`;
+  // a meta próxima sempre à vista: "Mapa 4/9" na Jornada; no Abismo (depois da vitória), a profundidade
+  $("lugar")!.textContent = `${u.nome} · ${rotuloMapa()}`;
   if (!J.intro) {
     $("hud").style.display = "";
     $("hudBase").style.display = "";
@@ -250,7 +261,17 @@ export function iniciarMapa() {
     agendar(0.3, () => {
       if (!pausado) proximaEscolha();
     });
-  if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste) aposAbertura(() => telaPressagio());
+  // Presságio a partir da 2ª partida: a primeira já ensina cartas, Aliança e reações (uma escolha a menos antes de jogar)
+  if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste && R.pressagioRepetir) {
+    // "Jogar de novo": o mesmo Presságio, sem tela (o jogador vai direto para a ação)
+    const p = PRESSAGIOS.find(x => x.id === R.pressagioRepetir);
+    R.pressagioRepetir = undefined;
+    if (p) {
+      R.pressagio = p.id;
+      somarMods(p.mods as unknown as Record<string, number>);
+      aposAbertura(() => anunciar({ el: "luz" }, p.nome, "Presságio repetido"));
+    }
+  } else if (R.profundidade === 0 && !R.pressagio && !SIM.ativo && !R.teste && (META.recorde || 0) > 0) aposAbertura(() => telaPressagio());
 }
 // ================================================================ modificadores da run: Presságio (escolhido no começo) e Cartas Proibidas
 // Cada um soma em R.mods; MOD(k) é lido pelos multiplicadores de dano, vida, crítico, XP, velocidade, área, recarga,
@@ -261,6 +282,7 @@ export function MOD(k: string) {
 export function somarMods(m: Record<string, number>) {
   R.mods = R.mods || {};
   for (const k in m) R.mods[k] = (R.mods[k] || 0) + m[k];
+  ajustarIra(); // a parte da Ira cede quando o Presságio ou uma Carta Proibida encostam no teto
   if (typeof calcularSinergia === "function" && J) calcularSinergia();
 }
 export const PRESSAGIOS = [
@@ -275,7 +297,7 @@ export const PRESSAGIOS = [
     id: "mare_ouro",
     nome: "Maré de Ouro",
     cor: "#ffd34a",
-    texto: "<span class='bom'>Moedas e Essência em dobro.</span> Inimigos 20% mais rápidos.",
+    texto: "<span class='bom'>Moedas em dobro (e a Essência que elas dão).</span> Inimigos 20% mais rápidos.",
     mods: { ouro: 1, inimigoVel: 0.2 }
   },
   {
@@ -437,13 +459,13 @@ export function dicaVantagem(el: Elemento) {
 }
 // Curva de dificuldade (calibrada com o bot: testes/bot.js + testes/rodar_bot.js; ver docs/ANALISE_EQUILIBRIO.md)
 export const DIF = {
-  vida: 1.36,
-  dano: 1.48,
+  vida: 1.29,
+  dano: 1.38,
   danoBase: 11,
   hp: 38,
   onda: 22,
   ondaN: 20,
-  max: 280,
+  max: 240,
   rapido: 42,
   rapidoCresc: 5,
   rapidoMax: 70,
@@ -451,14 +473,17 @@ export const DIF = {
   frenteCresc: 0.07,
   tiroElite: 2.8,
   nivelAtrib: 0.03,
-  xpA: 6,
-  xpB: 4,
-  xpC: 0.35,
+  // curva de XP: começo barato (a equipe se forma rápido no mapa 1-2) e fim caro (escassez: escolher é decidir o que fica de fora).
+  // Toda carta é escolhida pelo jogador; meta: uma tela a cada 18-25 s
+  // no começo e 30-45 s no fim (docs/METAS.md)
+  xpA: 12,
+  xpB: 10,
+  xpC: 1.9,
   mini: 80,
-  chefe: 560,
-  guardiao: 760,
+  chefe: 760,
+  guardiao: 1150,
   chefe1: 0.5,
-  chefeQueda: 0.12,
+  chefeQueda: 0.03,
   rampa: 2.0,
   rampaK: 2.2,
   // horda: quantos inimigos o jogo quer na tela, como no Vampire Survivors: poucos no começo de cada mapa e crescendo aos poucos
@@ -470,6 +495,17 @@ export const DIF = {
   // (docs/EQUILIBRIO_SIMULACOES.md, rodada de 12/11/2026): mesma dificuldade de antes, com a tela crescendo aos poucos
   hordaIni: 6,
   hordaIniProf: 1.2,
+  /** o mapa começa com esta fração do pico do mapa anterior */
+  hordaHerda: 0.3,
+  /** Estouro: em que fração do mapa começa, quanto dura (s), inimigos por meia-onda (×escala da horda), vida e XP de cada um */
+  estouroEm: 0.7,
+  estouroSeg: 15,
+  estouroOnda: 3,
+  estouroVida: 0.4,
+  estouroXp: 1.5,
+  /** escolta do chefe: fração do pico do mapa a cada escoltaSeg segundos */
+  escolta: 0.3,
+  escoltaSeg: 13,
   hordaPico: 40,
   hordaPicoProf: 6,
   hordaMax: 110,
@@ -480,7 +516,7 @@ export const DIF = {
   hordaChegando: 1.4,
   // classes de alvo único contra a multidão: quantos inimigos o tiro do Caçador atravessa e o raio da explosão do tiro do totem
   // do Xamã (0 = sem área). Escolhidos por simulação (docs/EQUILIBRIO_SIMULACOES.md)
-  cacadorPerfura: 1,
+  cacadorPerfura: 2,
   totemArea: 0,
   // Místico: multiplicador do Raio Vital e quantos inimigos próximos o raio alcança depois do primeiro (com 60% do dano)
   misticoMult: 1.4,
@@ -491,9 +527,9 @@ export const DIF = {
   elementais: 1,
   poderAlem: 0.5,
   hordaVida: 0.9,
-  hordaDano: 1.4,
+  hordaDano: 1.25,
   hordaXp: 0.8,
-  hordaRampa: 2
+  hordaRampa: 3
 };
 // intensidade da horda neste mapa: cada fator vai de 1 (primeiro mapa) até o valor de DIF
 export const hordaK = () => (DIF.hordaRampa > 0 ? Math.min(1, R.profundidade / DIF.hordaRampa) : 1);
@@ -507,9 +543,16 @@ export const chanceFrente = () => Math.min(0.65, DIF.frente + DIF.frenteCresc * 
 export const rampa = () => 1 + DIF.rampa * (1 - Math.exp(-R.profundidade / DIF.rampaK));
 export const dificuldade = () => Math.pow(DIF.vida, R.profundidade) * rampa() * (1 + R.ciclo * 1.5);
 export const danoDif = () => Math.pow(DIF.dano, R.profundidade) * rampa() * (1 + R.ciclo * 1.5);
+/** a Jornada: vencer o chefe do mapa 9 é a vitória da run (depois, o Abismo segue sem fim) */
+export const JORNADA = 9;
+/** o mapa em que o jogador está agora ("Mapa 3/9" ou "Abismo 2"): o mesmo texto no HUD, na pausa e no fim da run */
+export function rotuloMapa() {
+  const m = R.profundidade + 1;
+  return R.abismo || m > JORNADA ? `Abismo ${Math.max(1, m - JORNADA)}` : `Mapa ${m}/${JORNADA}`;
+}
 export const xpPara = (n: number) => Math.round(DIF.xpA + DIF.xpB * n + DIF.xpC * n * n);
 
-export function spawnInimigo(kForcado?: number) {
+export function spawnInimigo(kForcado?: number, elForcado?: string) {
   const u = UNIV[R.universo],
     k = kForcado ?? (Math.random() < 0.45 ? 0 : Math.random() < 0.6 ? 1 : 2);
   // nasce à frente da direção de movimento com chance DIF.frente (impede fugir para sempre)
@@ -523,8 +566,9 @@ export function spawnInimigo(kForcado?: number) {
       { hp: 2.4, v: 16, r: 6, n: 11 }
     ][k],
     elite = Math.random() < 0.035;
-  const el = Math.random() < 0.85 ? u.elemento : escolha(ELS),
-    hp = DIF.hp * hordaF("hordaVida") * base.hp * dificuldade() * (1 + J.t / 90) * (elite ? 7 : 1);
+  const sorteado = Math.random() < 0.85 ? u.elemento : escolha(ELS),
+    el = elForcado ?? sorteado, // o sorteio acontece sempre: a escolta não muda a sequência dos números aleatórios
+    hp = DIF.hp * hordaF("hordaVida") * base.hp * dificuldade() * (1 + J.t / 90) * (elite ? 7 : 1) * HORDA_FIM();
   const hx = VW / 2 + 10,
     hy = VH / 2 + 10,
     px = lado < 2 ? rnd(-hx, hx) : lado === 2 ? -hx : hx,
@@ -572,7 +616,7 @@ export function spawnInimigo(kForcado?: number) {
 }
 // Onda de cerco: um anel de inimigos fecha em volta do jogador (use a esquiva para atravessar)
 export function ondaCerco() {
-  const n = Math.min(Math.round(DIF.ondaN * escalaOnda()), Math.max(8, DIF.max + 20 - J.inimigos.length)),
+  const n = Math.min(Math.round(DIF.ondaN * escalaOnda()), Math.max(0, DIF.max - J.inimigos.length)),
     P = J.jogador,
     r = Math.min(VW, VH) * 0.42;
   for (let i = 0; i < n; i++) {
@@ -648,9 +692,18 @@ export function spawnChefe(mini: boolean) {
   if (mini) toast(`Mini-chefe: ${nome}`);
   else cenaChefe(e, nome, J.eraChefe);
 }
+// horda 30% mais resistente do mapa 5 em diante: o teto de contato protege todo mundo, e a pressão que sobra pede poder de dano
+const HORDA_FIM = () => (R.profundidade >= 4 ? 1.3 : 1);
 export function maisProximo(o: Ponto | Selo, alc: number, f?: (e: Inimigo) => boolean): Inimigo | null {
   let best: Inimigo | null = null,
     bd = alc * alc;
+  // Koschei imortal: o carvalho (e depois o ovo) vem antes da horda quando está ao alcance. Antes só era mirado sem
+  // nenhum inimigo por perto, e com a horda em volta a luta travava (lutas de 400 a 1100 s medidas pelo robô)
+  if (!f && J.cena && J.chefeVivo && J.chefeVivo.imortal) {
+    const ch = J.chefeVivo,
+      k = ch.carvalho && !ch.carvalho.morto ? ch.carvalho : J.cena.lista.find(p => p.ovoMorte && !p.morto);
+    if (k && dist2(o, k) < bd) return k;
+  }
   for (const e of J.inimigos) {
     if (e.hp <= 0 || e.oculto || (e.imortal && e.hp <= 1) || (f && !f(e))) continue;
     const d = dist2(o, e);
@@ -727,10 +780,31 @@ export function pontoDenso(o: Ponto | Selo, alc: number): Inimigo | null {
 }
 
 // ================================================================ efeitos de impacto
+/** tremor e clarões reduzidos: escolha do jogador ou, sem escolha, o pedido do sistema por menos movimento */
+const MOV_REDUZIDO = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null; // lido uma vez (tremor() roda muito)
+export function efeitosReduzidos() {
+  return META.efReduzidos ?? !!(MOV_REDUZIDO && MOV_REDUZIDO.matches);
+}
 export function tremor(v: number) {
   v = v >= 10 ? v * 0.7 : Math.min(4, v * 0.45);
+  if (efeitosReduzidos()) v *= 0.25;
   J.shake = Math.max(J.shake, v);
 } // tremor suave: só os grandes momentos (Despertar, combinado, chefe) sacodem forte
+// vibração curta no celular (Android; no iPhone e no computador não faz nada). Só nos momentos de sequência e prêmio,
+// nunca em cada acerto. Respeita a opção do menu, os efeitos reduzidos e a simulação
+let tVib = -1e9;
+export function vibrar(p: number | number[]) {
+  if (SIM.ativo || !TOQUE || META.vibrar === false || efeitosReduzidos()) return;
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+  const agora = performance.now();
+  if (agora - tVib < 90) return;
+  tVib = agora;
+  try {
+    navigator.vibrate(p);
+  } catch {
+    /* sem vibração */
+  }
+}
 export function parar(t: number) {
   J.hitstop = Math.max(J.hitstop, t);
 }
@@ -789,13 +863,18 @@ export function numero(x: number, y: number, v: number, cor: string, tam: number
   });
 }
 export function texto(x: number, y: number, t: string, cor: string, tam: number) {
+  const igual = J.textos.find(o => o.t === t && Math.abs(o.x - x) < 24 && Math.abs(o.y - y) < 24);
+  if (igual) {
+    igual.vida = 1.1;
+    return;
+  }
   if (J.textos.length > 12) J.textos.shift();
   J.textos.push({ x, y, t, cor, tam: tam || 16, vida: 1.1 });
 }
 
 // sombra de contato: elipse com borda macia (imagem pronta, escalada), mais escura no centro
 export let SOMBRA_IMG: HTMLCanvasElement | null = null;
-export function sombraContato(x: number, y: number, w: number, a: number) {
+function imgSombra() {
   if (!SOMBRA_IMG) {
     SOMBRA_IMG = document.createElement("canvas");
     SOMBRA_IMG.width = 64;
@@ -807,16 +886,27 @@ export function sombraContato(x: number, y: number, w: number, a: number) {
     gr.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = gr;
     g.fillRect(0, 0, 64, 64);
+    pontilhar(SOMBRA_IMG);
     SOMBRA_IMG._suave = true;
   }
-  const h = Math.max(1.6, w * 0.38),
+  return SOMBRA_IMG;
+}
+export function sombraContato(x: number, y: number, w: number, a: number) {
+  const img = imgSombra(),
+    h = Math.max(1.6, w * 0.38),
     a0 = lg.globalAlpha;
   lg.globalAlpha = a0 * a;
   const suave = lg.imageSmoothingEnabled;
   lg.imageSmoothingEnabled = true;
-  lg.drawImage(SOMBRA_IMG, x - w / 2, y - h / 2, w, h);
+  lg.drawImage(img, x - w / 2, y - h / 2, w, h);
   lg.imageSmoothingEnabled = suave;
   lg.globalAlpha = a0;
+}
+/** a mesma sombra, para desenhar muitas seguidas: quem chama liga a suavização uma vez, antes, e deixa globalAlpha em 1 */
+export function sombraContatoLote(x: number, y: number, w: number, a: number) {
+  const h = Math.max(1.6, w * 0.38);
+  lg.globalAlpha = a;
+  lg.drawImage(imgSombra(), x - w / 2, y - h / 2, w, h);
 }
 // faísca de impacto: clarão branco no ponto do golpe, riscos que saem na cor do elemento e um anel fino (crítico maior).
 // No máximo uma a cada 0,07 s por inimigo, para não virar borrão quando muitos golpes acertam juntos.
@@ -885,10 +975,22 @@ export function ferir(e: Alvo, dano: number, el: Elemento, o: { crit?: boolean }
   }
   if (e.hp <= 0 || e.oculto) return;
   const ef = eficacia(el, e.el),
-    crit = o.crit || Math.random() < 0.08 + tal.critico() + (ativos().some(s => s.berserk > 0) ? 0.2 : 0);
+    crit = o.crit || Math.random() < 0.08 + tal.critico() + (R.selos.some(s => s.mon && s.berserk > 0) ? 0.2 : 0); // sem lista nova a cada golpe
   let d =
     dano * ef * (crit ? 1.8 : 1) * (e.vulner > 0 ? 1.2 : 1) * (e.bebado > 0 ? 1.5 : 1) * fadigaChefe(e) * multDanoLenda(e) * relDano(e);
+  if (SIN.furia) d *= 1 + Math.min(0.4, 0.7 * (1 - Math.max(0, J.vida) / Math.max(1, J.vidaMax))); // Guerreiro 3: Fúria
+  // Assassino 3: Execução (inimigo comum que fica abaixo de 15% morre no golpe)
+  if (SIN.execucao && !e.chefe && !e.mini && !e.elite && !e.estatua && e.hp - d > 0 && e.hp - d < e.max * 0.15) {
+    d = e.hp;
+    if (!SIM.ativo && J.t - (J.tExec || -9) > 0.6) {
+      J.tExec = J.t;
+      texto(e.x, e.y - 12, "Execução!", "#ff6a8a", 12);
+      efCortes(e.x, e.y - 4, 12, el, 1); // o corte final, não só o texto
+      tremor(1.2);
+    }
+  }
   for (const z of J.zonas) if (z.tipo === "circulo" && dist2(z, e) < z.r * z.r) d *= z.amp;
+  if (!SIM.ativo && (FONTE === "combinado" || FONTE === "despertar" || FONTE === "especial")) somarGolpe(Math.min(d, Math.max(0, e.hp)), e);
   R.st.porFonte[FONTE] = (R.st.porFonte[FONTE] || 0) + Math.min(d, Math.max(0, e.hp));
   contarAutor(Math.min(d, Math.max(0, e.hp)));
   e.hp -= d;
@@ -937,6 +1039,19 @@ export function ferir(e: Alvo, dano: number, el: Elemento, o: { crit?: boolean }
   e.status = { el, t: J.t };
   if (e.hp <= 0) morrer(e);
 }
+/** soma dos golpes grandes (Combinado, Despertar, especial): o dano de todos os alvos de uma explosão vira um número só,
+ * que conta na tela (recompensa imediata: "esse golpe fez 12.345 em 23 inimigos"). Só desenho: nunca roda na simulação. */
+export function somarGolpe(v: number, e: Alvo) {
+  let g = J.somaG;
+  const vivo = g && g.f === FONTE && (J.t - g.t < 0.45 || (FONTE === "despertar" && J.desp > 0));
+  if (!vivo) {
+    if (g && !g.fechado) g.fechado = true;
+    g = J.somaG = { f: FONTE, t0: J.t, t: J.t, total: 0, alvos: new Set(), fechado: false };
+  }
+  g!.t = J.t;
+  g!.total += v;
+  g!.alvos.add(e);
+}
 /** dano por monstro, para o resumo de fim de run: só o que um monstro causou (básico, habilidade, especial e as reações que ele disparou) */
 const FONTES_DE_MONSTRO = new Set<FonteDano>(["basico", "habilidade", "especial", "reacao", "elemental"]);
 export function contarAutor(d: number) {
@@ -965,6 +1080,20 @@ export function reagir(e: Inimigo, a: string, b: string, dano: number) {
   reagirEfeito(e, a, b, dano, r);
   defFonte(fonteAnt);
 }
+/** Cadeia de reações: cada reação DIFERENTE nos últimos 2,5 s soma +25% no dano das reações, até ×1,5.
+ * Com 3 elementos (3 reações) chega ao teto se os 3 Selos baterem no mesmo bando: junte a horda para a Cadeia fechar. */
+/** quantas reações diferentes estão ativas na Cadeia agora (janela de 2,5 s) */
+export function reacoesNaCadeia() {
+  const c = J.cadeiaReac || {};
+  let n = 0;
+  for (const k in c) if (J.t - c[k] < 2.5) n++;
+  return n;
+}
+export function cadeiaReacao(nome?: string) {
+  const c = (J.cadeiaReac = J.cadeiaReac || {});
+  if (nome) c[nome] = J.t;
+  return 1 + Math.min(0.5, 0.25 * Math.max(0, reacoesNaCadeia() - 1));
+}
 export function reagirEfeito(e: Inimigo, a: string, b: string, dano: number, r: { nome: string; tipo: string }) {
   evento("reacao");
   diaria("reacoes");
@@ -975,11 +1104,49 @@ export function reagirEfeito(e: Inimigo, a: string, b: string, dano: number, r: 
       `<b>Reação elemental!</b><br><small>${NOME_EL(a)} + ${NOME_EL(b)} no mesmo inimigo. Misturar elementos na equipe é a maior fonte de dano do jogo.</small>`
     );
   }
-  const p = Math.max(dano, 6) * 2.2 * SIN.reac * (1 + MOD("reacao")),
+  const cad = cadeiaReacao(r.nome),
+    p = Math.max(dano, 6) * 2.2 * SIN.reac * (1 + MOD("reacao")) * cad,
     cor = mistura(COR[a], COR[b], 0.5);
   R.st.reacoes[r.nome] = (R.st.reacoes[r.nome] || 0) + 1;
   textoUnico("r:" + r.nome, e.x, e.y - 10, r.nome, cor, 17);
+  // Códice: a primeira vez que a reação acontece (em qualquer run) ela entra no Códice, com aviso "Nova reação n/total"
+  if (!SIM.ativo && !R.teste) {
+    META.codice = META.codice || [];
+    if (!META.codice.includes(r.nome)) {
+      META.codice.push(r.nome);
+      const total = new Set(Object.values(REAC).map(x => x.nome)).size;
+      const msg = `<b>Nova reação: ${r.nome}</b><br><small>Códice ${META.codice.length}/${total} · ${NOME_EL(a)} + ${NOME_EL(b)}</small>`;
+      toast(msg, true); // os avisos fazem fila (o Códice entra na frente): o da primeira reação não apaga a dica
+      som("codice");
+      gravarDepois();
+    }
+  }
+  const pf = R.st!.porFonte,
+    danoAntes = pf.reacao || 0;
   vfxReacao(e, a, b);
+  reagirTipo(e, a, b, p, r, cor);
+  // o dano da reação aparece somado na tela: enquanto o número de uma reação ainda está visível, as novas somam nele
+  // (um número que cresce, em vez de dezenas de números disputando o espaço dos textos)
+  const feito = (pf.reacao || 0) - danoAntes;
+  if (!SIM.ativo && feito >= 1) {
+    const fmt = (v: number) => (v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(Math.round(v)));
+    // soma só por 1,5 s e perto do alvo: depois nasce um número novo (antes ficava preso no 1º alvo e subia até sair da tela)
+    const vivo = J.textos.find(x => x.reac === r.nome && J.t - (x.t0 ?? 0) < 1.5 && Math.abs(x.x - e.x) < 60 && Math.abs(x.y - e.y) < 70);
+    if (vivo) {
+      vivo.soma = (vivo.soma || 0) + feito;
+      vivo.t = `${r.nome} ${fmt(vivo.soma)}`;
+      vivo.vida = 1.0; // pulso de ×1,2 a cada soma (1,1 ampliava ×1,6 e o número tremia)
+      vivo.tam = Math.min(19, 13 + Math.log10(1 + vivo.soma / 100) * 2);
+    } else {
+      texto(e.x, e.y - 16, `${r.nome} ${fmt(feito)}`, cor, 13);
+      const t = J.textos[J.textos.length - 1];
+      t.reac = r.nome;
+      t.soma = feito;
+      t.t0 = J.t;
+    }
+  }
+}
+function reagirTipo(e: Inimigo, a: string, b: string, p: number, r: { nome: string; tipo: string }, cor: string) {
   switch (r.tipo) {
     case "explosao":
     case "dano_area":
@@ -1113,15 +1280,23 @@ export function morrer(e: Inimigo) {
   }
   // abates em sequência: matar muitos em pouco tempo solta um "Massacre" com som subindo e moedas extras
   if (!SIM.ativo) {
+    som("abate", e.elite || e.tipo === 2 ? 2 : 1); // todo abate faz um "pop" (antes a morte do inimigo era muda)
     J.janelaAbates = (J.janelaAbates || []).filter(t => J.t - t < 1.4);
     J.janelaAbates.push(J.t);
     const n = J.janelaAbates.length;
     if (n === 8 || n === 15 || n === 25 || n === 40) {
-      const nome = n >= 40 ? "Aniquilação" : n >= 25 ? "Carnificina" : n >= 15 ? "Massacre" : "Sequência";
-      texto(J.jogador.x, J.jogador.y - 34, `${nome} x${n}!`, n >= 25 ? "#ff6a8a" : n >= 15 ? "#ffb040" : "#ffe680", n >= 25 ? 20 : 16);
+      // a sequência cresce a cada degrau: texto, tremor, anel e faíscas de luz sobem juntos (a sensação de "está pegando fogo")
+      const nome = n >= 40 ? "Aniquilação" : n >= 25 ? "Carnificina" : n >= 15 ? "Massacre" : "Sequência",
+        nv = n >= 40 ? 4 : n >= 25 ? 3 : n >= 15 ? 2 : 1;
+      // um letreiro só, na faixa dos brados (com 40 abates num golpe os 4 degraus caíam no mesmo quadro, um sobre o outro)
+      if (!SIM.ativo) bradoSequencia(`${nome} ×${n}!`, n >= 25 ? "#ff6a8a" : n >= 15 ? "#ffb040" : "#ffe680", nv);
       som(n >= 25 ? "jackpot" : "combo");
       soltarMoedas(e.x, e.y, Math.floor(n / 8));
-      luzFlash(J.jogador.x, J.jogador.y, "#ffd34a", 60, 0.4);
+      luzFlash(J.jogador.x, J.jogador.y, "#ffd34a", 50 + nv * 10, 0.4);
+      tremor(1.5 + nv);
+      anel(J.jogador.x, J.jogador.y, 26 + nv * 12, nv >= 3 ? "#ff6a8a" : "#ffd34a", 0.35 + nv * 0.08);
+      if (nv >= 2) particulasEl(J.jogador.x, J.jogador.y - 6, "luz", 3 + nv * 3, 60 + nv * 20);
+      vibrar([15, [15, 40, 15], [20, 40, 20, 40, 30], [30, 40, 30, 40, 80]][nv - 1]);
     }
   }
   R.abates++;
@@ -1143,12 +1318,19 @@ export function morrer(e: Inimigo) {
     tremor(e.chefe ? 10 : 4);
     parar(e.chefe ? 0.2 : 0.05);
     rajada(e.x, e.y, e.chefe ? 80 : 35, e.chefe ? 2 : 1);
+    if (!SIM.ativo && !e.chefe) anel(e.x, e.y, 18, COR[e.el], 0.3);
+    if (!e.chefe) vibrar(20);
   }
   const val = (e.chefe ? 40 : e.mini ? 15 : e.elite ? 8 : 1.6 * (1 + (e.tipo === 2 ? 1 : 0))) * (1 + 0.12 * R.profundidade) * (e.xpF || 1); // inimigo comum vale mais: a horda é menor   // xpF: inimigos extras do diretor valem menos
   const nG = Math.min(6, Math.ceil(val / 3));
   for (let i = 0; i < nG; i++) {
     const a = Math.random() * Math.PI * 2;
     J.gemas.push({ x: e.x, y: e.y, vx: Math.cos(a) * rnd(20, 50), vy: Math.sin(a) * rnd(20, 50), v: val / nG, cor });
+  }
+  // elite/mini: as gemas saltam num arco só de desenho (ver alturaArco); a posição na simulação é a mesma
+  if (!SIM.ativo && (e.elite || e.mini) && !e.chefe) {
+    const t0 = relogioDesenho();
+    for (let i = Math.max(0, J.gemas.length - nG); i < J.gemas.length; i++) J.gemas[i].arco = t0 + (i % 3) * 0.03;
   }
   if (e.marca > 0) {
     anel(e.x, e.y, 24, "#c070ff", 0.35);
@@ -1161,6 +1343,9 @@ export function morrer(e: Inimigo) {
     soltarMoedas(e.x, e.y, nm);
   }
   if (e.mini || (e.elite && !e.chefe && !e.daOnda && Math.random() < 0.1)) soltarBau(e.x, e.y, "prata");
+  // ímã no chão (como no Vampire Survivors): a elite às vezes deixa um; ao pegar, todos os cristais do mapa voam até você.
+  // O jogador escolhe a hora: guardar o ímã para quando o chão estiver cheio é o pequeno prazer de cassino
+  if (e.elite && !e.chefe && !e.mini && Math.random() < 0.03) (J.imas = J.imas || []).push({ x: e.x, y: e.y });
   if (e.mini) evento("mini");
   if (e.elite && !e.chefe && !e.mini) evento("elite");
   if (!e.chefe && !e.mini && !e.clone && !e.especial && e.tipo <= 2) evento("abate:" + e.tipo);
@@ -1175,6 +1360,7 @@ export function morrer(e: Inimigo) {
       soltarMoedas(J.jogador.x, J.jogador.y - 6, 2 + Math.floor(m / 25));
       luzFlash(J.jogador.x, J.jogador.y, "#ffd34a", 70, 0.5);
       texto(J.jogador.x, J.jogador.y - 22, `Frenesi ${m}!`, "#ffd34a", 16);
+      vibrar([20, 30, 20]);
       anel(J.jogador.x, J.jogador.y, 60, "#ffd34a", 0.6);
       emArea(J.jogador.x, J.jogador.y, 60, o => {
         const dx = o.x - J.jogador.x,

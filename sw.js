@@ -7,14 +7,15 @@
 // Suba VERSAO sempre que trocar artes: as artes ficam guardadas no aparelho e só a versão nova do cache as apaga.
 // v2: artes refeitas (ambiente, Fênix, enfeites de chão, dragão Árvore).
 const VERSAO = "v2";
-// o código tem a própria versão: subir esta não apaga as artes guardadas (v3: lógica dividida em js/jogo/; v4: partes viram módulos, entrada em js/jogo/principal.js; v5: save conferido na leitura, js/jogo/00_save.js, e fontes servidas junto com o jogo; v6: golpes dos chefes em js/jogo/09c_golpes.js)
-const CODIGO = "elementar-codigo-v7";
+// o código tem a própria versão: subir esta não apaga as artes guardadas (v3: lógica dividida em js/jogo/; v4: partes viram módulos, entrada em js/jogo/principal.js; v5: save conferido na leitura, js/jogo/00_save.js, e fontes servidas junto com o jogo; v6: golpes dos chefes em js/jogo/09c_golpes.js; v8: cópia offline sem cache HTTP; v11: fontes trocadas por Alegreya SC, Alegreya Sans e Fira Sans; as latin-ext ficam para o cache sob demanda)
+const CODIGO = "elementar-codigo-v12";
 const ARTES = `elementar-artes-${VERSAO}`;
-const BASICO = ["./", "index.html", "css/estilo.css", "css/fontes.css", "fontes/cinzel-latin.woff2", "fontes/cinzel-latin-ext.woff2", "fontes/nunito-latin.woff2", "fontes/nunito-latin-ext.woff2", "js/dados.js", "js/jogo/00_save.js", "js/jogo/01_nucleo.js", "js/jogo/02_combate.js", "js/jogo/03_progressao.js", "js/jogo/04_ambiente.js", "js/jogo/05_arte.js", "js/jogo/06_loop.js", "js/jogo/07_cenario.js", "js/jogo/07b_cenario_desenho.js", "js/jogo/07c_cenario_arte.js", "js/jogo/07d_estrutura.js", "js/jogo/08_horda.js", "js/jogo/08b_efeitos.js", "js/jogo/08c_eventos.js", "js/jogo/08d_poderes.js", "js/jogo/08e_conquistas.js", "js/jogo/08f_lendas.js", "js/jogo/08g_luz.js", "js/jogo/08h_interface.js", "js/jogo/08i_relatorio.js", "js/jogo/08j_elementais.js", "js/jogo/09_criaturas.js", "js/jogo/09b_chefes.js", "js/jogo/09c_golpes.js", "js/jogo/10_desenho.js", "js/jogo/11_menu.js", "js/jogo/principal.js", "js/plataforma.js", "js/app.js",
+const BASICO = ["./", "index.html", "css/estilo.css", "css/fontes.css", "fontes/alegreya-sc-800-latin.woff2", "fontes/alegreya-sans-700-latin.woff2", "fontes/alegreya-sans-800-latin.woff2", "fontes/fira-sans-800-latin.woff2", "fontes/fira-sans-900-latin.woff2", "js/dados.js", "js/jogo/00_save.js", "js/jogo/01_nucleo.js", "js/jogo/02_combate.js", "js/jogo/03_progressao.js", "js/jogo/04_ambiente.js", "js/jogo/05_arte.js", "js/jogo/06_loop.js", "js/jogo/07_cenario.js", "js/jogo/07b_cenario_desenho.js", "js/jogo/07c_cenario_arte.js", "js/jogo/07d_estrutura.js", "js/jogo/08_horda.js", "js/jogo/08b_efeitos.js", "js/jogo/08c_eventos.js", "js/jogo/08d_poderes.js", "js/jogo/08e_conquistas.js", "js/jogo/08f_lendas.js", "js/jogo/08g_luz.js", "js/jogo/08h_interface.js", "js/jogo/08i_relatorio.js", "js/jogo/08j_elementais.js", "js/jogo/08k_ira.js", "js/jogo/08l_cenario_vivo.js", "js/jogo/09_criaturas.js", "js/jogo/09b_chefes.js", "js/jogo/09c_golpes.js", "js/jogo/10_desenho.js", "js/jogo/11_menu.js", "js/jogo/principal.js", "js/plataforma.js", "js/app.js",
   "manifest.webmanifest", "app/icones/icone-192.png", "app/icones/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CODIGO).then(c => c.addAll(BASICO)).then(() => self.skipWaiting()));
+  // cache: "reload" pula o cache HTTP do servidor: a cópia offline é sempre a versão que acabou de ser publicada
+  e.waitUntil(caches.open(CODIGO).then(c => c.addAll(BASICO.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
@@ -27,7 +28,7 @@ async function redePrimeiro(req, nome) {
   const cache = await caches.open(nome);
   try {
     const r = await fetch(req, { cache: "no-cache" });
-    if (r.ok) cache.put(req, r.clone());
+    if (r.ok && r.type === "basic") cache.put(req, r.clone());
     return r;
   } catch (e) {
     return (await cache.match(req, { ignoreSearch: true })) || Response.error();
@@ -37,7 +38,8 @@ async function redePrimeiro(req, nome) {
 async function guardadoPrimeiro(req, nome, ev) {
   const cache = await caches.open(nome);
   const guardado = await cache.match(req);
-  const busca = fetch(req).then(r => { if (r.ok || r.type === "opaque") cache.put(req, r.clone()); return r; }).catch(() => null);
+  // só guarda resposta boa da própria origem (nada opaco ou redirecionado de fora)
+  const busca = fetch(req).then(r => { if (r.ok && r.type === "basic") cache.put(req, r.clone()); return r; }).catch(() => null);
   if (guardado) { ev.waitUntil(busca); return guardado; }
   return (await busca) || Response.error();
 }

@@ -1,6 +1,8 @@
 :root{
   --lapis:#1c2446; --ouro:#d6ab4f; --pergaminho:#f2e7c9; --jade:#46b08f; --sangue:#c8473b; --tinta:#120f1c;
   --bg:#e9e1cb; --surface:#f6f0de; --text:#1c1a26; --muted:#5d5868; --line:#b8ab86;
+  /* fontes do jogo (arquivos em css/fontes.css): o canvas lê estas mesmas variáveis (lerFontes, em 01_nucleo.ts) */
+  --fonte-titulo:"Alegreya SC",Georgia,serif; --fonte-texto:"Alegreya Sans","Segoe UI",system-ui,sans-serif; --fonte-numero:"Fira Sans","Segoe UI",system-ui,sans-serif;
   color-scheme: light; box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
@@ -8,7 +10,7 @@
 :root[data-theme="dark"]{ --bg:#0f1224; --surface:#1a1f3a; --text:#f2e7c9; --muted:#a8a2b8; --line:#3a4170; color-scheme:dark; }
 html{height:100%; scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:inherit}
-body{margin:0; height:100%; background:var(--tinta); color:var(--text); font-family:"Nunito","Segoe UI",system-ui,sans-serif; font-weight:600; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none}
+body{margin:0; height:100%; background:var(--tinta); color:var(--text); font-family:var(--fonte-texto); font-weight:600; word-spacing:.06em; overflow:hidden; -webkit-user-select:none; user-select:none; touch-action:none}
 #jogo{position:relative; width:100%; height:100%; overflow:hidden; background:var(--tinta)}
 #tela{position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; display:block}
 canvas.mini{image-rendering:pixelated}
@@ -23,9 +25,10 @@ canvas.mini{image-rendering:pixelated}
 .chip{font-size:11px; padding:1px 5px; background:rgba(18,15,28,.72); border:1px solid rgba(214,171,79,.5); color:var(--pergaminho)}
 .chip.el{border-color:currentColor}
 .btn-hud{pointer-events:auto; background:rgba(18,15,28,.72); color:var(--pergaminho); border:1px solid rgba(242,231,201,.3); font:inherit; font-size:13px; padding:4px 9px}
-.combo{position:absolute; left:0; right:0; top:96px; text-align:center; pointer-events:none; color:#fff3c4; font-size:28px; font-weight:600;
+.combo{position:absolute; left:0; right:0; top:calc(var(--hud-baixo,96px) + 4px); text-align:center; pointer-events:none; color:#fff3c4; font-size:28px; font-weight:600;
   text-shadow:2px 2px 0 #120f1c, 0 0 12px rgba(214,171,79,.6); opacity:0; transition:opacity .2s}
-.combo.vis{opacity:1} .combo small{display:block; font-size:12px; font-weight:400; color:var(--pergaminho)}
+.combo.vis{opacity:1} .combo small{display:block; font-size:12px; font-weight:400; color:var(--pergaminho)} .combo .cadeia{display:block; font-size:14px; font-weight:700; color:#ffd08a; margin-top:2px}
+.combo[style*="--t"]::after{content:""; display:block; height:2px; margin:3px auto 0; width:calc(var(--t,0) * 72px); background:currentColor; border-radius:1px; opacity:.8}
 .combo.pop{animation:pop .25s} @keyframes pop{from{transform:scale(1.5)} to{transform:scale(1)}}
 .hud-base{position:absolute; left:0; right:0; bottom:0; padding:0 10px 10px; display:flex; align-items:flex-end; gap:8px; pointer-events:none}
 .coluna-esq{flex:1; display:flex; flex-direction:column; gap:6px}
@@ -43,9 +46,10 @@ canvas.mini{image-rendering:pixelated}
 .circ.ult{width:70px; height:70px; font-size:11px}
 .circ.comb{border-color:#c070ff; font-size:10px; line-height:1.05; padding:2px}
 .circ i{position:absolute; left:0; right:0; bottom:0; background:rgba(214,171,79,.5); height:0} .circ span{position:relative}
-.circ.pronto{animation:pulsa .8s infinite alternate}
+.circ.pronto{animation:pulsa .8s infinite alternate} .circ.comb.carregado{box-shadow:0 0 14px 3px #ffd08a; border-color:#ffd08a}
 @keyframes pulsa{from{box-shadow:0 0 0 2px rgba(214,171,79,.5)} to{box-shadow:0 0 0 9px rgba(214,171,79,.08)}}
 @media (prefers-reduced-motion: reduce){ .circ.pronto,.combo.pop{animation:none} }
+body.efReduzidos .circ.pronto,body.efReduzidos .combo.pop{animation:none}
 .tela{position:absolute; inset:0; display:none; align-items:center; justify-content:center; padding:14px; background:rgba(12,10,22,.8)}
 .tela.ativa{display:flex}
 .painel{width:min(470px,100%); max-height:100%; overflow:visible; display:flex; flex-direction:column; background:var(--surface); color:var(--text); border:2px solid var(--line); padding:16px 14px}
@@ -75,7 +79,7 @@ canvas.mini{image-rendering:pixelated}
 .meta{display:flex; flex-wrap:wrap; gap:4px 12px; font-size:13px; color:var(--muted); margin-top:8px}
 .secao{font-size:13px; color:var(--muted); margin:12px 0 0}
 .toast{position:absolute; left:50%; top:24%; transform:translateX(-50%); background:rgba(18,15,28,.88); color:var(--pergaminho); border:1px solid var(--ouro);
-  padding:8px 12px; font-size:14px; pointer-events:none; opacity:0; transition:opacity .25s; text-align:center; max-width:90%}
+  padding:8px 12px; font-size:14px; pointer-events:none; opacity:0; transition:opacity .25s; text-align:center; max-width:90%; z-index:60}
 .toast.vis{opacity:1}
 
 /* ================================================================ painéis e cartas: tema escuro com filete dourado (vale em qualquer tema do sistema) */
@@ -138,7 +142,9 @@ canvas.mini{image-rendering:pixelated}
 .barra{border-radius:4px; overflow:hidden} .barra.vida > i{background:linear-gradient(180deg,#ff7a6a,#c8473b 60%,#8a2a26)} .barra.xp > i{background:linear-gradient(180deg,#7fe8c0,#46b08f 60%,#2a7a60)}
 .circ{box-shadow:0 3px 10px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12)}
 .toast{border-radius:8px; background:linear-gradient(180deg,rgba(32,28,58,.94),rgba(16,13,30,.94)); box-shadow:0 6px 20px rgba(0,0,0,.5), 0 0 14px rgba(214,171,79,.2)}
+.carta.segura{animation:cartaEntra .5s cubic-bezier(.2,1.5,.4,1) both; animation-delay:calc(var(--i,0) * 45ms + 300ms)}
 @media (prefers-reduced-motion: reduce){ .painel,.carta{animation:none} .r-lendario::before{animation:none} }
+body.efReduzidos .painel,body.efReduzidos .carta{animation:none} body.efReduzidos .r-lendario::before{animation:none}
 .carta:focus-visible{outline:2px solid #ffe6a6; outline-offset:2px}
 .cartas.grade .carta{flex-direction:column; text-align:center; gap:6px; padding:10px 8px}
 .cartas.grade .carta canvas{width:44px; height:44px}
@@ -219,6 +225,7 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .casa .moeda-voa{top:40%}
 @keyframes moedaVoa{0%{transform:translate(0,0) rotateY(0) scale(.6); opacity:1} 55%{transform:translate(calc(var(--x)*.8),var(--y)) rotateY(var(--r)) scale(1)} 100%{transform:translate(var(--x),calc(var(--y)*-0.6 + 120px)) rotateY(calc(var(--r)*2)); opacity:0}}
 @media (prefers-reduced-motion: reduce){ .bau-raios,.bau-arca,.moeda-voa{animation:none} }
+body.efReduzidos .bau-raios,body.efReduzidos .bau-arca,body.efReduzidos .moeda-voa{animation:none}
 
 /* cartas de nível: revelação e carta dourada */
 .cartas.revelar .carta{animation:cartaVira .45s cubic-bezier(.2,.9,.3,1.2) both; animation-delay:calc(var(--i,0) * 110ms); transform-origin:50% 50%}
@@ -247,6 +254,10 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
   animation:evoFaisca var(--t) 1.9s cubic-bezier(.1,.8,.3,1) forwards}
 @keyframes evoFaisca{0%{opacity:1; transform:rotate(var(--a)) translateX(10px) scale(1.4)} 100%{opacity:0; transform:rotate(var(--a)) translateX(var(--d)) scale(.3)}}
 .cine.evolucao .cine-texto{animation-delay:2.05s}
+/* forma já vista: a mesma troca de silhuetas em menos da metade do tempo */
+.cine.rapida .cine-evo .velho{animation-duration:.8s} .cine.rapida .cine-evo .novo{animation:evoNovo .8s linear forwards, evoRevela .45s .82s cubic-bezier(.2,1.6,.4,1) forwards}
+.cine.rapida .evo-aura{animation-duration:.8s} .cine.rapida .cine-clarao{animation-delay:.7s} .cine.rapida .evo-faiscas i{animation-delay:.8s}
+.cine.rapida.evolucao .cine-texto{animation-delay:.6s}
 @keyframes evoSaiAntigo{0%{filter:none; transform:scale(1)} 60%{filter:brightness(0) invert(1) drop-shadow(0 0 20px #fff); transform:scale(1.08)} 80%{filter:brightness(0) invert(1); transform:scale(.9)} 100%{opacity:0; filter:brightness(0) invert(1); transform:scale(1.25)}}
 @keyframes evoEntraAntigo{0%{opacity:0; filter:brightness(0) invert(1); transform:scale(.6)} 50%{opacity:1; filter:brightness(0) invert(1) drop-shadow(0 0 30px #fff)} 100%{opacity:1; filter:drop-shadow(0 0 18px rgba(255,240,200,.6)); transform:scale(1)}}
 .cine-texto{position:relative; text-align:center; display:flex; flex-direction:column; gap:4px; padding:0 18px; opacity:0; animation:textoSobe .5s 1.2s ease-out forwards}
@@ -262,6 +273,7 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 @keyframes chefeEntra{from{opacity:0; transform:translateX(60%) scale(1.4)} to{opacity:1; transform:none}}
 .cine-texto.chefe{animation-delay:.5s} .cine-texto.chefe b{color:#ff8a7a; font-size:34px}
 @media (prefers-reduced-motion: reduce){ .cine-raios{animation:none} }
+body.efReduzidos .cine-raios{animation:none}
 
 /* retratos das cartas: pixel nítido, na resolução da arte */
 .carta canvas.retrato-grande{image-rendering:auto}
@@ -278,10 +290,10 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .bau-titulo{margin-bottom:10px}
 .bau-arca .brilho-interno{opacity:0; transition:opacity .3s .1s} .bau-tela.aberto .bau-arca .brilho-interno{opacity:1}
 
-/* fonte: Cinzel (letras de pedra gravada, combina com o tema mitológico) nos títulos; Nunito (arredondada, legível em tela pequena) no resto */
-.painel h1,.painel h2,.bau-titulo,.cine-texto b,.intro-texto b,.carta b{font-family:"Cinzel",Georgia,serif; font-weight:800; letter-spacing:.3px}
+/* fonte: --fonte-titulo nos títulos, --fonte-texto no resto e --fonte-numero nos números (as famílias ficam só no :root) */
+.painel h1,.painel h2,.bau-titulo,.cine-texto b,.intro-texto b,.carta b{font-family:var(--fonte-titulo); font-weight:800; letter-spacing:.3px}
 .carta b{font-weight:600}
-.botao,.btn-hud,.circ{font-family:"Nunito",system-ui,sans-serif; font-weight:800}
+.botao,.btn-hud,.circ{font-family:var(--fonte-texto); font-weight:800}
 
 /* ovos do ninho: arte em alta resolução, proporção do ovo */
 .ovo canvas{width:20px; height:24px; image-rendering:auto} .ovo.anc canvas{width:25px; height:30px; image-rendering:auto}
@@ -300,7 +312,9 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 @keyframes criFlutua{from{margin-top:0} to{margin-top:-10px}}
 @keyframes brilhoPulsa{from{opacity:.55} to{opacity:1}}
 @media (prefers-reduced-motion: reduce){ .paralaxe .cam{animation:none!important} }
+body.efReduzidos .paralaxe .cam{animation:none!important}
 /* telas com fundo pintado (Santuário, fim de run) */
+#telaCartas{z-index:6} /* acima do "Nível N!" que pula na tela */
 #telaCartas.com-fundo{background-size:cover; background-position:center}
 /* celular em pé: painel do menu mais baixo e compacto, para a cena em camadas aparecer */
 @media (max-width:520px) and (orientation:portrait){
@@ -363,6 +377,10 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
   #cartasRodape{display:flex; gap:8px} #cartasRodape .botao{flex:1}
   #menuBotoes{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:8px}
   #menuBotoes .botao{margin-top:6px; padding:6px 10px; font-size:14px}
+  /* pausa: as 7 opções cabem sem rolar ("Sair e salvar" ficava escondido embaixo) */
+  #telaCartas.pausa .painel{padding:8px 14px 6px}
+  #telaCartas.pausa .cartas{gap:5px}
+  #telaCartas.pausa .carta{padding-top:6px; padding-bottom:6px}
 }
 
 /* retrato animado desenhado nos pixels reais da tela: o navegador não amplia de novo (era o que borrava) */
@@ -409,12 +427,13 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .carta.maldita b{color:#ff8a9a} .carta.maldita small{color:#ffb0b8} .carta.maldita i{color:#ff9a8a; font-style:normal}
 @keyframes maldita{from{box-shadow:0 0 8px #e0304a, inset 0 0 14px rgba(0,0,0,.5)} to{box-shadow:0 0 22px #ff4a6a, inset 0 0 14px rgba(0,0,0,.5)}}
 @media (prefers-reduced-motion: reduce){ .carta.maldita{animation:none} .cine-descoberta img{animation:none; filter:none} }
-.carta small .bom{color:#9ff0b8; font-weight:800} .carta small .custo{color:#ff9a8a; font-weight:800}
+body.efReduzidos .carta.maldita{animation:none} body.efReduzidos .cine-descoberta img{animation:none; filter:none}
+.carta small .bom{color:#9ff0b8; font-weight:800} .carta small .custo{color:#ff9a8a; font-weight:800} .carta small .ruim{color:#ff9a8a; font-weight:800}
 .cine-descoberta img{image-rendering:auto}
 
 /* subida de nível: "Nível X!" grande que entra com pulo e some subindo */
 .nivel-pop{position:absolute; left:0; right:0; top:38%; text-align:center; pointer-events:none; opacity:0; z-index:5;
-  font-family:"Cinzel",Georgia,serif; font-weight:800; font-size:34px; letter-spacing:1px; color:#fff3c4;
+  font-family:var(--fonte-titulo); font-weight:800; font-size:34px; letter-spacing:1px; color:#fff3c4;
   text-shadow:0 3px 0 #2a1a08, 0 0 18px rgba(255,200,80,.9), 0 0 40px rgba(255,180,60,.6)}
 .nivel-pop.vis{animation:nivelPop 1.3s cubic-bezier(.2,1.4,.4,1) forwards}
 @keyframes nivelPop{0%{opacity:0; transform:scale(.4)} 18%{opacity:1; transform:scale(1.15)} 30%{transform:scale(1)} 75%{opacity:1; transform:translateY(-8px)} 100%{opacity:0; transform:translateY(-26px)}}
@@ -423,7 +442,9 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .barra.xp > i::after{content:""; position:absolute; inset:0; background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent); background-size:40% 100%; background-repeat:no-repeat; animation:brilhoXp 1.8s linear infinite}
 @keyframes brilhoXp{from{background-position:-40% 0} to{background-position:140% 0}}
 .barra.xp.pulso{box-shadow:0 0 10px rgba(127,232,192,.9)}
+.barra.xp.guardado{box-shadow:0 0 10px #ffd34a} .barra.xp.guardado > i{background:linear-gradient(180deg,#ffe58a,#e0b040 60%,#a07818)}
 @media (prefers-reduced-motion: reduce){ .nivel-pop.vis{animation-duration:.01s} .barra.xp > i::after{animation:none} }
+body.efReduzidos .nivel-pop.vis{animation-duration:.01s} body.efReduzidos .barra.xp > i::after{animation:none}
 
 /* bolinhas do nível do poder nas cartas: cheias (já tem), brilhando (o que a carta dá) e vazias */
 .pips{display:flex; gap:3px; margin:2px 0 4px} .cartas.grade .pips{justify-content:center}
@@ -435,6 +456,7 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .carta.escolhida{animation:cartaEscolhida .28s ease-out forwards!important; z-index:2}
 @keyframes cartaEscolhida{to{transform:scale(1.06); filter:brightness(1.35); box-shadow:0 0 26px var(--rar,#ffd34a)}}
 @media (prefers-reduced-motion: reduce){ .pips i.novo{animation:none} }
+body.efReduzidos .pips i.novo{animation:none}
 
 /* ---------------------------------------------------------------- acabamento de menus */
 /* botões do menu com ícone à esquerda (pelo texto do botão) */
@@ -450,10 +472,11 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 /* painéis: brilho suave no título */
 .painel h2{background:linear-gradient(180deg,#fff6d8,#ffd370 70%,#d89a3a); -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none; filter:drop-shadow(0 2px 0 #0b0916) drop-shadow(0 0 10px rgba(255,200,90,.35))}
 @media (prefers-reduced-motion: reduce){ .carta.pode{animation:none} }
+body.efReduzidos .carta.pode{animation:none}
 
 /* resumo da run na tela de fim: barras de dano por fonte */
 .resumo-dano{margin:12px auto 2px;max-width:340px;text-align:left;font-size:13px;line-height:1.35}
-.resumo-dano .rd-titulo{font-family:"Cinzel",Georgia,serif;font-weight:600;color:#ffd98a;text-align:center;margin-bottom:6px;letter-spacing:.3px}
+.resumo-dano .rd-titulo{font-family:var(--fonte-titulo);font-weight:600;color:#ffd98a;text-align:center;margin-bottom:6px;letter-spacing:.3px}
 .resumo-dano .rd-linha{display:grid;grid-template-columns:128px 1fr 38px;align-items:center;gap:8px;margin:3px 0}
 .resumo-dano .rd-linha span{color:#d8d0ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* segundo bloco do resumo ("Quem carregou a run"): respiro em relação à dica de cima */
@@ -464,7 +487,260 @@ html.ui-acao .circ.pronto{animation:pulsaArte .9s infinite alternate}
 .resumo-dano .rd-nota{margin-top:7px;color:#bdb4d4;text-align:center}
 .resumo-dano .rd-nota b{color:#f2e7c9}
 /* combo menor e mais discreto: nas capturas ele tomava o meio de cima da tela em todo combate */
-.combo{font-size:20px} .combo small{font-size:10.5px; opacity:.85}
+.combo{font-size:20px} .combo small{font-size:12px; opacity:.85}
 /* relatório da partida (tela de fim): carta discreta e caixa de texto para copiar à mão quando o navegador não deixa */
 .carta.relatorio{opacity:.8; padding:6px 12px} .carta.relatorio b{font-size:13.5px}
 .relatorio-copiar{position:fixed; left:5%; right:5%; top:30%; height:40%; z-index:60; font:12px/1.3 monospace; color:#e8e2f4; background:#141022; border:1px solid var(--ouro); border-radius:8px; padding:8px}
+/* relógio nos 10 s antes do chefe */
+#tempo.urgente{color:#ff6a5a;animation:pulsoTempo .5s ease-in-out infinite alternate}
+@keyframes pulsoTempo{from{transform:scale(1)}to{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){#tempo.urgente{animation:none}}
+body.efReduzidos #tempo.urgente{animation:none}
+/* menos movimento: o clarão branco das cenas (eclosão, evolução) fica fraco */
+@media (prefers-reduced-motion:reduce){.cine-clarao{opacity:.15!important}}
+body.efReduzidos .cine-clarao{opacity:.15!important}
+/* modo Banir: as cartas que podem sair ficam marcadas em vermelho */
+.cartas.banindo .carta.banivel{outline:2px dashed #e0604f;outline-offset:-4px}
+
+/* rodapé da tela de nível: Sortear/Pular/Banir numa linha só e baixa (em retrato, três botões de 60 px empurravam as cartas) */
+#cartasRodape{display:flex; flex-wrap:wrap; gap:6px}
+#cartasRodape .botao.sec{flex:1 1 0; min-width:0; margin-top:6px}
+@media (orientation:portrait), (max-height:520px){
+  #cartasRodape .botao.sec{min-height:0!important; padding:6px 8px!important; font-size:13px}
+}
+/* baú: casa com prêmio raro pulsa na cor da raridade antes de parar */
+.casa.suspense{animation:suspense .28s ease-in-out infinite alternate}
+@keyframes suspense{to{box-shadow:0 0 16px var(--rar), inset 0 0 8px var(--rar)}}
+@media (prefers-reduced-motion: reduce){ .casa.suspense{animation:none; box-shadow:0 0 10px var(--rar)} }
+body.efReduzidos .casa.suspense{animation:none; box-shadow:0 0 10px var(--rar)}
+/* combo que cresce: a cor e o tamanho sobem em 25, 50 e 100 */
+.combo[data-n="1"]{color:#ffe08a}
+.combo[data-n="2"]{color:#ffb040; font-size:31px}
+.combo[data-n="3"]{color:#ff8a5a; font-size:34px; filter:drop-shadow(0 0 5px rgba(255,140,60,.5))}
+/* retrato de skin especial: brilho violeta (Épica) ou dourado pulsando (Lendária) */
+.retrato.skin-epico{box-shadow:0 0 7px rgba(196,138,255,.75),inset 0 0 8px rgba(196,138,255,.3)}
+.retrato.skin-lendario{box-shadow:0 0 9px rgba(255,211,74,.85),inset 0 0 9px rgba(255,211,74,.32);animation:skinLend 2.4s ease-in-out infinite}
+@keyframes skinLend{50%{box-shadow:0 0 15px rgba(255,211,74,1),inset 0 0 12px rgba(255,211,74,.45)}}
+@media (prefers-reduced-motion:reduce){.retrato.skin-lendario{animation:none}}
+body.efReduzidos .retrato.skin-lendario{animation:none}
+/* ---- recompensa na tela: combo que pipoca, brados, borda que esquenta, soma do golpe e moedas voando ---- */
+.combo .num{display:inline-block; font-size:calc(1em + var(--k,0) * .6em); animation:tic .16s ease-out; text-shadow:0 0 calc(var(--k,0) * 10px) currentColor}
+@keyframes tic{from{transform:scale(1.22)} to{transform:scale(1)}}
+.brado{position:absolute; left:0; right:0; top:calc(var(--hud-baixo,96px) + 58px); text-align:center; pointer-events:none; font-family:var(--fonte-titulo); font-size:22px; font-weight:800; letter-spacing:.04em; color:var(--c,#fff3c4); text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 12px var(--c,#fff3c4); opacity:0; z-index:3}
+.brado[data-g="1"]{font-size:27px} .brado[data-g="2"]{font-size:33px}
+.brado.vis{animation:brado 1.15s ease-out forwards}
+@keyframes brado{0%{opacity:0; transform:scale(2.2)} 12%{opacity:1; transform:scale(.92)} 22%{transform:scale(1.06)} 30%{transform:scale(1)} 75%{opacity:1} 100%{opacity:0; transform:translateY(-14px)}}
+.febre{position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .5s; z-index:1}
+.febre[data-n="1"]{opacity:.5; box-shadow:inset 0 0 60px rgba(255,200,70,.35)}
+.febre[data-n="2"]{opacity:.75; box-shadow:inset 0 0 80px rgba(255,150,50,.45); animation:febre 1.4s ease-in-out infinite}
+.febre[data-n="3"]{opacity:.9; box-shadow:inset 0 0 100px rgba(255,90,170,.5),inset 0 0 30px rgba(255,210,90,.4); animation:febre .9s ease-in-out infinite}
+@keyframes febre{50%{opacity:.45}}
+.soma-golpe{position:absolute; left:0; right:0; top:38%; text-align:center; pointer-events:none; opacity:0; z-index:3; color:#ffe08a; font-weight:800; font-size:30px; text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 14px rgba(255,200,80,.7)}
+.soma-golpe[data-g="1"]{font-size:36px} .soma-golpe[data-g="2"]{font-size:44px; color:#fff0a8}
+.soma-golpe small{display:block; font-size:13px; font-weight:600; color:var(--pergaminho,#f2e7c9); text-shadow:0 1px 0 rgba(0,0,0,.6)}
+.soma-golpe.vis{animation:soma 2.4s ease-out forwards}
+@keyframes soma{0%{opacity:0; transform:scale(.6)} 8%{opacity:1; transform:scale(1.12)} 16%{transform:scale(1)} 80%{opacity:1} 100%{opacity:0; transform:translateY(-18px) scale(.96)}}
+.combo-fim{position:absolute; left:0; right:0; top:calc(var(--hud-baixo,96px) + 6px); text-align:center; pointer-events:none; opacity:0; color:#c9c0d8; font-size:22px; font-weight:700; text-shadow:0 2px 0 rgba(0,0,0,.5); z-index:3}
+.combo-fim small{display:block; font-size:12px; color:#ffd34a}
+.combo-fim.cai{animation:comboCai 1.3s ease-in forwards}
+@keyframes comboCai{0%{opacity:1; transform:none} 35%{opacity:1; transform:translateY(4px) rotate(-3deg)} 100%{opacity:0; transform:translateY(60px) rotate(8deg)}}
+.moeda-voa{position:absolute; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; pointer-events:none; z-index:4; background:radial-gradient(circle at 35% 35%,#fff6c8,#ffd34a 45%,#b8861c); box-shadow:0 0 8px rgba(255,211,74,.8); transition:transform .5s cubic-bezier(.5,-0.3,.7,.5), opacity .5s}
+@media (prefers-reduced-motion:reduce){.combo .num,.febre,.combo-fim.cai{animation:none}.brado.vis{animation:somePisca 1.15s linear forwards}.soma-golpe.vis{animation:somePisca 2.4s linear forwards}}
+body.efReduzidos .combo .num,body.efReduzidos .febre,body.efReduzidos .combo-fim.cai{animation:none} body.efReduzidos .brado.vis{animation:somePisca 1.15s linear forwards} body.efReduzidos .soma-golpe.vis{animation:somePisca 2.4s linear forwards}
+@keyframes somePisca{0%,80%{opacity:1} 100%{opacity:0}}
+/* avisos abaixo do herói: o topo fica para o combo, o brado e a soma do golpe (antes o aviso cobria os três) */
+.toast{top:auto; bottom:calc(19% + 8px)}
+.soma-golpe{top:29%}
+/* ---- UI/HUD: faixa do chefe, nível à vista, contraste no chão claro, topo que esquenta e placar de fim ---- */
+/* com chefe ou mini vivo a barra dele fica logo abaixo do HUD (canvas, HUD_BAIXO + 24): combo, brado e queda do combo descem */
+body.com-chefe .combo{top:calc(var(--hud-baixo,96px) + 42px)}
+body.com-chefe .combo{line-height:1.15} body.com-chefe .combo small{display:inline; margin-left:6px} body.com-chefe.com-anuncio .brado{visibility:hidden} body.com-chefe .combo[data-n]{font-size:22px} body.com-chefe .combo .num{font-size:calc(1em + var(--k,0) * .25em)} /* com chefe o combo cresce pouco: abaixo dele vem o anúncio do golpe */
+body.com-chefe .brado{top:calc(var(--hud-baixo,96px) + 86px)} body.com-chefe .brado[data-g]{font-size:22px}
+body.com-chefe .combo-fim{top:calc(var(--hud-baixo,96px) + 46px)}
+.combo small .rec{font-weight:800; color:#ffd34a}
+/* nível à vista: selo "Nv 7" ao lado da barra de XP, "+2" com níveis guardados, e a barra brilha mais perto do nível */
+.linha-xp{display:flex; align-items:center; gap:5px; margin-top:6px}
+.linha-xp > .barra{flex:1; margin-top:0}
+.nv-hud,.nv-guard{font-size:10.5px; font-weight:800; line-height:13px; padding:0 6px; border-radius:7px; margin:-3px 0; white-space:nowrap}
+.nv-hud{color:#d8ffef; background:rgba(18,15,28,.8); border:1px solid rgba(127,232,192,.6); text-shadow:0 1px 0 #000}
+.nv-guard{color:#2a1a00; background:linear-gradient(180deg,#ffe58a,#e0b040); border:1px solid #fff0b0; animation:nvGuard .9s ease-in-out infinite alternate}
+.nv-guard:empty{display:none}
+@keyframes nvGuard{to{box-shadow:0 0 8px 1px #ffd34a}}
+.barra.xp.quase{box-shadow:0 0 10px rgba(127,232,192,.9); border-color:rgba(170,255,220,.75)}
+.barra.xp.quase > i{filter:brightness(1.3) saturate(1.15)}
+/* contraste sobre o chão claro: faixa escura translúcida atrás da linha de cima e contorno escuro nos textos pequenos */
+.hud-topo{isolation:isolate}
+.hud-topo::before{content:""; position:absolute; left:0; right:0; top:0; height:calc(env(safe-area-inset-top,0px) + 52px); z-index:-1; pointer-events:none; background:linear-gradient(180deg,rgba(10,8,18,.6),rgba(10,8,18,.34) 62%,rgba(10,8,18,0))}
+.lugar,.tempo,.combo small,.combo .cadeia,.retrato,.nv-hud,.chip{text-shadow:0 0 2px #0a0812,1px 1px 0 #0a0812,-1px 1px 0 #0a0812,1px -1px 0 #0a0812,-1px -1px 0 #0a0812}
+.lugar{opacity:1}
+/* borda = perigo, centro = prêmio: o combo aquece só um fio no topo da tela (a borda inteira ficava para o aviso de dano) */
+.febre{inset:0 0 auto 0; height:3px; z-index:2}
+.febre[data-n="1"]{opacity:.75; background:linear-gradient(90deg,transparent,#ffd870 20%,#ffd870 80%,transparent); box-shadow:0 0 10px 2px rgba(255,200,70,.55)}
+.febre[data-n="2"]{opacity:.9; background:linear-gradient(90deg,transparent,#ffa040 12%,#ffe08a 50%,#ffa040 88%,transparent); box-shadow:0 0 14px 3px rgba(255,150,50,.6)}
+.febre[data-n="3"]{opacity:1; background:linear-gradient(90deg,#ff5aaa,#ffd25a 50%,#ff5aaa); box-shadow:0 0 18px 4px rgba(255,90,170,.6)}
+/* tela de nível: o título bate como carimbo ("NÍVEL 7"); só CSS */
+#cartasTitulo.carimbo{display:table; margin:2px auto 8px; padding:.14em 14px 0 calc(14px + .14em); border:2px solid rgba(255,211,112,.8); border-radius:6px; box-shadow:inset 0 0 0 2px rgba(11,9,22,.6), 0 0 14px rgba(255,200,90,.25); text-transform:uppercase; letter-spacing:.14em; font-size:26px; animation:carimbo .45s cubic-bezier(.2,1.5,.4,1) both}
+#cartasTitulo.carimbo::after{display:none}
+@keyframes carimbo{0%{opacity:0; transform:scale(2.3) rotate(-8deg)} 55%{opacity:1; transform:scale(.93) rotate(-2deg)} 100%{transform:scale(1) rotate(-2deg)}}
+@media (max-height:500px) and (orientation:landscape){ #cartasTitulo.carimbo{font-size:21px} }
+/* placar da tela de fim: linhas entram com o número contando; Essência como conta; barra contra o recorde */
+.placar{display:block; max-width:360px; margin:4px auto 2px; text-align:left}
+@media (max-height:500px) and (orientation:landscape){ .placar{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:22px; max-width:520px} .pl-total{grid-column:1/-1} }
+.placar .pl-linha{display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:2px 4px; border-bottom:1px dashed rgba(214,171,79,.22); opacity:0; transform:translateX(-10px); transition:opacity .18s, transform .18s}
+.placar .pl-linha.vis{opacity:1; transform:none}
+.placar .pl-linha > span{color:#d8d0ea; font-size:14px}
+.placar .pl-linha b{font-size:18px; color:#fff1cf; font-variant-numeric:tabular-nums}
+.placar .pl-linha em{font-style:normal; font-size:11px; font-weight:800; color:#ffd34a}
+.placar .pl-total{opacity:0; transition:opacity .2s} .placar .pl-total.vis{opacity:1}
+.pl-total{display:block; margin-top:6px; padding:5px 8px 4px; border:1px solid rgba(214,171,79,.45); border-radius:8px; background:rgba(214,171,79,.07)}
+.pl-total .pl-linha{border:0; padding:0}
+.pl-total .pl-linha b{font-size:24px; color:#ffe6a6}
+.pl-conta{display:block; font-size:12.5px; color:#cfc6e0; text-align:right}
+.pl-total .pl-linha ~ *{transition:opacity .25s} .pl-total .pl-linha:not(.vis) ~ *{opacity:0}
+.pl-conta i{font-style:normal; color:#ffd98a}
+.pl-barra{display:block; position:relative; height:8px; margin:5px 0 3px; border-radius:4px; background:rgba(255,255,255,.1)}
+.pl-barra::before{content:""; position:absolute; left:0; top:0; bottom:0; width:0; border-radius:4px; background:linear-gradient(90deg,#d6ab4f,#ffe58a); transition:width .6s ease-out}
+.placar.pronto .pl-barra::before{width:var(--w,0)}
+.pl-barra i{position:absolute; top:-3px; bottom:-3px; width:2px; margin-left:-1px; background:#f2e7c9; box-shadow:0 0 3px #000}
+.pl-rec{display:block; font-size:11.5px; color:#bdb4d4; text-align:right}
+.pl-nota{display:block; font-size:12.5px; margin-top:6px}
+.pl-det{display:block; max-width:380px; margin:4px auto 0; text-align:left}
+.pl-det summary{cursor:pointer; list-style:none; text-align:center; color:#ffd98a; font-size:13px; font-weight:700; padding:4px}
+.pl-det summary::-webkit-details-marker{display:none}
+.pl-det summary::before{content:"▸ "} .pl-det[open] summary::before{content:"▾ "}
+.pl-det .resumo-dano{margin-top:4px}
+/* botões da tela de fim sempre à vista, presos no rodapé do painel (o placar e os detalhes rolam por trás) */
+#telaCartas.fim .cartas{position:sticky; bottom:0; z-index:2; margin-top:6px; padding:8px 0 2px; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); background:linear-gradient(180deg,rgba(23,20,44,0),rgba(23,20,44,.97) 10px)}
+#telaCartas.fim .carta{padding:7px 10px}
+#telaCartas.fim .carta small{font-size:11.5px}
+@media (max-height:500px) and (orientation:landscape){ #telaCartas.fim .carta small{display:none} #telaCartas.fim .cartas{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))} }
+@media (prefers-reduced-motion:reduce){ #cartasTitulo.carimbo,.nv-guard{animation:none} .placar .pl-linha,.pl-barra::before{transition:none} }
+body.efReduzidos #cartasTitulo.carimbo,body.efReduzidos .nv-guard{animation:none} body.efReduzidos .placar .pl-linha,body.efReduzidos .pl-barra::before{transition:none}
+/* recarga dos botões de ação em anel (--p de 0 a 1, posto em hud()); pronto: o anel some e o botão dá um estouro só
+   (antes pulsava sem parar e disputava o olhar com o combate) */
+.circ i{display:none}
+.circ::after{content:""; position:absolute; inset:0; border-radius:50%; pointer-events:none; background:conic-gradient(var(--anel,#ffd34a) calc(var(--p,1) * 1turn), rgba(10,8,18,.6) 0); -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px)); mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px)); transition:opacity .2s}
+.circ.esq::after{--anel:#9fe8e0} .circ.comb::after{--anel:#d9a0ff}
+.circ.ult.pronto::after,.circ.comb.pronto::after,#btnEsq.cheio::after{opacity:0}
+.circ.pronto,html.ui-acao .circ.pronto{animation:estouro .55s ease-out 1}
+.circ.ult.pronto{box-shadow:0 0 12px 2px rgba(255,211,74,.55)} .circ.comb.pronto:not(.carregado){box-shadow:0 0 10px 1px rgba(217,160,255,.5)}
+html.ui-acao .circ.ult.pronto,html.ui-acao .circ.comb.pronto:not(.carregado){box-shadow:none; filter:drop-shadow(0 0 8px rgba(255,211,74,.7))}
+@keyframes estouro{0%{transform:scale(1)} 35%{transform:scale(1.2); filter:brightness(1.6) drop-shadow(0 0 16px #ffe58a)} 100%{transform:scale(1)}}
+/* selo da tecla (ou do botão do controle) em cada botão de ação; no toque não aparece */
+.tecla{position:absolute; top:3px; left:50%; transform:translateX(-50%); font-size:8.5px; line-height:11px; font-weight:800; padding:0 4px; border-radius:4px; color:#f2e7c9; background:rgba(10,8,18,.78); border:1px solid rgba(242,231,201,.35); pointer-events:none; white-space:nowrap}
+.tecla::after{content:attr(data-pc)} body.controle .tecla::after{content:attr(data-pad)}
+body.controle .tecla{border-radius:50%; width:13px; padding:0; text-align:center}
+@media (hover:none) and (pointer:coarse){ body:not(.controle) .tecla{display:none} }
+@media (prefers-reduced-motion:reduce){ .circ.pronto,html.ui-acao .circ.pronto{animation:none} }
+body.efReduzidos .circ.pronto,html.ui-acao body.efReduzidos .circ.pronto{animation:none}
+/* títulos com letra em degradê (background-clip:text): o acento de "VITÓRIA!" era cortado no alto da caixa */
+.painel h2{padding-top:.14em; line-height:1.25}
+@media (prefers-reduced-motion:reduce){ .placar .pl-total{transition:none} }
+body.efReduzidos .placar .pl-total{transition:none}
+/* ---- Ira dos Reinos: Mesa dos Juramentos (08k_ira.ts) ---- */
+.cartas.mesa-ira{gap:7px}
+.ira-linha{display:grid; grid-template-columns:40px minmax(0,1fr) auto 40px; grid-template-rows:auto auto; column-gap:9px; align-items:center; padding:8px 9px; border-radius:10px; background:linear-gradient(180deg,rgba(40,30,52,.82),rgba(20,16,32,.82)); border:1px solid rgba(214,171,79,.28); transition:border-color .2s, box-shadow .2s}
+.ira-linha.ativa{border-color:rgba(255,96,72,.8); box-shadow:0 0 12px rgba(255,80,60,.28), inset 0 0 14px rgba(255,80,60,.12)}
+.ira-linha .ira-menos{grid-column:1; grid-row:1 / 3} .ira-linha .ira-mais{grid-column:4; grid-row:1 / 3}
+.ira-linha .ira-nome{grid-column:2; grid-row:1 / 3; min-width:0}
+.ira-nome b{display:block; color:#ffe6a6; font-size:15px} .ira-nome small{display:block; color:#cfc4dc; font-size:12.5px; margin-top:2px}
+.ira-linha.ativa .ira-nome b{color:#ffb39a}
+.ira-nome .ira-pts{font-size:11px; font-weight:700; color:#ff9a78; margin-left:4px; white-space:nowrap}
+.ira-pips{grid-column:3; grid-row:1 / 3; display:flex; gap:4px; justify-content:flex-end}
+.ira-pips i{width:10px; height:10px; transform:rotate(45deg); background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.ira-pips i.tem{background:#ff6a4a; box-shadow:0 0 6px rgba(255,100,70,.85)}
+.ira-menos,.ira-mais{width:40px; height:40px; border-radius:50%; font:inherit; font-size:22px; font-weight:800; line-height:1; cursor:pointer; color:#fff1cf; background:rgba(60,44,80,.9); border:1.5px solid rgba(214,171,79,.6)}
+.ira-mais:not([disabled]){border-color:#ff7a5a; background:radial-gradient(circle at 40% 35%,#8a3428,#4a1a1e)}
+.ira-menos[disabled],.ira-mais[disabled]{opacity:.3; cursor:default}
+.ira-total{flex:1 1 100%; text-align:center; margin-top:2px; font-size:14px; color:#e8dcc0} .ira-total b{color:#ff8a66; font-size:19px; text-shadow:0 0 10px rgba(255,90,60,.5)}
+/* o rodapé da Mesa (total e Jurar) fica preso embaixo da rolagem */
+#cartasRodape:has(.ira-total){position:sticky; bottom:0; z-index:2; padding:8px 0 4px; background:linear-gradient(180deg,rgba(18,14,30,.6),rgba(18,14,30,.97) 22%)}
+#cartasRodape:has(.ira-total) .botao{flex:1 1 0; min-width:0; margin-top:4px}
+.ira-recordes{display:flex; flex-wrap:wrap; justify-content:center; gap:4px 12px; font-size:12.5px; color:#cfc4dc}
+.ira-recordes small{flex-basis:100%; text-align:center; color:#a99fba} .ira-recordes b{color:#ffd34a}
+.ira-fim{color:#ff9a78; font-weight:800}
+#cartasRodape .botao.sec.ira-botao{flex:1 1 100%; color:#ffc2a8}
+/* rodapé da tela de nível com 3 botões (Sortear, Pular, Banir): cada um numa linha própria quando não cabe, sem quebrar palavra por palavra */
+#cartasRodape .botao.sec{flex:1 1 auto; white-space:nowrap}
+/* ---- letreiros: um só sistema de letra para o que aparece por cima do combate ----
+   títulos (combo, brado, queda do combo) na fonte de título e números na de número, sempre com contorno escuro fechado (lê em
+   qualquer chão); a faixa do chefe foi para baixo (canvas), então com chefe nada desce para a altura do herói */
+:root{--contorno:1.5px 0 0 #120f1c,-1.5px 0 0 #120f1c,0 1.5px 0 #120f1c,0 -1.5px 0 #120f1c,1.2px 1.2px 0 #120f1c,-1.2px 1.2px 0 #120f1c,1.2px -1.2px 0 #120f1c,-1.2px -1.2px 0 #120f1c}
+.combo{font-family:var(--fonte-titulo); font-weight:800; letter-spacing:.02em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 12px rgba(0,0,0,.45)}
+.combo .rot{font-size:.62em; letter-spacing:.1em; color:#e8dcc0; vertical-align:.12em}
+.combo .num{font-family:var(--fonte-numero); font-weight:900; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 calc(var(--k,0) * 12px) currentColor}
+.combo small,.combo .cadeia{font-family:var(--fonte-texto); font-weight:800; letter-spacing:0; text-shadow:var(--contorno)}
+.combo[data-n="3"]{filter:none}
+.brado{font-family:var(--fonte-titulo); font-weight:800; letter-spacing:.03em; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 16px var(--c,#fff3c4)}
+.combo-fim{font-family:var(--fonte-titulo); font-weight:800; text-shadow:var(--contorno),0 3px 0 #120f1c}
+.combo-fim small{font-family:var(--fonte-texto); text-shadow:var(--contorno)}
+.soma-golpe{font-weight:900; text-shadow:var(--contorno),0 3px 0 #120f1c,0 0 14px rgba(255,200,80,.6)}
+.nivel-pop{text-shadow:var(--contorno),0 3px 0 #2a1a08,0 0 18px rgba(255,200,80,.8)}
+@media (min-width:600px){
+  body.com-chefe .combo{top:calc(var(--hud-baixo,96px) + 4px); line-height:normal}
+  body.com-chefe .combo small{display:block; margin-left:0}
+  body.com-chefe .combo-fim{top:calc(var(--hud-baixo,96px) + 6px)}
+  body.com-chefe .brado{top:calc(var(--hud-baixo,96px) + 58px)}
+}
+/* celular deitado: o herói fica logo abaixo do HUD. O combo e o brado vão para a direita (embaixo do selo de nível), a soma do
+   golpe e o "Nível N" ficam numa linha só no alto, e o aviso do chefe vai para baixo (canvas) */
+@media (max-height:500px) and (orientation:landscape){
+  .combo,body.com-chefe .combo{left:auto; right:12px; top:calc(var(--hud-baixo,96px) + 2px); text-align:right; font-size:18px}
+  .combo[data-n="2"],.combo[data-n="3"],body.com-chefe .combo[data-n]{font-size:21px}
+  .combo .num,body.com-chefe .combo .num{font-size:calc(1em + var(--k,0) * .3em)}
+  .combo small,body.com-chefe .combo small{display:block; margin-left:0}
+  .combo[style*="--t"]::after{margin:3px 0 0 auto}
+  .brado,body.com-chefe .brado{left:auto; right:12px; text-align:right; transform-origin:right center}
+  .brado,.brado[data-g="1"],.brado[data-g="2"],body.com-chefe .brado[data-g]{font-size:18px}
+  .brado,body.com-chefe .brado{top:calc(var(--hud-baixo,96px) + 40px)}
+  .combo-fim,body.com-chefe .combo-fim{left:auto; right:12px; text-align:right; top:calc(var(--hud-baixo,96px) + 2px); font-size:18px}
+  .soma-golpe{top:calc(var(--hud-baixo,96px) + 2px); font-size:24px}
+  .nivel-pop{top:calc(var(--hud-baixo,96px) + 4px); font-size:26px}
+  .toast{bottom:100px}
+}
+/* Mesa dos Juramentos: o rodapé preso é opaco; a lista passa por baixo dele sem texto vazando */
+#cartasRodape:has(.ira-total){background:#120e1e; box-shadow:0 -14px 14px -2px #120e1e; border-top:1px solid rgba(255,106,74,.25); padding-top:10px}
+/* ---- rodada 8: a Mesa se anuncia, chip da Ira, coluna da direita do celular deitado com folga dos anéis e letreiros soltos
+   no mesmo sistema (fonte de título, texto pesado, contorno escuro fechado) ---- */
+/* Ira dos Reinos na run: chip nas cores da Mesa */
+.chip.ira{color:#ffc2a8; border-color:#ff6a4a; background:rgba(58,20,18,.8); font-weight:800}
+/* botão da Mesa: "Ira N" em destaque e selo "novo" até a primeira visita */
+.ira-botao{position:relative; overflow:visible}
+.ira-botao b{color:#ff8a66; font-weight:900}
+.ira-botao.nova::after{content:"novo"; position:absolute; top:-8px; right:12px; padding:0 7px; border-radius:999px; font:900 10px/15px var(--fonte-texto); letter-spacing:.06em; text-transform:uppercase; color:#fff4ea; background:#ff6a4a; box-shadow:0 0 0 1.5px #120f1c,0 0 10px rgba(255,106,74,.7); text-shadow:none; animation:seloNovo 1.2s ease-in-out infinite alternate}
+@keyframes seloNovo{to{box-shadow:0 0 0 1.5px #120f1c,0 0 18px rgba(255,106,74,1)}}
+@media (prefers-reduced-motion:reduce){ .ira-botao.nova::after{animation:none} }
+body.efReduzidos .ira-botao.nova::after{animation:none}
+/* tela de fim: a Mesa que acabou de abrir, numa linha própria no centro */
+.pl-mesa{display:block; width:max-content; max-width:100%; margin:7px auto 0; padding:3px 12px; border:1px solid rgba(255,106,74,.6); border-radius:999px; background:rgba(255,106,74,.1); color:#ffc2a8; font-size:13px; font-weight:800; text-align:center}
+/* Aliança: com a Mesa aberta a roda encolhe um pouco e o botão da Mesa fica à vista sem rolar (em 1280×720) */
+#telaCartas:has(.ira-botao) .roda-pacto{width:min(100%,360px,max(170px,100dvh - 400px))}
+/* avisos em caixa: mesma letra do resto (texto pesado, destaque em dourado) */
+.toast{font-weight:700; font-size:13.5px; border-color:rgba(214,171,79,.75)} .toast b{color:#ffe6a6}
+@media (max-height:500px) and (orientation:landscape){
+  /* Aliança: o botão da Mesa vai para a coluna ao lado da roda (o rodapé fica abaixo da dobra) */
+  #telaCartas:has(.ira-botao) .roda-pacto{width:min(100%,max(170px,100dvh - 150px))}
+  .roda-info .ira-botao{display:block; width:100%; margin:14px 0 0}
+  /* Mesa: Jurar e Desfazer numa linha só (o rodapé preso tomava quase metade da tela) */
+  #cartasRodape:has(.ira-total){padding-top:6px}
+  #cartasRodape:has(.ira-total) .ira-total{font-size:13px} #cartasRodape:has(.ira-total) .ira-total b{font-size:17px}
+  #cartasRodape:has(.ira-total) .botao,#cartasRodape:has(.ira-total) .botao.sec{flex:1 1 0; min-height:0!important; padding:7px 10px!important; margin-top:2px}
+  /* coluna da direita: começa logo abaixo do selo "Nv" (os chips param antes dela), o combo fica em duas linhas (número; XP,
+     recorde e reações juntos) e o brado, menor, cabe acima dos anéis com folga (o resto o hud() tira da frente) */
+  .chips{max-width:calc(100% - 250px)}
+  .combo,body.com-chefe .combo{top:calc(var(--hud-xp,78px) + 4px); line-height:1.04}
+  .combo[style*="--t"]::after{margin-top:2px}
+  .combo small,body.com-chefe .combo small,.combo .cadeia{display:inline; margin:0}
+  .combo small::before{content:"\A"; white-space:pre}
+  .combo small + .cadeia::before{content:" · "; color:#e8dcc0}
+  .combo-fim,body.com-chefe .combo-fim{top:calc(var(--hud-xp,78px) + 4px)}
+  .brado,.brado[data-g="1"],.brado[data-g="2"],body.com-chefe .brado[data-g]{font-size:16px; line-height:1.15}
+  /* faixa da conquista no alto: "Nível N!" e soma do golpe descem para baixo dela */
+  body.com-conquista .nivel-pop,body.com-conquista .soma-golpe{top:calc(var(--hud-baixo,96px) + 56px)}
+}
+/* fontes: a Alegreya Sans usa algarismos de texto por padrão; no jogo todo número fica alinhado. Os números grandes (placar,
+   soma do golpe, tempo, Essência) usam a fonte de número, a mesma do dano no canvas */
+body{font-variant-numeric:lining-nums}
+.placar .pl-linha b,.pl-total .pl-linha b,.soma-golpe b,.tempo,.ess-hud,.conta-ess{font-family:var(--fonte-numero); font-variant-numeric:tabular-nums}
+/* Aliança: as reações ficam na mesma linha de "Reações:" (o negrito da roda era um bloco) */
+.roda-info small b{display:inline; font-size:inherit}

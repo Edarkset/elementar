@@ -16,13 +16,13 @@ import { efeitosReduzidos } from "./02_combate.js";
 import { CEL, frio, hash2, pontilhar, soloNatural } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { bolhaCor } from "./07_cenario.js";
-import { dirSol, luzDominante } from "./08g_luz.js";
+import { dirSol, luzDominante, luzesDoQuadro, nLuzes } from "./08g_luz.js";
 import { chao } from "./10_desenho.js";
 // ================================================================ relógio visual (segue o relógio do mapa: pausa para junto)
 let carimbosProntos = false;
 function assarCarimbos() {
   texturaAO();
-  for (let k = 0; k < 5; k++) for (let v = 0; v < 3; v++) carimbo(k, v);
+  for (let k = 0; k < 5; k++) for (let v = 0; v < (k === POCA ? 9 : 3); v++) carimbo(k, v);
   for (let v = 0; v < 3; v++) carimboLuz(v);
 }
 let vivoJ = null,
@@ -339,6 +339,27 @@ const SOMB_TETO = 48,
   SOMB_TETO_HORDA = 20;
 let sombQuadro = -1,
   sombN = 0;
+/** há alguma luz forte (dom × força ≥ 0,22, a mesma régua do limiar abaixo) ao alcance deste pé? */
+function luzForteAlcance(x, y, p) {
+  const Ls = luzesDoQuadro();
+  for (let i = 0; i < nLuzes; i++) {
+    const l = Ls[i];
+    if (l.dom * l.forca < 0.22 || l.quem === p) continue;
+    const dx = x - l.x,
+      dy = y - l.y,
+      alc = l.r * 1.3;
+    if (dx * dx + dy * dy < alc * alc) return true;
+  }
+  return false;
+}
+function voltarAoSol(o, sol) {
+  const k = J.t - o.t > 0.5 ? 1 : efeitosReduzidos() ? 0.1 : 0.12;
+  o.sx += (sol.sx - o.sx) * k;
+  o.sy += (sol.sy - o.sy) * k;
+  o.h += (1 - o.h) * k;
+  o.f += (1 - o.f) * k;
+  o.t = J.t;
+}
 /** direção, altura (×) e força (×) da sombra longa de um objeto com o pé em (x, yPe) no mundo; null = só o sol/lua */
 export function sombraObjeto(p, x, yPe) {
   if (!ligado()) return null;
@@ -348,6 +369,13 @@ export function sombraObjeto(p, x, yPe) {
   }
   const sol = dirSol();
   let o = SOMB_OBJ.get(p);
+  // sem luz forte ao alcance: nem entra no teto (o teto valia pela ordem de desenho e deixava de fora quem vinha depois)
+  const forte = luzForteAlcance(x, yPe, p);
+  if (!forte) {
+    if (!o) return null;
+    if (o.t !== J.t) voltarAoSol(o, sol);
+    return o.f > 0.995 && Math.abs(o.sx - sol.sx) + Math.abs(o.sy - sol.sy) < 0.01 ? null : o;
+  }
   if (sombN >= (J.inimigos.length > 110 ? SOMB_TETO_HORDA : SOMB_TETO)) return o && o.t > J.t - 0.5 ? o : null;
   sombN++;
   const L = (UNIV[R.universo] || {}).luz || {},
@@ -787,12 +815,18 @@ function carimboLuz(v) {
 }
 // carimbos assados a KC px por pixel de mundo, com borda macia em degradê (desenhados com suavização: a marca é luz e mancha, não bloco)
 const KC = 3;
+// poças em 3 tamanhos (variação v = forma + 3 × tamanho): desenhadas sem escala, para a borda ficar na grade do mundo
+const POCA_RB = [5, 6.5, 8],
+  POCA_R0 = [9, 11, 13];
+function vPoca(d) {
+  return (d.v % 3) + 3 * (d.esc < 0.95 ? 0 : d.esc < 1.2 ? 1 : 2);
+}
 /** tamanho do carimbo em pixels de mundo */
 function tamC(c) {
   return c.width / KC;
 }
 function assarCarimbo(k, v, luz) {
-  const R0 = k === RAIO ? 11 : k === GEADA ? 9 : k === POCA ? 9 : 8,
+  const R0 = k === RAIO ? 11 : k === GEADA ? 9 : k === POCA ? POCA_R0[Math.floor(v / 3)] : 8,
     T = R0 * 2 + 1,
     c = document.createElement("canvas");
   c.width = c.height = T * KC;
@@ -925,53 +959,40 @@ function assarCarimbo(k, v, luz) {
     mancha(10, 22, 34, 0.3, R0, 0.62, 4);
     mancha(200, 228, 255, 0.22, 1.6, 0.6, 1);
   } else {
-    // poça: água parada, escura e fria, com borda definida; em volta a neve/terra encharcada; o céu e a luz refletidos
-    const lobos = [];
-    for (let i = 0; i < 5; i++) {
-      const an = (i / 4) * 6.283 + hash2(i, v, sem) * 1.2,
-        dd = i === 0 ? 0 : R0 * (0.28 + 0.18 * hash2(i, 3, sem)),
-        rr = R0 * (i === 0 ? 0.56 : 0.26 + 0.14 * hash2(i, 5, sem));
-      lobos.push([cx + Math.cos(an) * dd, cy + Math.sin(an) * dd * 0.58, rr]);
-    }
-    const corpo = (dx, dy) => {
-      g.beginPath();
-      for (const [x, y, r] of lobos) {
-        g.moveTo(x + dx + r, y + dy);
-        g.ellipse(x + dx, y + dy, r, r * 0.58, 0, 0, 6.283);
+    // poça: superfície plana e molhada, desenhada pixel a pixel na grade do mundo (borda irregular em degraus de 1 px).
+    // Água translúcida (a neve aparece por baixo), o céu refletido numa faixa diagonal larga, uma sombra fina na margem
+    // de cima (a água fica abaixo da neve) e um anel largo de neve encharcada, cinza-azulado, em volta. Sem lábio claro
+    // nem risco de brilho: os dois davam volume de pedra
+    const Rb = POCA_RB[Math.floor(v / 3)],
+      f1 = hash2(v, 1, sem) * 6.283,
+      f2 = hash2(v, 2, sem) * 6.283,
+      borda = (i, j) => {
+        const dx = i + 0.5 - cx,
+          dy = (j + 0.5 - cy) / 0.6,
+          an = Math.atan2(dy, dx),
+          rad = Rb * (1 + 0.16 * Math.sin(2 * an + f1) + 0.09 * Math.sin(3 * an + f2) + (hash2(i, j, sem) - 0.5) * 0.12);
+        return Math.hypot(dx, dy) / rad; // < 1 dentro da água
+      },
+      px = (i, j, cor) => {
+        g.fillStyle = cor;
+        g.fillRect(i, j, 1, 1);
+      };
+    g.setTransform(KC, 0, 0, KC, 0, 0);
+    for (let j = 0; j < T; j++)
+      for (let i = 0; i < T; i++) {
+        const e = borda(i, j);
+        if (e >= 1) {
+          if (e < 1.6) px(i, j, rgba(92, 112, 138, +(0.36 * (1 - (e - 1) / 0.6)).toFixed(3))); // neve encharcada
+          continue;
+        }
+        px(i, j, "rgba(36,70,110,0.35)"); // água: a neve aparece por baixo
+        // céu refletido: faixa diagonal larga, mais clara no meio
+        const u = (i + 0.5 - cx + (j + 0.5 - cy) * 1.1) / Rb,
+          fx = Math.abs(u + 0.1);
+        if (fx < 0.42) px(i, j, fx < 0.28 ? "rgba(206,230,250,0.42)" : "rgba(206,230,250,0.2)");
+        // margem de cima afundada: o primeiro pixel de água abaixo da neve fica na sombra da borda
+        if (borda(i, j - 1) >= 1) px(i, j, "rgba(30,48,72,0.38)");
       }
-    };
-    mancha(56, 86, 116, 0.22, R0, 0.6, 4, 0.5); // borda úmida, macia
-    mancha(24, 46, 70, 0.3, R0 * 0.82, 0.58, 4, 0.6); // a água desce macia até a borda (sem contorno de adesivo)
-    g.fillStyle = "rgba(214,238,255,0.3)"; // lábio de baixo pegando luz
-    corpo(0.2, 0.55);
-    g.fill();
-    const gr = g.createLinearGradient(0, cy - R0 * 0.5, 0, cy + R0 * 0.5);
-    gr.addColorStop(0, "rgba(16,34,56,0.58)");
-    gr.addColorStop(1, "rgba(30,58,88,0.48)");
-    g.fillStyle = gr;
-    corpo(0, 0);
-    g.fill();
-    g.save();
-    corpo(0, 0);
-    g.clip();
-    // céu refletido: faixa clara e fria do lado de cima
-    const ce = g.createRadialGradient(cx - R0 * 0.2, cy - R0 * 0.3, 0, cx - R0 * 0.2, cy - R0 * 0.3, R0 * 0.55);
-    ce.addColorStop(0, "rgba(130,172,214,0.4)");
-    ce.addColorStop(1, "rgba(130,172,214,0)");
-    g.fillStyle = ce;
-    g.fillRect(0, 0, T, T);
-    g.restore();
-    g.strokeStyle = "rgba(236,248,255,0.7)"; // reflexo da luz
-    g.lineWidth = 0.6;
-    g.beginPath();
-    g.moveTo(cx - 3, cy - 1.6);
-    g.lineTo(cx + 0.5, cy - 2);
-    g.stroke();
-    g.lineWidth = 0.45;
-    g.beginPath();
-    g.moveTo(cx + 1.8, cy - 2.1);
-    g.lineTo(cx + 2.6, cy - 2.2);
-    g.stroke();
   }
   return c;
 }
@@ -997,6 +1018,7 @@ function novoDec(k, x, y, esc) {
       const idade = J.t - d.t0;
       d.t0 = idade >= d.ent ? J.t - d.ent : Math.max(d.t0, J.t + atraso);
       d.esc = Math.min(1.35, d.esc + 0.08);
+      if (k === POCA) d.v = vPoca(d);
       decSujo = true;
       return;
     }
@@ -1019,6 +1041,7 @@ function novoDec(k, x, y, esc) {
   d.ent = atraso > 0 ? 0.35 : 0.12; // depois do clarão a fuligem assenta devagar
   d.dur = DUR_DEC[k];
   d.esc = esc;
+  if (k === POCA) d.v = vPoca(d);
   decSujo = true;
 }
 // solo de uma célula só para ler (soloEm também apaga e troca registros vencidos; aqui nada do mapa é escrito)
@@ -1131,10 +1154,11 @@ function redesenharDec(ox, oy) {
 }
 function desenharCarimbo(d, k) {
   if (!DG) return;
-  const c = carimbo(k, d.v),
-    s = tamC(c) * d.esc,
-    x = d.x - dAx - s / 2,
-    y = d.y - dAy - s / 2;
+  const poca = k === POCA, // a poça já vem no tamanho certo: sem escala e em pixel inteiro (grade do mundo)
+    c = carimbo(k, d.v),
+    s = tamC(c) * (poca ? 1 : d.esc),
+    x = poca ? Math.round(d.x - s / 2) - dAx : d.x - dAx - s / 2,
+    y = poca ? Math.round(d.y - s / 2) - dAy : d.y - dAy - s / 2;
   DG.drawImage(c, x, y, s, s);
   // marca os blocos cobertos
   const b0 = Math.max(0, Math.floor(x / BLOCO)),

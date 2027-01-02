@@ -4,6 +4,7 @@ import "./08l_cenario_vivo.js"; // ordem de carga: o módulo anterior primeiro (
 import {
   agendar,
   ativos,
+  baseHi,
   branco,
   COR,
   ctx,
@@ -53,7 +54,7 @@ import { celulaArte, desenharSprite, folhaArte, folhaU, versaoHi } from "./07c_c
 import { contornoLeitura } from "./08_horda.js";
 import { evento } from "./08e_conquistas.js";
 import { rimLuz, silhuetaSuave, sombraProjetada, sombraProjetadaLote, sombraProjetadaPrep } from "./08g_luz.js";
-import { bala, criarProp, feriJogador, perigo, silhuetaBrilho } from "./09b_chefes.js";
+import { bala, criarProp, feriJogador, perigo } from "./09b_chefes.js";
 // ================================================================ criaturas: inimigos comuns, mini-chefes e chefes
 // Cada inimigo vem de dados/fonte_combate.py: corpo, jeito de andar, golpe, derrota, mania e detalhes.
 // Os sprites são pintados pixel a pixel por tipo de corpo, com quadros de caminhada, ataque, dor e piscada.
@@ -2325,8 +2326,10 @@ export function desenharBrilhoCadaveres() {
       lg.save();
       lg.translate(v.x, v.y);
       if (v.flip) lg.scale(-1, 1);
-      lg.globalAlpha = 0.22 * v.a;
-      lg.drawImage(silhuetaBrilho(v.spr, "#ffffff"), -v.w / 2, -v.h, v.w, v.h);
+      // como o inimigo vivo (desenharBrilhoInimigos): um pouco da própria arte, não branco (0,22 de branco o deixava mais
+      // aceso que os vivos e lavado de lilás, sem a tinta)
+      lg.globalAlpha = 0.1 * v.a;
+      lg.drawImage(baseHi(v.spr), -v.w / 2, -v.h, v.w, v.h);
       lg.restore();
     }
     lg.globalCompositeOperation = "source-over";

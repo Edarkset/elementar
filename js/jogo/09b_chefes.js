@@ -1006,16 +1006,32 @@ export function silhuetaBrilho(spr, cor) {
 // aura do brilho noturno: um halo macio de largura fixa em volta da silhueta, com o corpo recortado de dentro, pintado na cor.
 // Somada por cima do sprite (depois da luz), a aura de antes (a silhueta inteira ampliada) lavava o inimigo de rosa/lilás e
 // apagava a tinta; assim ela só acende em volta. Assada uma vez por quadro de arte e largura (p: pixels da versão nítida), a
-// partir da máscara branca (sem ler a imagem de novo): 3 anéis de 8 cópias deslocadas, mais fortes perto do corpo
-export function auraBrilho(spr, cor, p) {
+// partir da máscara branca (sem ler a imagem de novo): 3 anéis de 8 cópias deslocadas, mais fortes perto do corpo. Tudo a 1/3
+// da versão nítida (AURA_RED) e ampliado com suavização no desenho: o halo é macio, e o custo e a memória caem ~9×. Sem
+// `assar`, devolve só a que já está pronta (null se não houver)
+const AURA_RED = 3;
+let AURA_MASC = null;
+export function auraBrilho(spr, cor, p, assar = true) {
   const b = baseHi(spr),
     m = cacheSilB.get(b),
     k = "aura" + cor + p;
   if (m && m[k]) return m[k];
+  if (!assar) return null;
   const branca = silhuetaBrilho(spr, "#ffffff"),
+    r = AURA_RED,
+    mw = b.width / r,
+    mh = b.height / r,
+    ps = p / r,
     o = document.createElement("canvas");
-  o.width = b.width + 2 * p;
-  o.height = b.height + 2 * p;
+  // máscara pequena (um só passo reduzindo a grande); as cópias saem dela. O rascunho é reaproveitado entre as auras
+  const mc = AURA_MASC || (AURA_MASC = document.createElement("canvas"));
+  mc.width = Math.ceil(mw);
+  mc.height = Math.ceil(mh);
+  const gm = mc.getContext("2d");
+  gm.imageSmoothingEnabled = true;
+  gm.drawImage(branca, 0, 0, mw, mh);
+  o.width = Math.ceil(mw + 2 * ps);
+  o.height = Math.ceil(mh + 2 * ps);
   const g = o.getContext("2d");
   for (const [f, a] of [
     [1, 0.16],
@@ -1025,20 +1041,32 @@ export function auraBrilho(spr, cor, p) {
     g.globalAlpha = a;
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2 + f * 1.3; // cada anel girado: as cópias não se alinham em raios
-      g.drawImage(branca, p + Math.cos(ang) * p * f, p + Math.sin(ang) * p * f, b.width, b.height);
+      g.drawImage(mc, 0, 0, mw, mh, ps + Math.cos(ang) * ps * f, ps + Math.sin(ang) * ps * f, mw, mh);
     }
   }
+  // o corpo sai um pouco engordado (meio pixel da aura): ampliada e suave, a borda de dentro não acende a tinta
   g.globalAlpha = 1;
   g.globalCompositeOperation = "destination-out";
-  g.drawImage(branca, p, p, b.width, b.height);
+  for (const [dx, dy] of [
+    [0, 0],
+    [-0.5, 0],
+    [0.5, 0],
+    [0, -0.5],
+    [0, 0.5]
+  ])
+    g.drawImage(mc, 0, 0, mw, mh, ps + dx, ps + dy, mw, mh);
   g.globalCompositeOperation = "source-in";
   g.fillStyle = cor;
   g.fillRect(0, 0, o.width, o.height);
   g.globalCompositeOperation = "source-over";
-  if (b !== spr) o._suave = true;
+  mc.width = mc.height = 1;
+  o._suave = true;
+  AURA_N++;
   cacheSilB.get(b)[k] = o;
   return o;
 }
+let AURA_N = 0; // auras novas assadas neste quadro (teto de 2: uma leva de inimigos novos não dá soluço; quem ainda não tem
+// aura fica só com o corpo aceso e ganha a sua nos quadros seguintes)
 // reinos noturnos: inimigos brilham (aura na cor do elemento em volta do corpo), por cima da escuridão, para lerem bem e ficarem
 // bonitos. O corpo não recebe mais branco (0,2 de branco somado lavava tudo de lilás e apagava a tinta): soma um pouco da
 // própria arte, que acende cada cor no seu tom e deixa a tinta escura como está. Medido no celular (cor média dos inimigos
@@ -1050,6 +1078,7 @@ export function desenharBrilhoInimigos() {
   const a0 = lg.globalCompositeOperation;
   lg.globalCompositeOperation = "lighter";
   let n = 0;
+  AURA_N = 0;
   for (const e of J.inimigos) {
     const v = e._vis;
     if (!v || v.t !== J.t || e.hp <= 0 || e.oculto) continue;
@@ -1062,10 +1091,14 @@ export function desenharBrilhoInimigos() {
     if (v.rot) lg.rotate(v.rot); // gira junto com a inclinação do corpo
     lg.scale(v.virar ? -1 : 1, 1);
     lg.globalAlpha = 0.28 * pul;
+    // pela arte, não pelo tamanho na tela: não refaz o halo a cada passo; múltiplo de AURA_RED (o corpo cai inteiro na grade)
     const bw = baseHi(v.spr).width,
-      p = Math.max(2, Math.round((larg * bw) / v.spr.width)), // pela arte, não pelo tamanho na tela: não refaz o halo a cada passo
-      pw = (p * v.w) / bw;
-    lg.drawImage(auraBrilho(v.spr, cor, p), -v.w / 2 - pw, -v.h - pw, v.w + 2 * pw, v.h + 2 * pw); // aura em volta
+      p = AURA_RED * Math.max(1, Math.round((larg * bw) / v.spr.width / AURA_RED)),
+      au = auraBrilho(v.spr, cor, p, AURA_N < 2);
+    if (au) {
+      const k = (AURA_RED * v.w) / bw; // pixels da aura → mundo
+      lg.drawImage(au, -v.w / 2 - (p * v.w) / bw, -v.h - (p * v.w) / bw, au.width * k, au.height * k); // aura em volta
+    }
     lg.globalAlpha = 0.1 * pul;
     lg.drawImage(baseHi(v.spr), -v.w / 2, -v.h, v.w, v.h); // corpo aceso na própria cor
     lg.restore();

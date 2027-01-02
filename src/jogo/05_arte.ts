@@ -1,12 +1,12 @@
 // Elementar · artes importadas: manifesto, carregamento sob demanda, recortes e animações dos monstros
 import "./04_ambiente.js"; // ordem de carga: o módulo anterior primeiro (docs/ARQUITETURA.md)
 import { est, J, L, LINHA, R, ramoAtual, relatar, SIM, UNIV } from "./01_nucleo.js";
-import { maisProximo } from "./02_combate.js";
 import { cacheSolo } from "./04_ambiente.js";
 import { QUAL } from "./06_loop.js";
 import { ALVO_ARTE, arteCarregou, cacheBB, cacheCel, encaixarArte, novoIdImg } from "./07c_cenario_arte.js";
 import { LENDA } from "./08f_lendas.js";
 import { aplicarArteUI } from "./08h_interface.js";
+import { virarSelo } from "./08m_formacao.js";
 import { cacheCri } from "./09_criaturas.js";
 import { HEROI } from "./10_desenho.js";
 // ================================================================ arte real (folhas do Copilot, via importador): usa no lugar dos sprites procedurais
@@ -749,10 +749,7 @@ export function quadroAnimSelo(s: Selo) {
   if (!f.linhas[row] || f.linhas[row].qs.length < 2) row = 0;
   const n = f.linhas[row].qs.length;
   if (n < 1) return null;
-  if (row !== 1) {
-    const alvo = maisProximo(s, 160);
-    if (alvo) s.esq = alvo.x < s.x;
-  } else if (Math.abs(s._vx || 0) > 3) s.esq = s._vx < 0;
+  virarSelo(s, row === 1); // o lado para onde olha sai de um lugar só (08m_formacao)
   if (row !== s._row) {
     s._row = row;
     s._t0 = J.t;

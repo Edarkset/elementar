@@ -985,11 +985,11 @@ function assarCarimbo(k, v, luz) {
           if (e < 1.6) px(i, j, rgba(92, 112, 138, +(0.36 * (1 - (e - 1) / 0.6)).toFixed(3))); // neve encharcada
           continue;
         }
-        px(i, j, "rgba(36,70,110,0.35)"); // água: a neve aparece por baixo
+        px(i, j, "rgba(36,70,110,0.44)"); // água: a neve aparece por baixo
         // céu refletido: faixa diagonal larga, mais clara no meio
         const u = (i + 0.5 - cx + (j + 0.5 - cy) * 1.1) / Rb,
           fx = Math.abs(u + 0.1);
-        if (fx < 0.42) px(i, j, fx < 0.28 ? "rgba(206,230,250,0.42)" : "rgba(206,230,250,0.2)");
+        if (fx < 0.42) px(i, j, fx < 0.28 ? "rgba(206,230,250,0.5)" : "rgba(206,230,250,0.2)");
         // margem de cima afundada: o primeiro pixel de água abaixo da neve fica na sombra da borda
         if (borda(i, j - 1) >= 1) px(i, j, "rgba(30,48,72,0.38)");
       }

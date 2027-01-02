@@ -71,22 +71,32 @@ Os juramentos de inimigo entram numa rampa por mapa: ×0,25 no mapa 1, ×0,5 no 
 ## Movimento da equipe (medida de 01/2027)
 
 `src/jogo/08m_formacao.ts` troca o leque fixo atrás do herói pelo lugar de cada papel e pelo jeito de andar de cada espécie.
-As posições da equipe são da simulação (os golpes saem delas), então a partida muda. 64 sementes pareadas, 9 mapas;
-base = bb221bd, nova = 121c262 (já junto do ramo da PR, cujas mudanças não mexem na simulação).
+As posições da equipe são da simulação (os golpes saem delas), então a partida muda. 64 sementes pareadas, 9 mapas; base = bb221bd.
+Duas versões medidas, as duas já juntas do ramo da PR (cujas mudanças não mexem na simulação): **v1** = 121c262 (equipe do lado
+da luta) e **v2** = 52c405c (espaçamento pelo corpo desenhado, a que fica).
 
-| Medida | Acaso base → nova | Critério base → nova |
+| Medida | Acaso: base → v1 → v2 | Critério: base → v1 → v2 |
 |---|---|---|
-| Chegar ao mapa 9 | 44% → 50% (8 × 12 discordantes) | 64% → 67% (14 × 16) |
-| Mapas em média | 6,72 → 6,70 | 6,89 → 7,31 |
-| Mortes nos mapas 1–2 | 6% → 8% | 8% → 8% |
-| Parte do dano vinda de reações | 35% → 31% | 35% → 39% |
-| Dano recebido por contato (por segundo) | 5,3 → 4,7 | 3,8 → 3,3 |
-| Parte do dano recebido por contato | 51% → 55% (as balas caíram mais que o contato) | 45% → 45% |
-| Vida mínima nos mapas 7–9 | 67% → 69% | 84% → 81% |
-| Critério − acaso | +20 → +17 (ruído: o acaso subiu 6) | |
+| Chegar ao mapa 9 | 44% → 50% → 42% | 64% → 67% → 59% |
+| Vitórias discordantes com a base (só base × só nova) | 8 × 12 · 12 × 11 | 14 × 16 · 14 × 11 |
+| Mapas em média | 6,72 → 6,70 → 6,56 | 6,89 → 7,31 → 7,14 |
+| Mortes nos mapas 1–2 | 6% → 8% → 8% | 8% → 8% → 9% |
+| Dano causado por segundo | 22.940 → 21.344 (−7%) → 22.286 (−3%) | 26.470 → 29.622 → 27.971 |
+| Parte do dano vinda de reações | 35% → 31% → 35% | 35% → 39% → 40% |
+| Dano recebido por contato (por segundo) | 5,3 → 4,7 → 4,6 | 3,8 → 3,3 → 3,1 |
+| Parte do dano recebido por contato | 51% → 55% → 50% | 45% → 45% → 44% |
+| Vida mínima nos mapas 7–9 (mediana de cada mapa, como no metas.py) | 67% → 69% → 61% | 84% → 81% → 80% |
+| Vida mínima nos mapas 7–9 (média do menor valor de cada partida que chega ao 9) | 49% → 50% → 43% | 60% → 60% → 64% |
+| Critério − acaso | +20 → +17 → +17 | |
 
+- Nenhuma diferença passa do ruído de 64 sementes: as vitórias discordantes ficam quase empatadas nos dois sentidos, e isso vale
+  também para os ganhos (o +3 do critério na v1, com 14 × 16, não prova nada, nem a queda da v2, com 14 × 11). A queda de dano
+  por segundo no acaso da v1 (−7%) sumiu na v2 (−3%).
 - A primeira versão punha o suporte e a retaguarda do lado oposto à ameaça: o totem do Xamã caía longe da horda (equipes com
-  suporte perdiam 1,3 mapa no acaso) e o mago mirava outros inimigos. Com todos do lado da luta (vanguarda 26 px, flanco ±1,15 rad
-  a 31 px, retaguarda ±2 rad a 32 px, suporte ±0,75 rad a 21 px), vitória e mapas voltaram ao nível da base.
+  suporte perdiam 1,3 mapa no acaso) e o mago mirava outros inimigos. Por isso todos ficam do lado da luta.
+- v2: o corpo do monstro é a caixa da arte do estágio (meia largura 0,45 × ALVO_ARTE, meia altura 0,5 ×) e o do herói é o
+  desenho dele (17 × 26 px, cabeça 22 px acima do ponto), com distância de caixa arredondada. Vagas de luta: vanguarda 28 px,
+  flanco ±1,2 rad a 33 px, suporte ±1,25 rad a 27 px, retaguarda ±2,1 rad a 34 px. Nas cenas de curva, virada e combate, os
+  quadros com desenhos encavalados caíram de até 62% (entre monstros) e 82% (sobre o herói) para no máximo 1%.
 - Empurrar os inimigos comuns para fora do corpo do herói (até e.r + 4,5, dentro do alcance do contato, e.r + 5) não tirou o contato:
   o dano de contato por segundo até caiu um pouco.

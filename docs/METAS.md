@@ -67,3 +67,26 @@ Os juramentos de inimigo entram numa rampa por mapa: ×0,25 no mapa 1, ×0,5 no 
 - Portais Avarentos saiu: nas duas versões o acaso venceu mais e o critério não perdeu nada.
 - Próxima rodada: juramentos que mudam a forma de jogar, não só os números (ovos chocam mais devagar, reações pedem mais carga,
   elites com afixo contrário à Aliança).
+
+## Movimento da equipe (medida de 01/2027)
+
+`src/jogo/08m_formacao.ts` troca o leque fixo atrás do herói pelo lugar de cada papel e pelo jeito de andar de cada espécie.
+As posições da equipe são da simulação (os golpes saem delas), então a partida muda. 64 sementes pareadas, 9 mapas;
+base = bb221bd, nova = 121c262 (já junto do ramo da PR, cujas mudanças não mexem na simulação).
+
+| Medida | Acaso base → nova | Critério base → nova |
+|---|---|---|
+| Chegar ao mapa 9 | 44% → 50% (8 × 12 discordantes) | 64% → 67% (14 × 16) |
+| Mapas em média | 6,72 → 6,70 | 6,89 → 7,31 |
+| Mortes nos mapas 1–2 | 6% → 8% | 8% → 8% |
+| Parte do dano vinda de reações | 35% → 31% | 35% → 39% |
+| Dano recebido por contato (por segundo) | 5,3 → 4,7 | 3,8 → 3,3 |
+| Parte do dano recebido por contato | 51% → 55% (as balas caíram mais que o contato) | 45% → 45% |
+| Vida mínima nos mapas 7–9 | 67% → 69% | 84% → 81% |
+| Critério − acaso | +20 → +17 (ruído: o acaso subiu 6) | |
+
+- A primeira versão punha o suporte e a retaguarda do lado oposto à ameaça: o totem do Xamã caía longe da horda (equipes com
+  suporte perdiam 1,3 mapa no acaso) e o mago mirava outros inimigos. Com todos do lado da luta (vanguarda 26 px, flanco ±1,15 rad
+  a 31 px, retaguarda ±2 rad a 32 px, suporte ±0,75 rad a 21 px), vitória e mapas voltaram ao nível da base.
+- Empurrar os inimigos comuns para fora do corpo do herói (até e.r + 4,5, dentro do alcance do contato, e.r + 5) não tirou o contato:
+  o dano de contato por segundo até caiu um pouco.

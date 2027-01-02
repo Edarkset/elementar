@@ -1017,7 +1017,46 @@ export function silhuetaBrilho(spr: HTMLCanvasElement, cor: string) {
   m[cor] = o;
   return o;
 }
-// reinos noturnos: inimigos brilham (aura na cor do elemento e contorno claro), por cima da escuridão, para lerem bem e ficarem bonitos
+// aura do brilho noturno: um halo macio de largura fixa em volta da silhueta, com o corpo recortado de dentro, pintado na cor.
+// Somada por cima do sprite (depois da luz), a aura de antes (a silhueta inteira ampliada) lavava o inimigo de rosa/lilás e
+// apagava a tinta; assim ela só acende em volta. Assada uma vez por quadro de arte e largura (p: pixels da versão nítida), a
+// partir da máscara branca (sem ler a imagem de novo): 3 anéis de 8 cópias deslocadas, mais fortes perto do corpo
+export function auraBrilho(spr: HTMLCanvasElement, cor: string, p: number) {
+  const b = baseHi(spr),
+    m = cacheSilB.get(b),
+    k = "aura" + cor + p;
+  if (m && m[k]) return m[k];
+  const branca = silhuetaBrilho(spr, "#ffffff"),
+    o = document.createElement("canvas");
+  o.width = b.width + 2 * p;
+  o.height = b.height + 2 * p;
+  const g = o.getContext("2d")!;
+  for (const [f, a] of [
+    [1, 0.16],
+    [0.66, 0.24],
+    [0.33, 0.36]
+  ]) {
+    g.globalAlpha = a;
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + f * 1.3; // cada anel girado: as cópias não se alinham em raios
+      g.drawImage(branca, p + Math.cos(ang) * p * f, p + Math.sin(ang) * p * f, b.width, b.height);
+    }
+  }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "destination-out";
+  g.drawImage(branca, p, p, b.width, b.height);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = cor;
+  g.fillRect(0, 0, o.width, o.height);
+  g.globalCompositeOperation = "source-over";
+  if (b !== spr) o._suave = true;
+  cacheSilB.get(b)[k] = o;
+  return o;
+}
+// reinos noturnos: inimigos brilham (aura na cor do elemento em volta do corpo), por cima da escuridão, para lerem bem e ficarem
+// bonitos. O corpo não recebe mais branco (0,2 de branco somado lavava tudo de lilás e apagava a tinta): soma um pouco da
+// própria arte, que acende cada cor no seu tom e deixa a tinta escura como está. Medido no celular (cor média dos inimigos
+// com a aura, brilho × sem brilho): Transilvânia 1,1×, Japão 1,1×, Reino do Fogo 1,1×, Nórdico 1,3× (antes 1,7× a 2,6×)
 export function desenharBrilhoInimigos() {
   if (SIM.ativo || QUAL === 0) return;
   const L = (UNIV[R.universo] || {}).luz;
@@ -1031,15 +1070,18 @@ export function desenharBrilhoInimigos() {
     if (++n > 90) break;
     const cor = e._corBrilho || (e._corBrilho = mistura(COR[e.el] || "#c8a0ff", "#ffffff", 0.25)),
       pul = 0.75 + 0.25 * Math.sin(J.t * 3 + (e.fase || 0)),
-      au = e.chefe || e.mini ? 1.3 : 1.22;
+      larg = e.chefe || e.mini ? 2.8 : 2; // largura do halo, em pixels de mundo
     lg.save();
     lg.translate(v.x, v.y);
     if (v.rot) lg.rotate(v.rot); // gira junto com a inclinação do corpo
     lg.scale(v.virar ? -1 : 1, 1);
-    lg.globalAlpha = 0.45 * pul;
-    lg.drawImage(silhuetaBrilho(v.spr, cor), (-v.w * au) / 2, -v.h * au + (au - 1) * v.h * 0.1, v.w * au, v.h * au); // aura
-    lg.globalAlpha = 0.2 * pul;
-    lg.drawImage(silhuetaBrilho(v.spr, "#ffffff"), -v.w / 2, -v.h, v.w, v.h); // corpo levemente aceso
+    lg.globalAlpha = 0.28 * pul;
+    const bw = baseHi(v.spr).width,
+      p = Math.max(2, Math.round((larg * bw) / v.spr.width)), // pela arte, não pelo tamanho na tela: não refaz o halo a cada passo
+      pw = (p * v.w) / bw;
+    lg.drawImage(auraBrilho(v.spr, cor, p), -v.w / 2 - pw, -v.h - pw, v.w + 2 * pw, v.h + 2 * pw); // aura em volta
+    lg.globalAlpha = 0.1 * pul;
+    lg.drawImage(baseHi(v.spr), -v.w / 2, -v.h, v.w, v.h); // corpo aceso na própria cor
     lg.restore();
   }
   lg.globalAlpha = 1;

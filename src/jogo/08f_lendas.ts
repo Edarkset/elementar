@@ -443,11 +443,12 @@ export function luzPesHeroi(x: number, y: number, cor: string) {
 }
 export function contornoHeroi(spr: HTMLCanvasElement, x: number, y: number, w: number, h: number, cor: string) {
   if (SIM.ativo || QUAL === 0) return;
-  // mais fino que antes (0,8): com a tinta escura comum por dentro, a luz grossa parecia um adesivo recortado. Em chão claro
-  // de dia a tinta já separa o herói do chão e a luz fica discreta; em chão escuro e à noite volta inteira
+  // fino (antes 0,8 e depois 0,6): com a tinta escura comum por dentro, a luz larga fazia dois contornos seguidos (escuro e
+  // claro) e parecia um adesivo recortado; 0,38 é só um fio de luz que solta o herói do chão. Em chão claro de dia a tinta já
+  // separa o herói do chão e a luz fica discreta; em chão escuro e à noite volta inteira
   const sil = silhueta(spr, mistura(cor, "#ffffff", 0.55)),
     a0 = lg.globalAlpha,
-    d = 0.6;
+    d = 0.38;
   lg.globalAlpha = a0 * Math.min(0.95, (lumChao() < 0.3 ? 0.55 : 0.35) + 0.9 * nivelEscuro());
   for (const [dx, dy] of [
     [-d, 0],
